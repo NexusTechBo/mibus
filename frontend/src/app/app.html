@@ -1,6 +1,10 @@
-<main class="flex min-h-dvh flex-col items-center justify-center gap-3 bg-slate-50 p-6 text-center">
-  <h1 class="text-3xl font-semibold tracking-tight text-slate-900">{{ title }}</h1>
-  <p class="text-slate-600">Panel de la central. En construcción.</p>
-</main>
+@if (!routed()) {
+  <main
+    class="flex min-h-dvh flex-col items-center justify-center gap-3 bg-slate-50 p-6 text-center"
+  >
+    <h1 class="text-3xl font-semibold tracking-tight text-slate-900">{{ title }}</h1>
+    <p class="text-slate-600">Panel de la central. En construcción.</p>
+  </main>
+}
 
-<router-outlet />
+<router-outlet (activate)="routed.set(true)" (deactivate)="routed.set(false)" />

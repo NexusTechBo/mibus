@@ -1,0 +1,127 @@
+<div class="min-h-dvh bg-[#F4F6F5] px-4 py-6 text-[#0F1A17] sm:px-8">
+  <div class="mx-auto flex max-w-6xl flex-col gap-6">
+    <header class="flex flex-col gap-2">
+      <p
+        class="w-fit rounded-lg border border-[#F3B8B2] bg-[#FDE7E5] px-3 py-1 text-sm font-semibold text-[#A11A10]"
+      >
+        Herramienta de desarrollo · PoC Hito 1
+      </p>
+      <h1 class="text-2xl font-bold tracking-tight">Seguimiento en tiempo real (prueba)</h1>
+      <p class="text-sm text-[#5A6662]">
+        Escucha el hub <code>/hubs/tracking</code> para la línea 105 (<code>{{ lineId }}</code
+        >) en ambos sentidos. No es una pantalla del panel: se reemplaza por el monitoreo con mapa
+        en el Hito 7.
+      </p>
+    </header>
+
+    <section
+      class="flex flex-wrap items-center gap-4 rounded-2xl border border-[#DDE3E0] bg-white p-4"
+      aria-label="Estado de la conexión"
+    >
+      <span
+        role="status"
+        aria-live="polite"
+        class="rounded-lg px-3 py-1 text-sm font-semibold {{ statusClass() }}"
+      >
+        {{ statusLabel() }}
+      </span>
+      <span class="text-sm text-[#42504B]">
+        Reconexiones: <strong class="tabular-nums">{{ reconnects() }}</strong>
+      </span>
+      @if (lastError(); as error) {
+        <span class="text-sm text-[#A11A10]">Último error: {{ error }}</span>
+      }
+    </section>
+
+    <section class="overflow-x-auto rounded-2xl border border-[#DDE3E0] bg-white">
+      <table class="w-full text-left text-sm">
+        <caption class="px-4 pt-4 text-left text-base font-semibold">
+          Buses ({{
+            rows().length
+          }})
+        </caption>
+        <thead class="text-xs uppercase text-[#42504B]">
+          <tr class="border-b border-[#DDE3E0]">
+            <th scope="col" class="px-4 py-3">Bus</th>
+            <th scope="col" class="px-4 py-3">Sentido</th>
+            <th scope="col" class="px-4 py-3 text-right">Latitud</th>
+            <th scope="col" class="px-4 py-3 text-right">Longitud</th>
+            <th scope="col" class="px-4 py-3 text-right">Velocidad</th>
+            <th scope="col" class="px-4 py-3 text-right">Rumbo</th>
+            <th scope="col" class="px-4 py-3 text-right">Última posición</th>
+            <th scope="col" class="px-4 py-3 text-right">Hora (La Paz)</th>
+          </tr>
+        </thead>
+        <tbody class="tabular-nums">
+          @for (row of rows(); track row.busId) {
+            <tr class="border-b border-[#DDE3E0] last:border-0">
+              <td class="px-4 py-3 font-mono text-xs">{{ row.busId }}</td>
+              <td class="px-4 py-3">{{ row.direction }}</td>
+              <td class="px-4 py-3 text-right font-mono">{{ row.lat }}</td>
+              <td class="px-4 py-3 text-right font-mono">{{ row.lng }}</td>
+              <td class="px-4 py-3 text-right">{{ row.speed }}</td>
+              <td class="px-4 py-3 text-right">{{ row.heading }}</td>
+              <td class="px-4 py-3 text-right">hace {{ row.ageSeconds }} s</td>
+              <td class="px-4 py-3 text-right">{{ row.recordedAt }}</td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="8" class="px-4 py-6 text-center text-[#5A6662]">
+                Todavía no hay buses en la línea 105.
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </section>
+
+    <section class="flex flex-col gap-3 rounded-2xl border border-[#DDE3E0] bg-white p-4">
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 class="text-base font-semibold">Estadísticas del servidor</h2>
+        <span class="text-xs text-[#5A6662]">
+          <code>GET {{ statsUrl }}</code> · cada 5 s
+          @if (stats.isLoading()) {
+            · actualizando…
+          }
+        </span>
+      </div>
+
+      @if (stats.error()) {
+        <p class="rounded-lg bg-[#FDE7E5] px-3 py-2 text-sm text-[#A11A10]">
+          No se pudo consultar las estadísticas. ¿Está levantado el backend?
+        </p>
+      }
+
+      @if (statsView(); as view) {
+        @if (view.kind === 'table') {
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm tabular-nums">
+              <thead class="text-xs text-[#42504B]">
+                <tr class="border-b border-[#DDE3E0]">
+                  @for (column of view.columns; track $index) {
+                    <th scope="col" class="px-3 py-2">{{ column }}</th>
+                  }
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of view.rows; track $index) {
+                  <tr class="border-b border-[#DDE3E0] last:border-0">
+                    @for (cell of row; track $index) {
+                      <td class="px-3 py-2 font-mono text-xs">{{ cell }}</td>
+                    }
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else {
+          <pre class="overflow-x-auto rounded-lg bg-[#F4F6F5] p-3 font-mono text-xs">{{
+            view.text
+          }}</pre>
+        }
+      } @else if (!stats.error()) {
+        <p class="text-sm text-[#5A6662]">Sin datos todavía.</p>
+      }
+    </section>
+  </div>
+</div>
