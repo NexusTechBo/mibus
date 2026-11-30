@@ -82,7 +82,15 @@ Decisiones aprobadas (se consolidan con los resultados de campo al cerrar el hit
 
 **Campos opcionales:** `speedKmh` (0–200) y `heading` (0–<360) pueden ser `null` en Posición y en `BusMoved` (el GPS no siempre los entrega). Un valor fuera de rango no invalida nada: el servidor lo trata como `null` y lo cuenta.
 
-**Errores:** `400` solo por errores estructurales del lote (vacío, > 500, `sessionId` vacío, `seq` decreciente). El chofer **descarta** un lote que recibe 400 (reintentarlo nunca funcionaría) y lo registra; reintenta con backoff los 401, 5xx, timeouts y errores de red.
+**Errores:** `400` (HTTP) o `HubException` con el texto `invalid-batch:` (hub; SignalR antepone su propio texto, así que el cliente lo busca *dentro* del mensaje) solo por errores estructurales del lote: vacío, > 500, `sessionId` vacío, `seq` decreciente, campos obligatorios ausentes (`RespectRequiredConstructorParameters`) o `recordedAt` sin valor. El chofer **descarta** ese lote y lo registra; cualquier otro error (401, "unauthorized" del hub, 5xx, identidad incompleta, timeout, red) se reintenta con backoff. El timeout de 10 s es del sender, que reinicia el transporte antes de reintentar. Cuerpo máximo: 256 KB en ambos transportes (`413` en HTTP).
+
+**Seguridad de la PoC:** `/poc/*` existe solo en Development y solo responde desde loopback y sin cabeceras de proxy (`Cf-Connecting-Ip`, `X-Forwarded-For`, `Forwarded`), así que el túnel no lo publica. `Poc:Devices` es una lista (`Poc:Devices:0:Token`…); los tokens cortos de `appsettings.Development.json` sirven en local, y **antes de usar el túnel** se reemplazan con user-secrets (la API avisa al arrancar si hay tokens de menos de 32 caracteres):
+```bash
+dotnet user-secrets set "Poc:Devices:0:Token" "$(openssl rand -hex 24)" --project backend/src/MiBus.Api
+dotnet user-secrets set "Poc:Devices:1:Token" "$(openssl rand -hex 24)" --project backend/src/MiBus.Api
+```
+
+**Receptores:** los `BusMoved` pueden llegar fuera de orden (foto de `JoinLine` vs. evento simultáneo, reconexiones); el receptor guarda el último `recordedAt` por bus y descarta los iguales o más viejos, también al aplicar la foto.
 
 **Reglas de recepción:** descartar duplicados por `(busId, sessionId, seq)`; rechazar (pero contar y confirmar, para que no se reenvíen en bucle) posiciones con `recordedAt` > 1 min en el futuro, coordenadas fuera de rango o `accuracyM` > 50; difundir `BusMoved` solo si la posición es más reciente que la última conocida del bus (las atrasadas de un lote se cuentan, no se difunden); por lote se difunde **un solo** `BusMoved` (la más reciente aceptada). `lastSeq` = mayor `seq` del lote (incluye duplicadas y rechazadas). Tamaño máximo de mensaje del hub: 256 KB (un lote de 500 ≈ 90 KB). Los grupos de SignalR no sobreviven a una reconexión: el cliente vuelve a llamar `JoinLine`.
 

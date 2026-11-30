@@ -3,16 +3,21 @@ using MiBus.Api.Auth;
 using MiBus.Application.Tracking;
 using MiBus.Application.Tracking.Contracts;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Mvc;
 
 namespace MiBus.Api.Tracking;
 
 /// <summary>Endpoints HTTP del chofer para posiciones (transporte C de la PoC).</summary>
 internal static class DriverPositionEndpoints
 {
+    /// <summary>Tamaño máximo del cuerpo, igual al de un mensaje del hub.</summary>
+    public const long MaxRequestBodySize = TrackingHub.MaximumReceiveMessageSize;
+
     public static IEndpointRouteBuilder MapDriverPositionEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapPost("/driver/positions", SendPositionsAsync)
             .RequireAuthorization(DriverClaims.DriverPolicy)
+            .WithMetadata(new RequestSizeLimitAttribute(MaxRequestBodySize))
             .WithName("SendDriverPositions")
             .WithTags("Driver")
             .WithSummary("Enviar un lote de posiciones del chofer")
@@ -21,7 +26,8 @@ internal static class DriverPositionEndpoints
                 "nunca del cuerpo. Las duplicadas por (sessionId, seq) y las rechazadas (recordedAt más de 1 min en " +
                 "el futuro, coordenadas fuera de rango o accuracyM > 50) se cuentan en la confirmación para que el " +
                 "chofer las borre de su cola: debe borrar todas las de seq <= lastSeq.")
-            .Produces(StatusCodes.Status401Unauthorized);
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status413PayloadTooLarge);
 
         return app;
     }

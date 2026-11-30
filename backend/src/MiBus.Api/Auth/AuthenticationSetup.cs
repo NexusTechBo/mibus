@@ -1,9 +1,10 @@
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.Extensions.Options;
 
 namespace MiBus.Api.Auth;
 
 /// <summary>Registro de autenticación y autorización de la Api.</summary>
-internal static class AuthenticationSetup
+internal static partial class AuthenticationSetup
 {
     /// <summary>
     /// Registra <c>PocDevice</c> solo en Development; en otros entornos, un esquema que siempre responde 401.
@@ -49,4 +50,31 @@ internal static class AuthenticationSetup
                 $"'{PocDeviceDefaults.Scheme}' es de la prueba de concepto del Hito 1; quite esa sección de la configuración.");
         }
     }
+
+    /// <summary>
+    /// En Development, valida los dispositivos PoC al arrancar y avisa si algún token es corto: los de
+    /// <c>appsettings.Development.json</c> sirven en local, pero con el túnel hay que reemplazarlos con user-secrets.
+    /// </summary>
+    public static void WarnAboutWeakPocTokens(WebApplication app)
+    {
+        if (!app.Environment.IsDevelopment())
+        {
+            return;
+        }
+
+        var options = app.Services.GetRequiredService<IOptionsMonitor<PocDeviceAuthenticationOptions>>()
+            .Get(PocDeviceDefaults.Scheme);
+        options.Validate();
+
+        foreach (var device in options.Devices.Where(device => device.Token.Length < PocDeviceDefaults.MinTunnelTokenLength))
+        {
+            LogWeakToken(app.Logger, device.BusId, device.Token.Length, PocDeviceDefaults.MinTunnelTokenLength);
+        }
+    }
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "El token PoC del bus {BusId} tiene {Length} caracteres (mínimo {MinLength}): no usar con el túnel. " +
+            "Reemplácelo con dotnet user-secrets (Poc:Devices:<índice>:Token).")]
+    private static partial void LogWeakToken(ILogger logger, Guid busId, int length, int minLength);
 }

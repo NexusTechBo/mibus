@@ -118,7 +118,6 @@ public sealed class DriverPositionsEndpointTests
             { "emptySession", JsonSerializer.Serialize(new PositionBatch(Guid.Empty, [Position(1, now)]), JsonSerializerOptions.Web) },
             { "unordered", JsonSerializer.Serialize(Batch(Position(2, now), Position(1, now)), JsonSerializerOptions.Web) },
             { "tooMany", JsonSerializer.Serialize(Batch([.. Enumerable.Range(1, 501).Select(seq => Position(seq, now))]), JsonSerializerOptions.Web) },
-            { "noPositions", $$"""{ "sessionId": "{{Guid.NewGuid()}}" }""" },
         };
     }
 
@@ -136,6 +135,26 @@ public sealed class DriverPositionsEndpointTests
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(_ct));
         Assert.Equal(400, document.RootElement.GetProperty("status").GetInt32());
         Assert.True(document.RootElement.TryGetProperty("errors", out _), name);
+    }
+
+    /// <summary>
+    /// Un campo obligatorio ausente falla al deserializar (RespectRequiredConstructorParameters), antes del
+    /// validador: es 400 pero sin el diccionario <c>errors</c> de FluentValidation.
+    /// </summary>
+    [Theory]
+    [InlineData("noPositions")]
+    [InlineData("noSessionId")]
+    public async Task Post_MissingRequiredBatchField_Returns400(string name)
+    {
+        await using var api = new TrackingApiFactory();
+        using var client = api.CreateClient();
+        var json = name == "noPositions"
+            ? $$"""{ "sessionId": "{{Guid.NewGuid()}}" }"""
+            : $$"""{ "positions": [ { "seq": 1, "lat": -17.39, "lng": -66.15, "accuracyM": 5, "recordedAt": "{{DateTimeOffset.UtcNow:O}}" } ] }""";
+
+        using var response = await PostRawAsync(client, Bus1Token, json);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     [Fact]

@@ -1,4 +1,6 @@
 using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Encodings.Web;
 using MiBus.Api.Tracking;
 using MiBus.Domain;
@@ -14,31 +16,43 @@ internal static class PocDeviceDefaults
     /// <summary>Nombre del esquema de autenticación.</summary>
     public const string Scheme = "PocDevice";
 
-    /// <summary>Sección de configuración con los dispositivos (token → identidad).</summary>
+    /// <summary>Sección de configuración con la lista de dispositivos.</summary>
     public const string DevicesSection = "Poc:Devices";
+
+    /// <summary>Largo mínimo recomendado de un token para exponer la Api por el túnel.</summary>
+    public const int MinTunnelTokenLength = 32;
 }
 
-/// <summary>Opciones del esquema <c>PocDevice</c>: dispositivos ficticios indexados por token.</summary>
+/// <summary>Opciones del esquema <c>PocDevice</c>.</summary>
 internal sealed class PocDeviceAuthenticationOptions : AuthenticationSchemeOptions
 {
-    /// <summary>Dispositivos configurados en <c>Poc:Devices</c>; la clave es el token.</summary>
-    public Dictionary<string, PocDeviceOptions> Devices { get; } = new(StringComparer.Ordinal);
+    /// <summary>
+    /// Dispositivos de <c>Poc:Devices</c>. Es una lista (no un diccionario por token) para que un secreto
+    /// <c>Poc:Devices:0:Token</c> reemplace el token de ese dispositivo en vez de agregar otro.
+    /// </summary>
+    public List<PocDeviceOptions> Devices { get; } = [];
 
     /// <inheritdoc />
     public override void Validate()
     {
         base.Validate();
-        foreach (var (token, device) in Devices)
+        for (var i = 0; i < Devices.Count; i++)
         {
-            if (string.IsNullOrWhiteSpace(token)
+            var device = Devices[i];
+            if (string.IsNullOrWhiteSpace(device.Token)
                 || device.TenantId == Guid.Empty
                 || device.BusId == Guid.Empty
                 || device.LineId == Guid.Empty
                 || !Enum.IsDefined(device.Direction))
             {
                 throw new InvalidOperationException(
-                    $"El dispositivo '{token}' de '{PocDeviceDefaults.DevicesSection}' necesita TenantId, BusId, LineId y Direction válidos.");
+                    $"El dispositivo {i} de '{PocDeviceDefaults.DevicesSection}' necesita Token, TenantId, BusId, LineId y Direction válidos.");
             }
+        }
+
+        if (Devices.Select(device => device.Token).Distinct(StringComparer.Ordinal).Count() != Devices.Count)
+        {
+            throw new InvalidOperationException($"Hay tokens repetidos en '{PocDeviceDefaults.DevicesSection}'.");
         }
     }
 }
@@ -46,6 +60,8 @@ internal sealed class PocDeviceAuthenticationOptions : AuthenticationSchemeOptio
 /// <summary>Identidad ficticia de un dispositivo de la PoC.</summary>
 internal sealed class PocDeviceOptions
 {
+    public string Token { get; set; } = string.Empty;
+
     public Guid TenantId { get; set; }
 
     public Guid BusId { get; set; }
@@ -75,7 +91,8 @@ internal sealed class PocDeviceAuthenticationHandler(
             return Task.FromResult(AuthenticateResult.NoResult());
         }
 
-        if (!Options.Devices.TryGetValue(token, out var device))
+        var device = FindDevice(token);
+        if (device is null)
         {
             return Task.FromResult(AuthenticateResult.Fail("Token de dispositivo no reconocido."));
         }
@@ -97,6 +114,22 @@ internal sealed class PocDeviceAuthenticationHandler(
     {
         Response.Headers.Append(HeaderNames.WWWAuthenticate, "Bearer");
         return base.HandleChallengeAsync(properties);
+    }
+
+    // Comparación en tiempo constante: los tokens de campo viajan por el túnel.
+    private PocDeviceOptions? FindDevice(string token)
+    {
+        var candidate = Encoding.UTF8.GetBytes(token);
+        PocDeviceOptions? match = null;
+        foreach (var device in Options.Devices)
+        {
+            if (CryptographicOperations.FixedTimeEquals(candidate, Encoding.UTF8.GetBytes(device.Token)))
+            {
+                match = device;
+            }
+        }
+
+        return match;
     }
 
     private string? ReadToken()

@@ -101,6 +101,15 @@ public sealed class PositionBatchValidatorTests
     }
 
     [Fact]
+    public void Validate_DefaultRecordedAt_Fails()
+    {
+        var result = _validator.Validate(Batch(Guid.NewGuid(), Position(1), Position(2, recordedAt: default(DateTimeOffset))));
+
+        var error = Assert.Single(result.Errors);
+        Assert.Equal("positions[1].recordedAt", error.PropertyName);
+    }
+
+    [Fact]
     public void Validate_NullPosition_Fails()
     {
         var result = _validator.Validate(new PositionBatch(Guid.NewGuid(), [Position(1), null!]));

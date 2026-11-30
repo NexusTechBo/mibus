@@ -32,7 +32,12 @@ internal static class TrackingServiceCollectionExtensions
         }
 
         services.AddSignalR()
-            .AddJsonProtocol(options => options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter()))
+            .AddJsonProtocol(options =>
+            {
+                options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+                options.PayloadSerializerOptions.NumberHandling = JsonNumberHandling.Strict;
+                options.PayloadSerializerOptions.RespectRequiredConstructorParameters = true;
+            })
             .AddHubOptions<TrackingHub>(options => options.MaximumReceiveMessageSize = TrackingHub.MaximumReceiveMessageSize);
 
         return services;

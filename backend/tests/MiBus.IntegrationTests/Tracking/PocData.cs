@@ -23,10 +23,11 @@ internal static class PocData
     /// <summary>Configuración que agrega <see cref="OtherLineToken"/>.</summary>
     public static readonly IReadOnlyDictionary<string, string> OtherLineDeviceSettings = new Dictionary<string, string>
     {
-        [$"Poc:Devices:{OtherLineToken}:TenantId"] = TenantId.ToString(),
-        [$"Poc:Devices:{OtherLineToken}:BusId"] = OtherLineBus.ToString(),
-        [$"Poc:Devices:{OtherLineToken}:LineId"] = OtherLine.ToString(),
-        [$"Poc:Devices:{OtherLineToken}:Direction"] = "Outbound",
+        ["Poc:Devices:2:Token"] = OtherLineToken,
+        ["Poc:Devices:2:TenantId"] = TenantId.ToString(),
+        ["Poc:Devices:2:BusId"] = OtherLineBus.ToString(),
+        ["Poc:Devices:2:LineId"] = OtherLine.ToString(),
+        ["Poc:Devices:2:Direction"] = "Outbound",
     };
 
     public static PositionDto Position(

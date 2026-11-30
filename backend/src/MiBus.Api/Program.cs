@@ -14,6 +14,8 @@ builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
     // Números solo como números: el OpenAPI declara "integer"/"number" (no "integer|string") para los clientes generados.
     options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict;
+    // Un campo obligatorio ausente (p. ej. "latitude" en vez de "lat") es 400, no un 0 silencioso.
+    options.SerializerOptions.RespectRequiredConstructorParameters = true;
 });
 
 builder.Services.AddMiBusAuthentication(builder.Environment);
@@ -33,6 +35,7 @@ var app = builder.Build();
 
 // Después de Build para ver la configuración completa (incluida la que agregan las pruebas).
 AuthenticationSetup.EnsurePocDevicesOnlyInDevelopment(app.Configuration, app.Environment);
+AuthenticationSetup.WarnAboutWeakPocTokens(app);
 
 if (app.Environment.IsDevelopment())
 {

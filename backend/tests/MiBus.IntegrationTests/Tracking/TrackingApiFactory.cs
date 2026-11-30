@@ -1,9 +1,13 @@
+using System.Net;
 using System.Threading.Channels;
 using MiBus.Application.Tracking.Contracts;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.SignalR.Client;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MiBus.IntegrationTests.Tracking;
 
@@ -11,9 +15,15 @@ namespace MiBus.IntegrationTests.Tracking;
 /// Api en memoria (TestServer) para las pruebas de tiempo real. Se crea una por prueba porque el estado
 /// vivo y el registro de duplicados son singletons en memoria. No necesita Postgres.
 /// </summary>
+/// <param name="environment">Entorno de la Api.</param>
+/// <param name="settings">Configuración adicional (visible desde el arranque).</param>
+/// <param name="remoteIpAddress">IP remota simulada de cada petición (Kestrel la pone; el TestServer no).</param>
+/// <param name="configureTestServices">Reemplazo de servicios para casos especiales.</param>
 internal sealed class TrackingApiFactory(
     string environment = "Development",
-    IReadOnlyDictionary<string, string>? settings = null) : WebApplicationFactory<Program>
+    IReadOnlyDictionary<string, string>? settings = null,
+    IPAddress? remoteIpAddress = null,
+    Action<IServiceCollection>? configureTestServices = null) : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -22,6 +32,25 @@ internal sealed class TrackingApiFactory(
         {
             builder.UseSetting(key, value);
         }
+
+        builder.ConfigureTestServices(services =>
+        {
+            services.AddSingleton<IStartupFilter>(new RemoteIpStartupFilter(remoteIpAddress ?? IPAddress.Loopback));
+            configureTestServices?.Invoke(services);
+        });
+    }
+
+    private sealed class RemoteIpStartupFilter(IPAddress remoteIpAddress) : IStartupFilter
+    {
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+        {
+            app.Use((context, nextMiddleware) =>
+            {
+                context.Connection.RemoteIpAddress = remoteIpAddress;
+                return nextMiddleware(context);
+            });
+            next(app);
+        };
     }
 
     /// <summary>

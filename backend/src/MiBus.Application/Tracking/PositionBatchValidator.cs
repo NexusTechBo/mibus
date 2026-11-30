@@ -36,6 +36,16 @@ public sealed class PositionBatchValidator : AbstractValidator<PositionBatch>
             .NotNull()
             .WithMessage("La posición no puede ser nula.")
             .OverridePropertyName("positions");
+
+        // Red de seguridad: con RespectRequiredConstructorParameters un recordedAt ausente ya no deserializa,
+        // pero un valor por defecto (0001-01-01) nunca es una posición real.
+        RuleForEach(batch => batch.Positions)
+            .Where(position => position is not null)
+            .ChildRules(position => position.RuleFor(p => p.RecordedAt)
+                .NotEqual(default(DateTimeOffset))
+                .WithMessage("La fecha de la posición (recordedAt) es obligatoria.")
+                .OverridePropertyName("recordedAt"))
+            .OverridePropertyName("positions");
     }
 
     // Se permiten seq iguales consecutivos: el segundo se cuenta como duplicado, no invalida el lote.
