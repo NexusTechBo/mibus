@@ -13,17 +13,23 @@ import 'position_transport.dart';
 final class HttpPositionTransport implements PositionTransport {
   /// Creates a transport for the backend at [baseUri].
   ///
-  /// Pass a [client] in tests; by default a new one is created.
+  /// [client] is the first client (pass a mock in tests); [clientFactory]
+  /// creates the replacement after every [reset] (by default an
+  /// [http.Client]).
   HttpPositionTransport({
     required Uri baseUri,
     required this._deviceToken,
     http.Client? client,
+    http.Client Function()? clientFactory,
   }) : _endpoint = resolveApiUri(baseUri, '/driver/positions'),
-       _client = client ?? http.Client();
+       _clientFactory = clientFactory ?? http.Client.new {
+    _client = client ?? _clientFactory();
+  }
 
   final Uri _endpoint;
   final String _deviceToken;
-  final http.Client _client;
+  final http.Client Function() _clientFactory;
+  late http.Client _client;
 
   @override
   String get name => 'HTTP';
@@ -77,6 +83,14 @@ final class HttpPositionTransport implements PositionTransport {
           statusCode: status,
         );
     }
+  }
+
+  /// Closes the client, which aborts a request still in flight, and opens a
+  /// new one for the next send.
+  @override
+  Future<void> reset() async {
+    _client.close();
+    _client = _clientFactory();
   }
 
   @override

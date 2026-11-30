@@ -69,10 +69,7 @@ void main() {
 
   setUp(() {
     connection = _FakeConnection();
-    transport = SignalRPositionTransport(
-      connection: connection,
-      invokeTimeout: const Duration(milliseconds: 30),
-    );
+    transport = SignalRPositionTransport(connection: connection);
   });
 
   group('SignalRPositionTransport', () {
@@ -106,13 +103,14 @@ void main() {
       expect(connection.startCount, 2);
     });
 
-    test('maps a HubException to a rejected batch', () async {
+    RealtimeException serverError(String message) =>
+        RealtimeException('Falló SendPositions', null, message);
+
+    test('rejects the batch only with the invalid-batch: marker', () async {
       connection.answer = () => Future.error(
-        const RealtimeException(
-          'Falló SendPositions',
-          null,
-          'An unexpected error occurred invoking \'SendPositions\' on the '
-              'server. HubException: El lote está vacío',
+        serverError(
+          "An unexpected error occurred invoking 'SendPositions' on the "
+          'server. HubException: invalid-batch: El lote está vacío',
         ),
       );
 
@@ -126,27 +124,37 @@ void main() {
       );
     });
 
-    test('maps any other server error to a retryable error', () async {
-      connection.answer = () => Future.error(
-        const RealtimeException(
-          'Falló SendPositions',
-          null,
-          'An unexpected error occurred invoking \'SendPositions\' on the '
-              'server.',
-        ),
-      );
+    for (final (description, message) in [
+      (
+        'a HubException without the marker',
+        "An unexpected error occurred invoking 'SendPositions' on the "
+            'server. HubException: El lote está vacío',
+      ),
+      (
+        'an authorization error',
+        "Failed to invoke 'SendPositions' because user is unauthorized",
+      ),
+      (
+        'a generic server error',
+        "An unexpected error occurred invoking 'SendPositions' on the "
+            'server.',
+      ),
+    ]) {
+      test('retries $description', () async {
+        connection.answer = () => Future.error(serverError(message));
 
-      await expectLater(
-        transport.send(_batch),
-        throwsA(
-          isA<TransportException>().having(
-            (e) => e.rejected,
-            'rejected',
-            isFalse,
+        await expectLater(
+          transport.send(_batch),
+          throwsA(
+            isA<TransportException>().having(
+              (e) => e.rejected,
+              'rejected',
+              isFalse,
+            ),
           ),
-        ),
-      );
-    });
+        );
+      });
+    }
 
     test('maps a failed connection to a retryable error', () async {
       connection.startError = const RealtimeException(
@@ -165,19 +173,32 @@ void main() {
       );
     });
 
-    test('closes the connection when the hub does not answer', () async {
-      connection.answer = () => Completer<Object?>().future;
+    test('has no timeout of its own: a slow answer is awaited', () async {
+      final answer = Completer<Object?>();
+      connection.answer = () => answer.future;
 
-      await expectLater(
-        transport.send(_batch),
-        throwsA(
-          isA<TransportException>()
-              .having((e) => e.rejected, 'rejected', isFalse)
-              .having((e) => e.message, 'message', 'Sin respuesta del hub'),
-        ),
-      );
+      final send = transport.send(_batch);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(connection.stopCount, 0);
+
+      answer.complete({
+        'accepted': 1,
+        'duplicates': 0,
+        'rejected': 0,
+        'lastSeq': 1842,
+      });
+      expect((await send).lastSeq, 1842);
+    });
+
+    test('reset closes the connection so the next send reopens it', () async {
+      await transport.send(_batch);
+
+      await transport.reset();
       expect(connection.stopCount, 1);
       expect(connection.isConnected, isFalse);
+
+      await transport.send(_batch);
+      expect(connection.startCount, 2);
     });
 
     test('maps an answer that is not an object to a retryable error', () async {

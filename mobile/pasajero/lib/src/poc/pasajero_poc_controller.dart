@@ -146,9 +146,9 @@ class PasajeroPocController extends ChangeNotifier {
 
   void _onSnapshot(LineSnapshot snapshot) {
     if (snapshot.lineId != lineId || snapshot.direction != _direction) return;
-    _buses
-      ..clear()
-      ..addEntries(snapshot.buses.map((bus) => MapEntry(bus.busId, bus)));
+    // A snapshot can be older than a BusMoved already received (events may
+    // arrive out of order), so it is merged with the same rule.
+    snapshot.buses.forEach(_keepNewest);
     _addLog(
       'Foto: ${snapshot.buses.length} bus(es) · ${snapshot.direction.label}',
     );
@@ -156,10 +156,20 @@ class PasajeroPocController extends ChangeNotifier {
 
   void _onBusMoved(BusMoved event) {
     if (event.lineId != lineId || event.direction != _direction) return;
-    final known = _buses[event.busId];
-    if (known != null && !event.recordedAt.isAfter(known.recordedAt)) return;
-    _buses[event.busId] = event;
-    _addLog('${busLabel(event.busId)}: nueva posición');
+    if (_keepNewest(event)) {
+      _addLog('${busLabel(event.busId)}: nueva posición');
+    }
+  }
+
+  /// Stores [bus] unless a position recorded at the same time or later is
+  /// already known; returns whether it was stored.
+  bool _keepNewest(BusMoved bus) {
+    final known = _buses[bus.busId];
+    if (known != null && !bus.recordedAt.isAfter(known.recordedAt)) {
+      return false;
+    }
+    _buses[bus.busId] = bus;
+    return true;
   }
 
   void _addLog(String message) {

@@ -71,10 +71,13 @@ final class NullPositionLog implements PositionLog {
 /// ISO-8601 timestamps; `ack` is `true`, `false` or `rejected` (see
 /// [PositionOutcome]). Rows are written when a position leaves the queue,
 /// so they are not in `seq` order; sort by `seq` to analyse.
+///
+/// Rows are kept in memory and reach the file on [flush] (the session
+/// flushes on every tick, ~15 s) and on [close].
 final class CsvPositionLog implements PositionLog {
   /// Creates a log that writes to [sink]; [location] is shown in the UI.
   CsvPositionLog(this._sink, {this.location}) {
-    _sink.writeln(header);
+    _buffer.writeln(header);
   }
 
   /// Creates the file `poc-<start>-<session>.csv` in [directory].
@@ -124,8 +127,22 @@ final class CsvPositionLog implements PositionLog {
 
   final IOSink _sink;
 
+  /// Rows recorded but not yet handed to [_sink].
+  final StringBuffer _buffer = StringBuffer();
+
+  /// The tail of the chain that serializes every write, flush and close.
+  ///
+  /// `IOSink` throws a `StateError` if it is written while a flush or close
+  /// is running, so [record] only touches [_buffer] and the sink is used
+  /// from this chain alone, one operation at a time.
+  Future<void> _io = Future.value();
+  bool _closed = false;
+
   @override
   final String? location;
+
+  /// Whether [close] was called; later rows are ignored.
+  bool get isClosed => _closed;
 
   @override
   void record(
@@ -133,15 +150,38 @@ final class CsvPositionLog implements PositionLog {
     DateTime? sentAt,
     required PositionOutcome outcome,
   }) {
-    _sink.writeln(formatRow(position, sentAt: sentAt, outcome: outcome));
+    if (_closed) return;
+    _buffer.writeln(formatRow(position, sentAt: sentAt, outcome: outcome));
   }
 
   @override
-  Future<void> flush() => _sink.flush();
+  Future<void> flush() {
+    if (_closed) return _io;
+    return _enqueue(_writeBuffer);
+  }
 
   @override
-  Future<void> close() async {
+  Future<void> close() {
+    if (_closed) return _io;
+    _closed = true;
+    return _enqueue(() async {
+      await _writeBuffer();
+      await _sink.close();
+    });
+  }
+
+  Future<void> _enqueue(Future<void> Function() operation) {
+    // A failed operation must not block the ones after it.
+    final next = _io.then((_) => operation()).catchError((Object _) {});
+    _io = next;
+    return next;
+  }
+
+  Future<void> _writeBuffer() async {
+    if (_buffer.isEmpty) return;
+    final text = _buffer.toString();
+    _buffer.clear();
+    _sink.write(text);
     await _sink.flush();
-    await _sink.close();
   }
 }

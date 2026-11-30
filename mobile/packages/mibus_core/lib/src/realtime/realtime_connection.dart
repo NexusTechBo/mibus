@@ -6,6 +6,10 @@ import '../config.dart';
 /// The path of the tracking hub on the backend.
 const String trackingHubPath = '/hubs/tracking';
 
+/// The text the backend puts in a `HubException` when it rejects a
+/// payload as structurally invalid, e.g. `invalid-batch: positions vacío`.
+const String invalidPayloadMarker = 'invalid-batch:';
+
 /// An error raised by a [RealtimeConnection].
 final class RealtimeException implements Exception {
   /// Creates an exception with a [message] and the original [cause].
@@ -16,14 +20,16 @@ final class RealtimeException implements Exception {
 
   /// The error message sent by the server when the hub method threw, or
   /// `null` for connection errors.
-  ///
-  /// ASP.NET Core sends `... HubException: <message>` when the hub throws a
-  /// `HubException`, and a generic message for any other exception.
   final String? serverError;
 
-  /// Whether the hub rejected the call by throwing a `HubException`
-  /// (validation errors in MiBus).
-  bool get isHubException => serverError?.contains('HubException:') ?? false;
+  /// Whether the hub rejected the payload as invalid, so resending it can
+  /// never work.
+  ///
+  /// Only a message with [invalidPayloadMarker] counts: the backend adds it
+  /// to the `HubException` of a structurally invalid batch. Any other hub
+  /// error (authorization, unexpected exceptions) is retryable.
+  bool get isInvalidPayload =>
+      serverError?.contains(invalidPayloadMarker) ?? false;
 
   /// A short description of what failed.
   final String message;
@@ -133,9 +139,12 @@ final class SignalRRealtimeConnection implements RealtimeConnection {
       return await _hub.invoke(method, args: args);
     } on GeneralError catch (error) {
       final message = error.message ?? '';
-      // Completion errors from the server start with this text; a closed
-      // connection also raises GeneralError, with a different message.
-      final fromServer = message.startsWith('An unexpected error occurred');
+      // Completion errors from the server start with one of these texts
+      // (ASP.NET Core); a closed connection also raises GeneralError, with a
+      // different message.
+      final fromServer =
+          message.startsWith('An unexpected error occurred') ||
+          message.startsWith('Failed to invoke');
       throw RealtimeException(
         'Falló $method',
         error,

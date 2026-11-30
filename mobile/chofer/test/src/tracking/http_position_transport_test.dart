@@ -45,19 +45,32 @@ http.Response _json(Object body, int status) => http.Response.bytes(
 void main() {
   late List<http.Request> requests;
 
+  late int clientsCreated;
+
   HttpPositionTransport transportReplying(
     FutureOr<http.Response> Function(http.Request request) reply, {
     String baseUrl = 'http://10.0.2.2:5080',
-  }) => HttpPositionTransport(
-    baseUri: Uri.parse(baseUrl),
-    deviceToken: _token,
-    client: MockClient((request) async {
-      requests.add(request);
-      return reply(request);
-    }),
-  );
+  }) {
+    http.Client createClient() {
+      clientsCreated++;
+      return MockClient((request) async {
+        requests.add(request);
+        return reply(request);
+      });
+    }
 
-  setUp(() => requests = []);
+    return HttpPositionTransport(
+      baseUri: Uri.parse(baseUrl),
+      deviceToken: _token,
+      client: createClient(),
+      clientFactory: createClient,
+    );
+  }
+
+  setUp(() {
+    requests = [];
+    clientsCreated = 0;
+  });
 
   group('HttpPositionTransport request', () {
     late HttpPositionTransport transport;
@@ -392,6 +405,8 @@ void main() {
         startsWith('Tiempo de espera agotado'),
       );
       expect(queue.isEmpty, isTrue);
+      // The timeout reset the transport: the retry went on a new client.
+      expect(clientsCreated, 2);
     });
 
     test('a 400 discards the batch without retrying', () async {

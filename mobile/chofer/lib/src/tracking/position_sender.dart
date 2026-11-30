@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:developer' as developer;
 import 'dart:math';
 
 import 'package:mibus_core/mibus_core.dart';
@@ -10,7 +11,9 @@ import 'position_transport.dart';
 /// Drains a [PositionQueue] through a [PositionTransport].
 ///
 /// - Only one batch is in flight at a time.
-/// - Each send times out after [timeout] (10 s by default).
+/// - Each send times out after [timeout] (10 s by default). The sender is
+///   the only owner of that timeout: when it expires it waits for
+///   [PositionTransport.reset] before scheduling the retry.
 /// - After a failure it waits according to [BackoffPolicy] (2 to 30 s with
 ///   jitter) before trying again; new positions do not cut the wait short.
 /// - On success it deletes the confirmed positions (`seq <= lastSeq`) and
@@ -126,7 +129,7 @@ final class PositionSender {
           }
           _consecutiveFailures = 0;
           onConfirmed?.call(confirmed, result, sentAt);
-        } on Exception catch (error) {
+        } catch (error, stack) {
           if (_closed) return;
           if (error is TransportException && error.rejected) {
             // Resending an invalid batch never works: drop it and go on.
@@ -135,6 +138,16 @@ final class PositionSender {
             onRejected?.call(discarded, error, sentAt);
             continue;
           }
+          developer.log(
+            'Falló el envío de ${batch.length} posiciones',
+            name: 'mibus.sender',
+            error: error,
+            stackTrace: stack,
+          );
+          if (error is TimeoutException) await _resetTransport();
+          if (_closed) return;
+          // Any failure, even an unexpected Error, waits for the backoff:
+          // never an immediate retry loop.
           _consecutiveFailures++;
           final retryIn = _backoff.delayFor(_consecutiveFailures, _random);
           onFailure?.call(_describe(error), retryIn);
@@ -150,7 +163,20 @@ final class PositionSender {
     }
   }
 
-  Object _describe(Exception error) => switch (error) {
+  Future<void> _resetTransport() async {
+    try {
+      await _transport.reset();
+    } catch (error, stack) {
+      developer.log(
+        'No se pudo reiniciar el transporte',
+        name: 'mibus.sender',
+        error: error,
+        stackTrace: stack,
+      );
+    }
+  }
+
+  Object _describe(Object error) => switch (error) {
     TimeoutException() => TransportException(
       'Tiempo de espera agotado (${timeout.inSeconds} s)',
       cause: error,

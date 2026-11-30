@@ -45,33 +45,54 @@ void main() {
   });
 
   group('RealtimeException', () {
-    test('detects a HubException thrown by the hub method', () {
+    test('treats a HubException with invalid-batch: as an invalid payload', () {
       const error = RealtimeException(
         'Falló SendPositions',
         null,
-        'An unexpected error occurred invoking \'SendPositions\' on the '
+        "An unexpected error occurred invoking 'SendPositions' on the "
+            'server. HubException: invalid-batch: El lote está vacío',
+      );
+
+      expect(error.isInvalidPayload, isTrue);
+    });
+
+    test('does not treat a HubException without the marker as invalid', () {
+      const error = RealtimeException(
+        'Falló SendPositions',
+        null,
+        "An unexpected error occurred invoking 'SendPositions' on the "
             'server. HubException: El lote está vacío',
       );
 
-      expect(error.isHubException, isTrue);
+      expect(error.isInvalidPayload, isFalse);
     });
 
-    test('does not treat a generic server error as a HubException', () {
+    test('does not treat an authorization error as invalid', () {
       const error = RealtimeException(
         'Falló SendPositions',
         null,
-        'An unexpected error occurred invoking \'SendPositions\' on the '
+        "Failed to invoke 'SendPositions' because user is unauthorized",
+      );
+
+      expect(error.isInvalidPayload, isFalse);
+    });
+
+    test('does not treat a generic server error as invalid', () {
+      const error = RealtimeException(
+        'Falló SendPositions',
+        null,
+        "An unexpected error occurred invoking 'SendPositions' on the "
             'server.',
       );
 
-      expect(error.isHubException, isFalse);
+      expect(error.isInvalidPayload, isFalse);
     });
 
-    test('does not treat a connection error as a HubException', () {
+    test('does not treat a connection error as invalid', () {
       const error = RealtimeException('No se pudo conectar al hub');
 
       expect(error.serverError, isNull);
-      expect(error.isHubException, isFalse);
+      expect(error.isInvalidPayload, isFalse);
     });
 
     test('includes the cause in its description', () {

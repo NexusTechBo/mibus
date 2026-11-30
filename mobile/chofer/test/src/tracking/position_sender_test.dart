@@ -418,6 +418,37 @@ void main() {
       expect(retryIn, const Duration(milliseconds: 20));
       expect(retry.positions.map((p) => p.seq), [1, 2]);
       expect(queue.isEmpty, isTrue);
+      // The sender owns the timeout and resets the transport before retrying.
+      expect(transport.resetCount, 1);
+    });
+
+    test('does not reset the transport on non-timeout failures', () async {
+      createSender();
+      enqueue(1);
+      transport.handler = (_) =>
+          Future.error(const TransportException('Sin conexión'));
+
+      sender.trigger();
+      await pumpEventQueue();
+
+      expect(failures, hasLength(1));
+      expect(transport.resetCount, 0);
+    });
+
+    test('backs off on an unexpected Error instead of looping', () async {
+      createSender();
+      enqueue(1);
+      transport.handler = (_) => Future.error(StateError('inesperado'));
+
+      sender.trigger();
+      await pumpEventQueue();
+
+      expect(transport.batches, hasLength(1));
+      final (error, retryIn) = failures.single;
+      expect(error, isA<StateError>());
+      expect(retryIn, greaterThan(Duration.zero));
+      expect(sender.isWaitingToRetry, isTrue);
+      expect(queue.length, 1);
     });
 
     test('describes the default timeout as 10 s', () async {

@@ -35,6 +35,7 @@ final class FakeTransport implements PositionTransport {
 
   final List<PositionBatch> batches = [];
   int closeCount = 0;
+  int resetCount = 0;
 
   Future<PositionBatchResult> Function(PositionBatch batch) handler =
       confirmAll;
@@ -61,6 +62,9 @@ final class FakeTransport implements PositionTransport {
     _calls.add(batch);
     return handler(batch);
   }
+
+  @override
+  Future<void> reset() async => resetCount++;
 
   @override
   Future<void> close() async => closeCount++;

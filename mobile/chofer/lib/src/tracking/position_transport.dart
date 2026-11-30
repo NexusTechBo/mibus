@@ -14,6 +14,13 @@ abstract interface class PositionTransport {
   /// caller retries with backoff.
   Future<PositionBatchResult> send(PositionBatch batch);
 
+  /// Abandons a send that is still in flight and leaves the transport ready
+  /// for a fresh attempt.
+  ///
+  /// The sender, which owns the timeout, calls it after a send times out
+  /// and before retrying, so a stuck connection is never reused.
+  Future<void> reset();
+
   /// Releases the network resources.
   Future<void> close();
 }
