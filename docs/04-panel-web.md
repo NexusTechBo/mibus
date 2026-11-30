@@ -16,6 +16,8 @@
 - Tailwind v4 vía PostCSS. Pruebas con Vitest + jsdom (`npm run test:ci`, sin navegador). Formato con Prettier (`npm run format:check`; excluye `src/app/api`).
 - Carpetas `src/app/{core, shared, api, features}`; `api/` solo la escribe `scripts/generate-clients.sh` (Hito 2).
 - `<html lang="es-BO">`.
+- URL del backend: `API_BASE_URL` en `src/app/core/config/` (por defecto `http://localhost:5080`).
+- **Herramienta de desarrollo `/dev/tracking` (Hito 1):** no es una sección del producto (sin roles ni tenant); muestra los buses de la línea 105 en vivo con `@microsoft/signalr` 11 y las estadísticas de `/poc/stats`. Se elimina o reemplaza por Monitoreo en el Hito 7. Los DTO de eventos de SignalR se tipan a mano en la funcionalidad, porque no forman parte del OpenAPI.
 
 ## Secciones (MVP)
 ```

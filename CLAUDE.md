@@ -71,7 +71,9 @@ dotnet build backend/MiBus.slnx
 dotnet test backend/MiBus.slnx                        # requiere Docker (Testcontainers)
 dotnet format backend/MiBus.slnx --verify-no-changes
 dotnet run --project backend/src/MiBus.Api            # http://localhost:5080 (/health, /openapi/v1.json)
+dotnet run --project backend/src/MiBus.Api --launch-profile lan   # escucha en la LAN (0.0.0.0:5080) para Android físico
 dotnet run --project backend/src/MiBus.Worker
+cloudflared tunnel --url http://localhost:5080        # HTTPS público para pruebas de campo con datos móviles
 
 # Panel web
 cd frontend && npm ci
@@ -85,8 +87,10 @@ cd mobile && flutter pub get                          # resuelve los tres paquet
 cd mobile && flutter analyze
 cd mobile && dart format .
 cd mobile/packages/mibus_core && flutter test         # ídem en pasajero/ y chofer/
-cd mobile/pasajero && flutter run
-cd mobile/chofer && flutter run
+cd mobile/pasajero && flutter run --dart-define=MIBUS_API_URL=http://10.0.2.2:5080
+cd mobile/chofer && flutter run --dart-define=MIBUS_TRANSPORT=http --dart-define=MIBUS_DEVICE_TOKEN=poc-bus-1
+# Pruebas de campo: --profile y --dart-define=MIBUS_API_URL=https://<túnel>.trycloudflare.com
+# Panel de prueba del tiempo real: http://localhost:4200/dev/tracking
 
 # Contratos (desde el Hito 2)
 ./scripts/generate-clients.sh
