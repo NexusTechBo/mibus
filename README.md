@@ -23,6 +23,8 @@ Alcance actual: **MVP de ubicación y tarifas** (sin pagos). Detalle en [`docs/`
 
 ## Puesta en marcha
 
+Todos los comandos se ejecutan desde la raíz del repo. Los que se quedan corriendo (`dotnet run`, `npm start`, `flutter run`) van cada uno en su propia terminal.
+
 ```bash
 # 1. Infra local
 cp infra/.env.example infra/.env
@@ -32,13 +34,11 @@ docker compose -f infra/docker-compose.yml up -d
 dotnet test backend/MiBus.slnx
 dotnet run --project backend/src/MiBus.Api        # http://localhost:5080/health
 
-# 3. Panel web
+# 3. Panel web (otra terminal)
 cd frontend && npm ci && npm start                # http://localhost:4200
 
-# 4. Apps móviles
-cd mobile && flutter pub get
-cd mobile/pasajero && flutter run
-cd mobile/chofer && flutter run
+# 4. Apps móviles (otra terminal)
+cd mobile && flutter pub get && cd pasajero && flutter run
 ```
 
 La lista completa de comandos está en [`CLAUDE.md`](CLAUDE.md#comandos).

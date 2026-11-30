@@ -3,9 +3,9 @@ name: backend
 on:
   push:
     branches: [main]
-    paths: ['backend/**', 'global.json', '.github/workflows/backend.yml']
+    paths: ['backend/**', 'global.json', '.editorconfig', '.github/workflows/backend.yml']
   pull_request:
-    paths: ['backend/**', 'infra/**', 'global.json', '.github/workflows/backend.yml']
+    paths: ['backend/**', 'global.json', '.editorconfig', '.github/workflows/backend.yml']
 
 permissions:
   contents: read

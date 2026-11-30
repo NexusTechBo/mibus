@@ -80,3 +80,9 @@ jobs:
 
       - run: flutter pub get
       - run: flutter build apk --debug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.app }}-debug-apk
+          path: mobile/${{ matrix.app }}/build/app/outputs/flutter-apk/app-debug.apk
+          retention-days: 7
