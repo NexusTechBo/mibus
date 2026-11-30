@@ -1,0 +1,17 @@
+name: mibus_core
+description: "Código común de las apps de MiBus: cliente API generado, modelos y utilidades."
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: ^3.14.0
+
+resolution: workspace
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter

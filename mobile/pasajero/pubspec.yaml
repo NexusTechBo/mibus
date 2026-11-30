@@ -1,0 +1,23 @@
+name: mibus_pasajero
+description: "App del pasajero de MiBus (Android e iOS): buses en tiempo real, ocupación, ETA y tarifas."
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.0
+
+resolution: workspace
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.11.1
+  mibus_core:
+    path: ../packages/mibus_core
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
