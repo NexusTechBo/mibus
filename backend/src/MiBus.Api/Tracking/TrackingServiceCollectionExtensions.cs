@@ -1,0 +1,40 @@
+using System.Text.Json.Serialization;
+using FluentValidation;
+using MiBus.Application.Tracking;
+using MiBus.Application.Tracking.Contracts;
+using MiBus.Infrastructure.Tracking;
+using MiBus.Infrastructure.Tracking.Poc;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace MiBus.Api.Tracking;
+
+/// <summary>Registro de la funcionalidad de ubicación en tiempo real.</summary>
+internal static class TrackingServiceCollectionExtensions
+{
+    public static IServiceCollection AddTracking(this IServiceCollection services, IHostEnvironment environment)
+    {
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton(new PositionIngestionOptions());
+        services.AddSingleton<IValidator<PositionBatch>, PositionBatchValidator>();
+        services.AddSingleton<ILiveBusStore, InMemoryLiveBusStore>();
+        services.AddSingleton<IBusPositionNotifier, SignalRBusPositionNotifier>();
+        services.AddSingleton<IPositionIngestionService, PositionIngestionService>();
+
+        if (environment.IsDevelopment())
+        {
+            services.AddSingleton(sp => new InMemoryPocStats(sp.GetRequiredService<TimeProvider>()));
+            services.AddSingleton<IPocStats>(sp => sp.GetRequiredService<InMemoryPocStats>());
+            services.AddSingleton<IPositionIngestionObserver>(sp => sp.GetRequiredService<InMemoryPocStats>());
+        }
+        else
+        {
+            services.AddSingleton<IPositionIngestionObserver>(NullPositionIngestionObserver.Instance);
+        }
+
+        services.AddSignalR()
+            .AddJsonProtocol(options => options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter()))
+            .AddHubOptions<TrackingHub>(options => options.MaximumReceiveMessageSize = TrackingHub.MaximumReceiveMessageSize);
+
+        return services;
+    }
+}

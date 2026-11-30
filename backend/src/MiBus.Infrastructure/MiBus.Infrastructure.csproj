@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <PropertyGroup>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\MiBus.Application\MiBus.Application.csproj" />
     <ProjectReference Include="..\MiBus.Domain\MiBus.Domain.csproj" />

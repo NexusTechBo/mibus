@@ -1,0 +1,87 @@
+using MiBus.Api.Auth;
+using MiBus.Application.Tracking;
+using MiBus.Application.Tracking.Contracts;
+using MiBus.Domain;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.SignalR;
+
+namespace MiBus.Api.Tracking;
+
+/// <summary>Métodos que el servidor invoca en los clientes de <see cref="TrackingHub"/>.</summary>
+public interface ITrackingClient
+{
+    /// <summary>Un bus de la línea y sentido que el cliente mira se movió.</summary>
+    /// <param name="busMoved">Última posición del bus.</param>
+    /// <returns>Tarea de envío.</returns>
+    Task BusMoved(BusMoved busMoved);
+}
+
+/// <summary>
+/// Hub de ubicación en tiempo real (<c>/hubs/tracking</c>). Los receptores (pasajero, panel) son anónimos
+/// y se suscriben por línea y sentido; el chofer envía lotes con <see cref="SendPositions"/>.
+/// </summary>
+/// <remarks>
+/// Los grupos de SignalR pertenecen a la conexión: al reconectar (nueva conexión) el cliente ya no está en
+/// ningún grupo y debe volver a llamar <see cref="JoinLine"/>.
+/// </remarks>
+public sealed class TrackingHub(ILiveBusStore liveBusStore, IPositionIngestionService ingestion) : Hub<ITrackingClient>
+{
+    /// <summary>Ruta del hub.</summary>
+    public const string Path = "/hubs/tracking";
+
+    /// <summary>Tamaño máximo de un mensaje entrante (un lote de 500 posiciones ocupa ~90 KB).</summary>
+    public const long MaximumReceiveMessageSize = 256 * 1024;
+
+    /// <summary>Se suscribe a los <c>BusMoved</c> de una línea y sentido y devuelve la foto actual.</summary>
+    /// <param name="lineId">Línea.</param>
+    /// <param name="direction">Sentido.</param>
+    /// <returns>Última posición de cada bus de la línea y sentido.</returns>
+    public async Task<IReadOnlyList<BusMoved>> JoinLine(Guid lineId, Direction direction)
+    {
+        EnsureDefined(direction);
+
+        // Primero el grupo y después la foto: así no se pierde un evento que llegue entre ambos.
+        await Groups.AddToGroupAsync(Context.ConnectionId, TrackingGroups.Line(lineId, direction), Context.ConnectionAborted);
+        return await liveBusStore.GetLineSnapshotAsync(lineId, direction, Context.ConnectionAborted);
+    }
+
+    /// <summary>Deja de recibir los <c>BusMoved</c> de una línea y sentido.</summary>
+    /// <param name="lineId">Línea.</param>
+    /// <param name="direction">Sentido.</param>
+    /// <returns>Tarea.</returns>
+    public Task LeaveLine(Guid lineId, Direction direction)
+    {
+        EnsureDefined(direction);
+        return Groups.RemoveFromGroupAsync(Context.ConnectionId, TrackingGroups.Line(lineId, direction), Context.ConnectionAborted);
+    }
+
+    /// <summary>Recibe un lote de posiciones del chofer autenticado (transporte A de la PoC).</summary>
+    /// <param name="batch">Lote de 1 a 500 posiciones.</param>
+    /// <returns>Confirmación del lote.</returns>
+    /// <exception cref="HubException">Si el lote es inválido o la identidad del chofer está incompleta.</exception>
+    [Authorize(Policy = DriverClaims.DriverPolicy)]
+    public async Task<PositionBatchResult> SendPositions(PositionBatch batch)
+    {
+        if (!Context.User.TryGetPositionSender(out var sender))
+        {
+            throw new HubException("La identidad del dispositivo está incompleta.");
+        }
+
+        var outcome = await ingestion.IngestAsync(sender, batch, PositionTransport.Hub, Context.ConnectionAborted);
+        if (!outcome.IsValid)
+        {
+            var details = string.Join(" ", outcome.Errors.SelectMany(error => error.Value));
+            throw new HubException($"El lote de posiciones no es válido. {details}");
+        }
+
+        return outcome.Result;
+    }
+
+    private static void EnsureDefined(Direction direction)
+    {
+        if (!Enum.IsDefined(direction))
+        {
+            throw new HubException("El sentido no es válido. Use \"Outbound\" o \"Inbound\".");
+        }
+    }
+}

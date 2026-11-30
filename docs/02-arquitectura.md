@@ -80,7 +80,11 @@ Decisiones aprobadas (se consolidan con los resultados de campo al cerrar el hit
 
 **Datos ficticios de la PoC** (solo `appsettings.Development.json`): tenant `00000000-0000-0000-0000-000000000001`; línea 105 `00000000-0000-0000-0000-000000000105`; dispositivos `poc-bus-1` → bus `00000000-0000-0000-0000-00000000b001` (Outbound) y `poc-bus-2` → bus `00000000-0000-0000-0000-00000000b002` (Inbound), ambos en la línea 105.
 
-**Reglas de recepción:** descartar duplicados por `(sessionId, seq)`; rechazar (pero contar y confirmar, para que no se reenvíen en bucle) posiciones con `recordedAt` > 1 min en el futuro, coordenadas fuera de rango o `accuracyM` > 50; difundir `BusMoved` solo si la posición es más reciente que la última conocida del bus (las atrasadas de un lote se cuentan, no se difunden). `lastSeq` = mayor `seq` procesado del lote.
+**Campos opcionales:** `speedKmh` (0–200) y `heading` (0–<360) pueden ser `null` en Posición y en `BusMoved` (el GPS no siempre los entrega). Un valor fuera de rango no invalida nada: el servidor lo trata como `null` y lo cuenta.
+
+**Errores:** `400` solo por errores estructurales del lote (vacío, > 500, `sessionId` vacío, `seq` decreciente). El chofer **descarta** un lote que recibe 400 (reintentarlo nunca funcionaría) y lo registra; reintenta con backoff los 401, 5xx, timeouts y errores de red.
+
+**Reglas de recepción:** descartar duplicados por `(busId, sessionId, seq)`; rechazar (pero contar y confirmar, para que no se reenvíen en bucle) posiciones con `recordedAt` > 1 min en el futuro, coordenadas fuera de rango o `accuracyM` > 50; difundir `BusMoved` solo si la posición es más reciente que la última conocida del bus (las atrasadas de un lote se cuentan, no se difunden); por lote se difunde **un solo** `BusMoved` (la más reciente aceptada). `lastSeq` = mayor `seq` del lote (incluye duplicadas y rechazadas). Tamaño máximo de mensaje del hub: 256 KB (un lote de 500 ≈ 90 KB). Los grupos de SignalR no sobreviven a una reconexión: el cliente vuelve a llamar `JoinLine`.
 
 **Cola del chofer:** en memoria, tope 720 posiciones (descarta las más viejas), lotes de hasta 100, un envío en curso, timeout 10 s, backoff exponencial 2–30 s con jitter; al confirmar se borran las de `seq <= lastSeq`. GPS cada 5 s, prioridad alta, se descartan precisiones > 50 m.
 
