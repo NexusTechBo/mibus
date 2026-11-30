@@ -1,0 +1,18 @@
+<Solution>
+  <Folder Name="/Solution Items/">
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Packages.props" />
+    <File Path="global.json" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/MiBus.Api/MiBus.Api.csproj" />
+    <Project Path="src/MiBus.Application/MiBus.Application.csproj" />
+    <Project Path="src/MiBus.Domain/MiBus.Domain.csproj" />
+    <Project Path="src/MiBus.Infrastructure/MiBus.Infrastructure.csproj" />
+    <Project Path="src/MiBus.Worker/MiBus.Worker.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MiBus.IntegrationTests/MiBus.IntegrationTests.csproj" />
+    <Project Path="tests/MiBus.UnitTests/MiBus.UnitTests.csproj" />
+  </Folder>
+</Solution>

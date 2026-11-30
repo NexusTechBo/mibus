@@ -1,0 +1,27 @@
+# Normaliza los finales de línea: LF en el repositorio y en el árbol de trabajo.
+* text=auto eol=lf
+
+# Scripts de Windows necesitan CRLF
+*.bat   text eol=crlf
+*.cmd   text eol=crlf
+*.ps1   text eol=crlf
+
+# Scripts de shell siempre LF
+*.sh    text eol=lf
+gradlew text eol=lf
+
+# Binarios
+*.png      binary
+*.jpg      binary
+*.jpeg     binary
+*.gif      binary
+*.ico      binary
+*.webp     binary
+*.pdf      binary
+*.ttf      binary
+*.otf      binary
+*.woff     binary
+*.woff2    binary
+*.jar      binary
+*.keystore binary
+*.jks      binary

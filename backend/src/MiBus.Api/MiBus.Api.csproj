@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MiBus.Application\MiBus.Application.csproj" />
+    <ProjectReference Include="..\MiBus.Infrastructure\MiBus.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

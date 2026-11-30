@@ -10,6 +10,13 @@
 - Formatos con `Intl` en `es-BO` y zona `America/La_Paz` ("Bs 3,00", "28/11/2026 10:42").
 - Servidor: archivos estáticos con *fallback* a `index.html`.
 
+## Base técnica (Hito 0)
+- Angular 22.3 sobre **Node 26** (`frontend/.nvmrc`, `engines`). SPA solo de navegador (`@angular/build:application`); verificado que no hay SSR, prerender ni hidratación.
+- TypeScript y plantillas en modo estricto: `strict`, `strictTemplates`, `strictInjectionParameters`, `strictInputAccessModifiers`.
+- Tailwind v4 vía PostCSS. Pruebas con Vitest + jsdom (`npm run test:ci`, sin navegador). Formato con Prettier (`npm run format:check`; excluye `src/app/api`).
+- Carpetas `src/app/{core, shared, api, features}`; `api/` solo la escribe `scripts/generate-clients.sh` (Hito 2).
+- `<html lang="es-BO">`.
+
 ## Secciones (MVP)
 ```
 /login                 correo + contraseña + código 2FA

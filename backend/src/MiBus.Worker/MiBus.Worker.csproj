@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+
+  <PropertyGroup>
+    <UserSecretsId>dotnet-MiBus.Worker-788a23db-baa4-40c1-92a2-3fd35852ab11</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MiBus.Application\MiBus.Application.csproj" />
+    <ProjectReference Include="..\MiBus.Infrastructure\MiBus.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

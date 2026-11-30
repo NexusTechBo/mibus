@@ -1,0 +1,15 @@
+# Raíz del workspace de pub de las apps móviles de MiBus.
+# Resolución única para todos los miembros: un solo pubspec.lock en mobile/.
+name: mibus_workspace
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+workspace:
+  - packages/mibus_core
+  - pasajero
+  - chofer
+
+dev_dependencies:
+  flutter_lints: ^6.0.0

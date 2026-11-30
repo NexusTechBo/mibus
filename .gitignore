@@ -1,0 +1,39 @@
+# Cada proyecto mantiene además su propio .gitignore (frontend/, apps Flutter).
+# .claude/, .config/ y skills-lock.json se versionan a propósito (agentes y skills).
+
+# .NET
+bin/
+obj/
+.vs/
+*.user
+*.suo
+TestResults/
+*.trx
+
+# Dart / Flutter
+.dart_tool/
+build/
+.flutter-plugins-dependencies
+coverage/
+
+# Node
+node_modules/
+
+# Entorno y secretos
+.env
+.env.*
+!.env.example
+*.keystore
+*.jks
+key.properties
+
+# Claude Code: configuración local por usuario
+.claude/settings.local.json
+
+# IDEs
+.idea/
+*.iml
+
+# Sistema operativo
+.DS_Store
+Thumbs.db

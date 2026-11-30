@@ -25,5 +25,5 @@ Eres el desarrollador frontend del **panel web de MiBus**, que usan las centrale
 - No agregues librerías nuevas sin justificarlo.
 
 ## Al terminar
-- Ejecuta `npm run build` y `npm test` dentro de `frontend/` y reporta el resultado real.
+- Ejecuta `npm run build` y `npm run test:ci` dentro de `frontend/` y reporta el resultado real.
 - Si cambió una decisión, actualiza el documento de `docs/` correspondiente.
