@@ -6,12 +6,12 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { httpResource } from '@angular/common/http';
+import { HttpErrorResponse, httpResource } from '@angular/common/http';
 import { API_BASE_URL } from '../../core/config/api-base-url';
-import { formatTimeLaPaz } from '../../shared/format/date-time';
 import { LiveTrackingService } from './live-tracking.service';
 import { toStatsView } from './stats-view';
-import { ConnectionStatus, Direction } from './tracking.models';
+import { toBusRow } from './bus-row';
+import { ConnectionStatus } from './tracking.models';
 
 const STATS_POLL_MS = 5000;
 
@@ -28,10 +28,6 @@ const STATUS_CLASSES: Record<ConnectionStatus, string> = {
   connected: 'bg-[#E2F3E9] text-[#17603C]',
   reconnecting: 'bg-[#FCEFD2] text-[#7A4F00]',
 };
-
-const DIRECTION_LABELS: Record<Direction, string> = { Outbound: 'Ida', Inbound: 'Vuelta' };
-
-const speedFormatter = new Intl.NumberFormat('es-BO', { maximumFractionDigits: 1 });
 
 /** Herramienta de desarrollo para la PoC de tiempo real (Hito 1). No es una pantalla del producto. */
 @Component({
@@ -53,16 +49,7 @@ export class DevTracking {
 
   protected readonly rows = computed(() => {
     const now = this.now();
-    return this.tracking.buses().map((bus) => ({
-      busId: bus.busId,
-      direction: DIRECTION_LABELS[bus.direction] ?? bus.direction,
-      lat: bus.lat.toFixed(5),
-      lng: bus.lng.toFixed(5),
-      speed: `${speedFormatter.format(bus.speedKmh)} km/h`,
-      heading: `${Math.round(bus.heading)}°`,
-      ageSeconds: Math.max(0, Math.round((now - Date.parse(bus.recordedAt)) / 1000)),
-      recordedAt: formatTimeLaPaz(bus.recordedAt),
-    }));
+    return this.tracking.buses().map((bus) => toBusRow(bus, now));
   });
 
   protected readonly statsUrl = `${inject(API_BASE_URL)}/poc/stats`;
@@ -70,6 +57,11 @@ export class DevTracking {
   protected readonly statsView = computed(() =>
     this.stats.hasValue() ? toStatsView(this.stats.value()) : null,
   );
+  /** `/poc/stats` responde 404 si la petición no llega desde loopback (o pasa por un proxy). */
+  protected readonly statsUnavailable = computed(() => {
+    const error = this.stats.error();
+    return error instanceof HttpErrorResponse && error.status === 404;
+  });
 
   constructor() {
     void this.tracking.start();

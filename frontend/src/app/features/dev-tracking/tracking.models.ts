@@ -13,8 +13,10 @@ export interface BusMoved {
   direction: Direction;
   lat: number;
   lng: number;
-  speedKmh: number;
-  heading: number;
+  /** `null` si el GPS no la reporta. */
+  speedKmh: number | null;
+  /** Grados (0 = norte); `null` si el GPS no lo reporta. */
+  heading: number | null;
   /** ISO-8601 UTC. */
   recordedAt: string;
 }

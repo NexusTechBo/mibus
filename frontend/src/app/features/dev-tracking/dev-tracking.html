@@ -86,7 +86,11 @@
         </span>
       </div>
 
-      @if (stats.error()) {
+      @if (statsUnavailable()) {
+        <p class="rounded-lg bg-[#FCEFD2] px-3 py-2 text-sm text-[#7A4F00]">
+          Estadísticas no disponibles: solo desde la máquina del servidor.
+        </p>
+      } @else if (stats.error()) {
         <p class="rounded-lg bg-[#FDE7E5] px-3 py-2 text-sm text-[#A11A10]">
           No se pudo consultar las estadísticas. ¿Está levantado el backend?
         </p>
