@@ -1,0 +1,36 @@
+{
+  "version": 2,
+  "skills": {
+    "angular-developer": {
+      "source": "angular/angular",
+      "commit": "63fa515ec74cb3690c2c48587d627c0c3120d0f0",
+      "sourceType": "github",
+      "skillPath": "skills/dev-skills/angular-developer/SKILL.md",
+      "computedHash": "05d5488f770874f6f12e6d365611a6eae449f29481a52cd8a89929e448426c54",
+      "installMode": "copy"
+    },
+    "dotnet-best-practices": {
+      "source": "github/awesome-copilot",
+      "commit": "2824beb742e016ff49afa323849982ffadecbf67",
+      "sourceType": "github",
+      "skillPath": "skills/dotnet-best-practices/SKILL.md",
+      "computedHash": "2e386d6bb04d6e0c706faa8755059d961c57d9319dab2ce19c41d28198cc7be9",
+      "installMode": "copy"
+    },
+    "dotnet-webapi": {
+      "source": "dotnet/skills",
+      "commit": "9eaf7c5a06c28df63e70268ea9c9363c20a7ca04",
+      "sourceType": "github",
+      "skillPath": "plugins/dotnet-aspnetcore/skills/dotnet-webapi/SKILL.md",
+      "computedHash": "2aedc615b14b3027800a556a4bf0c28f28f21b09ffc7a546c3865f08a26b79b0",
+      "installMode": "copy"
+    },
+    "optimizing-ef-core-queries": {
+      "source": "dotnet/skills",
+      "commit": "9eaf7c5a06c28df63e70268ea9c9363c20a7ca04",
+      "sourceType": "github",
+      "skillPath": "plugins/dotnet-data/skills/optimizing-ef-core-queries/SKILL.md",
+      "computedHash": "14bd45305955f1592917ad2ef1e3791c65bf50dd5c654b03cb6342cd6ddfbaba"
+    }
+  }
+}
