@@ -1,0 +1,104 @@
+{
+  "version": 2,
+  "installations": {
+    "claude": {
+      "https://github.com/dart-lang/skills.git": {
+        "skills": [
+          {
+            "name": "dart-add-unit-test",
+            "installedAt": "2026-11-30T16:29:29.814139Z",
+            "contentHash": "GlfLOHC6sQYAhL6IKnUC3A==",
+            "path": "skills/dart-add-unit-test"
+          },
+          {
+            "name": "dart-build-cli-app",
+            "installedAt": "2026-11-30T16:29:29.824079Z",
+            "contentHash": "+0oh3LIlFckwNHKWQ68xDA==",
+            "path": "skills/dart-build-cli-app"
+          },
+          {
+            "name": "dart-collect-coverage",
+            "installedAt": "2026-11-30T16:29:29.826747Z",
+            "contentHash": "EnueLgvRIRbjM97iWAGjcw==",
+            "path": "skills/dart-collect-coverage"
+          },
+          {
+            "name": "dart-fix-runtime-errors",
+            "installedAt": "2026-11-30T16:29:29.830993Z",
+            "contentHash": "Ri01NANoC4tdxdkmvxhc9A==",
+            "path": "skills/dart-fix-runtime-errors"
+          },
+          {
+            "name": "dart-generate-test-mocks",
+            "installedAt": "2026-11-30T16:29:29.834026Z",
+            "contentHash": "ZwpkoQSb5jJ8tWavcssjZw==",
+            "path": "skills/dart-generate-test-mocks"
+          },
+          {
+            "name": "dart-migrate-to-checks-package",
+            "installedAt": "2026-11-30T16:29:29.837507Z",
+            "contentHash": "ATvIVJFqRJoMajVtMCbKsw==",
+            "path": "skills/dart-migrate-to-checks-package"
+          },
+          {
+            "name": "dart-resolve-package-conflicts",
+            "installedAt": "2026-11-30T16:29:29.839819Z",
+            "contentHash": "XGalOADk9ZMyqhIqksghRQ==",
+            "path": "skills/dart-resolve-package-conflicts"
+          },
+          {
+            "name": "dart-run-static-analysis",
+            "installedAt": "2026-11-30T16:29:29.841819Z",
+            "contentHash": "sb7toP0nbtBbDqih3i20/A==",
+            "path": "skills/dart-run-static-analysis"
+          },
+          {
+            "name": "dart-setup-ffi-assets",
+            "installedAt": "2026-11-30T16:29:29.845799Z",
+            "contentHash": "1OM190q03RPPIxWo3HLnHg==",
+            "path": "skills/dart-setup-ffi-assets"
+          },
+          {
+            "name": "dart-use-doc-examples",
+            "installedAt": "2026-11-30T16:29:29.847799Z",
+            "contentHash": "3pz6gZ61s8bnmXajtgzgsw==",
+            "path": "skills/dart-use-doc-examples"
+          },
+          {
+            "name": "dart-use-ffigen",
+            "installedAt": "2026-11-30T16:29:29.850799Z",
+            "contentHash": "eA7+Y3hXkOd791MHqInFwQ==",
+            "path": "skills/dart-use-ffigen"
+          },
+          {
+            "name": "dart-use-path-package",
+            "installedAt": "2026-11-30T16:29:29.855776Z",
+            "contentHash": "7ly7x/jktg7iQbZ5QbiXOg==",
+            "path": "skills/dart-use-path-package"
+          },
+          {
+            "name": "dart-use-pattern-matching",
+            "installedAt": "2026-11-30T16:29:29.860795Z",
+            "contentHash": "bwLWDMXbg0zwp6W7QbUk1A==",
+            "path": "skills/dart-use-pattern-matching"
+          },
+          {
+            "name": "dart-use-primary-constructors",
+            "installedAt": "2026-11-30T16:29:29.862794Z",
+            "contentHash": "TdjZkhIWmlIkr3Xvt/GGUA==",
+            "path": "skills/dart-use-primary-constructors"
+          },
+          {
+            "name": "dart-write-documentation",
+            "installedAt": "2026-11-30T16:29:29.866636Z",
+            "contentHash": "MnpSQ6AEDbwpInKIR9AGaQ==",
+            "path": "skills/dart-write-documentation"
+          }
+        ]
+      }
+    }
+  },
+  "suggestedRepos": [
+    "https://github.com/dart-lang/skills.git"
+  ]
+}
