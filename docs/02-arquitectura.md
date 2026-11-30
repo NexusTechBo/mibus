@@ -47,6 +47,45 @@ Un solo backend .NET desplegado en **dos procesos** (`Api` y `Worker`). Sin micr
 
 **Riesgo identificado:** no hay cliente SignalR oficial para Dart. Hacer **primero una prueba de concepto** con `signalr_netcore` o `signalr_hub`: conexión, reconexión, grupos y la app en segundo plano. Si falla, alternativa: endpoint WebSocket propio en ASP.NET Core (`/ws/driver` y `/ws/live`) con mensajes JSON, que Dart soporta de forma nativa.
 
+### Prueba de concepto del Hito 1 (en curso)
+Decisiones aprobadas (se consolidan con los resultados de campo al cerrar el hito):
+- **El chofer envía siempre lotes** (1..500 posiciones) desde una cola local; el envío normal y el reenvío tras un corte son el mismo camino. Reemplaza a `SendPosition`/`SendPositions` separados.
+- Se implementan y **miden dos transportes del chofer** detrás de la misma interfaz: **C** `POST /driver/positions` (HTTP) y **A** `SendPositions` en el hub. Regla: gana el que cumpla los criterios de confiabilidad; si ambos los cumplen y la diferencia de datos es < 300 KB/h, gana HTTP. El perdedor se borra.
+- El pasajero y el panel **reciben por SignalR** (`signalr_netcore` en Dart; `@microsoft/signalr` en Angular). Respaldo del pasajero: `GET` periódico.
+- Sin backplane de Redis ni base de datos en la PoC: estado vivo en memoria detrás de `ILiveBusStore` (Redis en el Hito 4).
+- **Identidad del emisor sin JWT:** esquema de autenticación `PocDevice`, registrado **solo en Development** (el arranque falla si se configura en otro entorno). Lee `Authorization: Bearer <token>` (o `access_token` en la query para el hub) y mapea tokens de `Poc:Devices` (`appsettings.Development.json`) a claims `tenant_id`, `bus_id`, `line_id`, `direction` y rol `Driver`. **El servidor nunca toma tenant ni bus del payload.** En el Hito 2 se reemplaza por JWT sin tocar endpoint, hub ni lógica.
+
+**Contratos** (JSON camelCase, fechas ISO-8601 UTC):
+```jsonc
+// Posición
+{ "seq": 1842, "lat": -17.3935, "lng": -66.1570, "accuracyM": 8.5,
+  "speedKmh": 23.4, "heading": 270, "recordedAt": "2026-12-03T14:05:10.123Z" }
+// Lote: sessionId se genera cada vez que arranca el servicio del chofer; positions ordenadas por seq
+{ "sessionId": "uuid", "positions": [ /* 1..500 Posición */ ] }
+// Confirmación
+{ "accepted": 11, "duplicates": 1, "rejected": 0, "lastSeq": 1842 }
+// BusMoved (servidor → clientes; solo datos públicos)
+{ "busId": "uuid", "lineId": "uuid", "direction": "Outbound", "lat": -17.3935, "lng": -66.1570,
+  "speedKmh": 23.4, "heading": 270, "recordedAt": "2026-12-03T14:05:10.123Z" }
+```
+| Canal | Contrato |
+|---|---|
+| HTTP (chofer) | `POST /driver/positions` body Lote → `200` Confirmación · `400` ProblemDetails · `401`. Reservado Hito 4: `409 no-active-shift` |
+| Hub (chofer → servidor) | `SendPositions(Lote) → Confirmación` (requiere `PocDevice`) |
+| Hub (cliente → servidor, anónimo) | `JoinLine(lineId, direction) → BusMoved[]` (foto actual) · `LeaveLine(lineId, direction)` |
+| Hub (servidor → cliente) | `BusMoved` al grupo `line:{lineId}:{outbound\|inbound}` |
+| Solo Development | `GET /poc/stats` (por dispositivo: recibidas, duplicadas, rechazadas, huecos > 15 s, latencia p50/p95/máx de `receivedAt - recordedAt`) · `GET /poc/positions.csv` |
+
+`direction`: `"Outbound"` (ida) / `"Inbound"` (vuelta).
+
+**Datos ficticios de la PoC** (solo `appsettings.Development.json`): tenant `00000000-0000-0000-0000-000000000001`; línea 105 `00000000-0000-0000-0000-000000000105`; dispositivos `poc-bus-1` → bus `00000000-0000-0000-0000-00000000b001` (Outbound) y `poc-bus-2` → bus `00000000-0000-0000-0000-00000000b002` (Inbound), ambos en la línea 105.
+
+**Reglas de recepción:** descartar duplicados por `(sessionId, seq)`; rechazar (pero contar y confirmar, para que no se reenvíen en bucle) posiciones con `recordedAt` > 1 min en el futuro, coordenadas fuera de rango o `accuracyM` > 50; difundir `BusMoved` solo si la posición es más reciente que la última conocida del bus (las atrasadas de un lote se cuentan, no se difunden). `lastSeq` = mayor `seq` procesado del lote.
+
+**Cola del chofer:** en memoria, tope 720 posiciones (descarta las más viejas), lotes de hasta 100, un envío en curso, timeout 10 s, backoff exponencial 2–30 s con jitter; al confirmar se borran las de `seq <= lastSeq`. GPS cada 5 s, prioridad alta, se descartan precisiones > 50 m.
+
+**Reconexión del receptor:** reintentos a 0, 2, 5, 10, 20, 30 s y luego cada 30 s mientras la app esté visible; al reconectar vuelve a llamar `JoinLine`; al volver a primer plano fuerza reconexión; en segundo plano se desconecta a los 30 s.
+
 ## ETA, bus delante/detrás y ocupación
 - **ETA:** se proyecta al pasajero sobre la ruta de la línea y sentido; se toman los buses con avance menor (que vienen detrás de él); `ETA = distancia por la ruta / velocidad promedio reciente del bus` (ventana de 5 min, con un mínimo razonable). Más adelante: velocidad histórica por tramo y hora.
 - **Bus delante/detrás (para el chofer):** los buses vecinos por avance en la misma ruta y sentido, con el tiempo estimado entre ellos.
