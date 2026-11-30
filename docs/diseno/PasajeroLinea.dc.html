@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Pasajero · Detalle de línea</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#0E6B55;text-decoration:none}a:hover{color:#0A4F3F}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; overflow: hidden; background: #F4F6F5; font-family: Inter, system-ui, sans-serif; color: #0F1A17; display: flex; flex-direction: column">
+
+<div style="background: #0E6B55; color: #FFFFFF; padding: 20px 16px 18px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; align-items: center; gap: 12px">
+<a href="Main.dc.html" aria-label="Volver" style="width: 44px; height: 44px; border-radius: 12px; background: rgba(255,255,255,0.14); color: #FFFFFF; display: flex; align-items: center; justify-content: center">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l14 0"></path><path d="M5 12l6 6"></path><path d="M5 12l6 -6"></path></svg>
+</a>
+<div style="width: 48px; height: 48px; border-radius: 12px; background: #FFFFFF; color: #0E6B55; display: flex; align-items: center; justify-content: center; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 20px">105</div>
+<div style="display: flex; flex-direction: column; gap: 2px">
+<div style="font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 19px">Línea 105</div>
+<div style="font-size: 13px; color: #CFE8DF">Cala Cala – La Cancha · 14 buses en ruta</div>
+</div>
+</div>
+<div role="group" aria-label="Sentido" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 4px; background: rgba(0,0,0,0.18); border-radius: 12px">
+<button onClick="{{ setIda }}" style="{{ idaStyle }}">Ida · a La Cancha</button>
+<button onClick="{{ setVuelta }}" style="{{ vueltaStyle }}">Vuelta · a Cala Cala</button>
+</div>
+</div>
+
+<div style="padding: 16px; display: flex; flex-direction: column; gap: 12px; flex-grow: 1; overflow: hidden">
+<div style="display: flex; align-items: baseline; justify-content: space-between">
+<h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 18px; font-weight: 700">Próximos hacia ti</h2>
+<span style="font-size: 13px; color: #5A6662">desde {{ desde }}</span>
+</div>
+
+<sc-for list="{{ buses }}" as="bus" hint-placeholder-count="3">
+<div style="background: #FFFFFF; border: 1px solid #DDE3E0; border-radius: 16px; padding: 14px; display: flex; align-items: center; gap: 14px">
+<div style="width: 64px; display: flex; flex-direction: column; align-items: center">
+<div style="font-family: 'Space Grotesk', sans-serif; font-size: 26px; font-weight: 700; line-height: 1">{{ bus.min }}</div>
+<div style="font-size: 12px; color: #5A6662">min</div>
+</div>
+<div style="flex-grow: 1; display: flex; flex-direction: column; gap: 4px">
+<div style="font-weight: 600; font-size: 15px">Interno {{ bus.interno }}</div>
+<div style="font-size: 13px; color: #5A6662">{{ bus.placa }} · {{ bus.dist }}</div>
+</div>
+<span style="{{ bus.pillStyle }}">{{ bus.ocupacion }}</span>
+</div>
+</sc-for>
+
+<button style="height: 52px; border-radius: 14px; border: 1.5px solid #0E6B55; background: #FFFFFF; color: #0E6B55; font: inherit; font-weight: 600; font-size: 15px; display: flex; align-items: center; justify-content: center; gap: 8px">
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 5a2 2 0 1 1 4 0a7 7 0 0 1 4 6v3a4 4 0 0 0 2 3h-16a4 4 0 0 0 2 -3v-3a7 7 0 0 1 4 -6"></path><path d="M9 17v1a3 3 0 0 0 6 0v-1"></path></svg>
+Avisarme cuando falten 3 min
+</button>
+
+<h2 style="margin: 8px 0 0; font-family: 'Space Grotesk', sans-serif; font-size: 18px; font-weight: 700">Recorrido</h2>
+<div style="background: #FFFFFF; border: 1px solid #DDE3E0; border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 0">
+<sc-for list="{{ puntos }}" as="p" hint-placeholder-count="5">
+<div style="display: flex; gap: 12px; align-items: stretch; min-height: 34px">
+<div style="width: 16px; display: flex; flex-direction: column; align-items: center">
+<div style="{{ p.dotStyle }}"></div>
+<div style="width: 3px; flex-grow: 1; background: #BFDCD1"></div>
+</div>
+<div style="display: flex; align-items: flex-start; justify-content: space-between; flex-grow: 1; font-size: 14px; padding-bottom: 8px">
+<span style="{{ p.labelStyle }}">{{ p.nombre }}</span>
+<sc-if value="{{ p.hayBus }}" hint-placeholder-val="{{ false }}">
+<span style="font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 8px; background: #F2B01E; color: #3A2A00">bus {{ p.bus }}</span>
+</sc-if>
+</div>
+</div>
+</sc-for>
+</div>
+<p style="margin: 0; font-size: 12px; color: #5A6662">Sin paradas fijas: puedes subir en cualquier punto del recorrido.</p>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { dir: 'ida' }; }
+  renderVals() {
+    const on = 'height: 44px; border: 0; border-radius: 9px; background: #FFFFFF; color: #0E6B55; font: inherit; font-weight: 600; font-size: 14px';
+    const off = 'height: 44px; border: 0; border-radius: 9px; background: transparent; color: #FFFFFF; font: inherit; font-weight: 500; font-size: 14px';
+    const pill = (o) => {
+      const m = { 'Vacío': ['#E2F3E9', '#17603C'], 'Con asientos': ['#FCEFD2', '#7A4F00'], 'Lleno': ['#FDE7E5', '#A11A10'] }[o];
+      return 'font-size: 12px; font-weight: 600; padding: 4px 8px; border-radius: 8px; background: ' + m[0] + '; color: ' + m[1];
+    };
+    const ida = this.state.dir === 'ida';
+    const raw = ida
+      ? [{ min: 3, interno: '27', placa: '2145-KRT', dist: '350 m', ocupacion: 'Vacío' }, { min: 9, interno: '08', placa: '3390-LMB', dist: '1,2 km', ocupacion: 'Con asientos' }, { min: 15, interno: '41', placa: '1876-GHP', dist: '2,0 km', ocupacion: 'Lleno' }]
+      : [{ min: 5, interno: '12', placa: '4021-PZD', dist: '600 m', ocupacion: 'Con asientos' }, { min: 12, interno: '33', placa: '2768-JNS', dist: '1,6 km', ocupacion: 'Vacío' }, { min: 18, interno: '19', placa: '3512-BTW', dist: '2,4 km', ocupacion: 'Vacío' }];
+    const nombresIda = ['Cala Cala (inicio)', 'Av. América', 'Av. Heroínas · tú', 'Plaza 14 de Septiembre', 'La Cancha (final)'];
+    const nombres = ida ? nombresIda : nombresIda.slice().reverse().map((n) => n.replace('(inicio)', '(final)').replace('La Cancha (final)', 'La Cancha (inicio)'));
+    const buses = ida ? { 1: '27' } : { 0: '12' };
+    const puntos = nombres.map((n, i) => {
+      const tu = n.indexOf('tú') >= 0;
+      return {
+        nombre: n,
+        hayBus: buses[i] !== undefined,
+        bus: buses[i] || '',
+        dotStyle: tu ? 'width: 14px; height: 14px; border-radius: 7px; background: #2563EB; border: 3px solid #DBE7FD; box-sizing: border-box' : 'width: 12px; height: 12px; border-radius: 6px; background: #FFFFFF; border: 3px solid #0E6B55; box-sizing: border-box',
+        labelStyle: tu ? 'font-weight: 600; color: #1D4ED8' : 'color: #0F1A17'
+      };
+    });
+    return {
+      idaStyle: ida ? on : off,
+      vueltaStyle: ida ? off : on,
+      setIda: () => this.setState({ dir: 'ida' }),
+      setVuelta: () => this.setState({ dir: 'vuelta' }),
+      desde: 'Av. Heroínas',
+      buses: raw.map((b) => ({ ...b, pillStyle: pill(b.ocupacion) })),
+      puntos
+    };
+  }
+}
+</script>
+</body>
+</html>

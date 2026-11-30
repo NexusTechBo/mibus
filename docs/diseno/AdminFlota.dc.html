@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Central · Buses y choferes</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#0E6B55;text-decoration:none}a:hover{color:#0A4F3F}
+</style>
+</helmet>
+<div style="min-height: 960px; background: #F4F6F5; font-family: Inter, system-ui, sans-serif; color: #0F1A17; display: flex; flex-wrap: wrap">
+<aside style="flex: 1 1 232px; max-width: 100%; background: #0F1A17; color: #E6ECE9; padding: 20px 14px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px">
+<div style="font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 20px; padding: 0 8px; color: #FFFFFF">Bus Cocha <span style="font-weight: 500; color: #8FA39B">Central</span></div>
+<button style="display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; border-radius: 12px; border: 1px solid #2A3833; background: #17241F; color: #FFFFFF; font: inherit; text-align: left">
+<span style="font-size: 12px; color: #8FA39B">Línea</span><span style="font-size: 14px; font-weight: 600">105 · Sindicato [NOMBRE]</span>
+</button>
+<nav style="display: flex; flex-direction: column; gap: 2px">
+<a href="AdminMonitoreo.dc.html" style="display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px; border-radius: 10px; color: #C4D0CB; font-size: 14px"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l6 -3l6 3l6 -3v13l-6 3l-6 -3l-6 3v-13"></path><path d="M9 4v13"></path><path d="M15 7v13"></path></svg>Monitoreo</a>
+<a href="AdminFlota.dc.html" style="display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px; border-radius: 10px; background: #1F3A31; color: #FFFFFF; font-size: 14px; font-weight: 600"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="17" r="2"></circle><circle cx="18" cy="17" r="2"></circle><path d="M4 17h-2v-11a1 1 0 0 1 1 -1h14a5 7 0 0 1 5 7v5h-2m-4 0h-8"></path><path d="M2 10l15 0"></path></svg>Buses y choferes</a>
+<a href="AdminTarifas.dc.html" style="display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px; border-radius: 10px; color: #C4D0CB; font-size: 14px"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l0 2"></path><path d="M15 11l0 2"></path><path d="M15 17l0 2"></path><path d="M5 5h14a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-3a2 2 0 0 0 0 -4v-3a2 2 0 0 1 2 -2"></path></svg>Tarifas</a>
+<a href="AdminOperacion.dc.html" style="display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px; border-radius: 10px; color: #C4D0CB; font-size: 14px"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"></path><path d="M7 15l4 -4l3 3l5 -6"></path></svg>Reportes de operación</a>
+</nav>
+<div style="flex-grow: 1"></div>
+<div style="padding: 0 8px; font-size: 13px; color: #8FA39B">Sesión: Admin de línea</div>
+</aside>
+<main style="flex: 999 1 560px; min-width: 0; padding: 24px 28px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; justify-content: space-between">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 28px; font-weight: 700; letter-spacing: -0.4px">Buses y choferes</h1>
+<div style="font-size: 14px; color: #5A6662">18 buses · 26 choferes registrados</div>
+</div>
+<div role="tablist" aria-label="Vista" style="display: flex; gap: 4px; padding: 4px; background: #E4E9E6; border-radius: 12px">
+<button role="tab" aria-selected="true" style="height: 40px; padding: 0 18px; border: 0; border-radius: 9px; background: #FFFFFF; font: inherit; font-weight: 600; font-size: 14px">Buses</button>
+<button role="tab" aria-selected="false" style="height: 40px; padding: 0 18px; border: 0; border-radius: 9px; background: transparent; font: inherit; font-weight: 500; font-size: 14px; color: #42504B">Choferes</button>
+<button role="tab" aria-selected="false" style="height: 40px; padding: 0 18px; border: 0; border-radius: 9px; background: transparent; font: inherit; font-weight: 500; font-size: 14px; color: #42504B">Turnos</button>
+</div>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start">
+<section style="flex: 2 1 560px; min-width: 0; background: #FFFFFF; border: 1px solid #DDE3E0; border-radius: 16px; overflow: hidden">
+<div style="display: flex; flex-wrap: wrap; gap: 10px; padding: 14px 16px; border-bottom: 1px solid #E4E9E6">
+<label style="flex: 1 1 240px; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border: 1px solid #CBD3CF; border-radius: 10px; color: #5A6662">
+<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7"></circle><path d="M21 21l-6 -6"></path></svg>
+<span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Buscar bus</span>
+<input placeholder="Buscar por placa, interno o propietario" style="border: 0; outline: none; font: inherit; font-size: 14px; flex-grow: 1; min-width: 0; background: transparent">
+</label>
+<button style="height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid #CBD3CF; background: #FFFFFF; font: inherit; font-size: 14px; font-weight: 500">Estado: todos</button>
+</div>
+<div style="overflow-x: auto">
+<table style="width: 100%; border-collapse: collapse; font-size: 14px; min-width: 720px">
+<thead>
+<tr style="text-align: left; color: #42504B; font-size: 12px; background: #F7F9F8">
+<th style="padding: 10px 16px; font-weight: 600">Interno</th><th style="padding: 10px 8px; font-weight: 600">Placa</th><th style="padding: 10px 8px; font-weight: 600">Propietario</th><th style="padding: 10px 8px; font-weight: 600">Chofer de turno</th><th style="padding: 10px 8px; font-weight: 600">Estado</th><th style="padding: 10px 16px; font-weight: 600; text-align: right">Vueltas hoy</th>
+</tr>
+</thead>
+<tbody>
+<sc-for list="{{ buses }}" as="b" hint-placeholder-count="8">
+<tr style="border-top: 1px solid #EEF1EF">
+<td style="padding: 12px 16px; font-weight: 700">{{ b.interno }}</td>
+<td style="padding: 12px 8px; font-family: ui-monospace, monospace">{{ b.placa }}</td>
+<td style="padding: 12px 8px">{{ b.prop }}</td>
+<td style="padding: 12px 8px; color: {{ b.choferColor }}">{{ b.chofer }}</td>
+<td style="padding: 12px 8px"><span style="{{ b.pill }}">{{ b.estado }}</span></td>
+<td style="padding: 12px 16px; text-align: right; font-weight: 600">{{ b.hoy }}</td>
+</tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+</section>
+
+<section style="flex: 1 1 320px; min-width: 0; background: #FFFFFF; border: 1px solid #DDE3E0; border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 14px">
+<h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 18px; font-weight: 700">Registrar bus</h2>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: #42504B">Placa
+<input placeholder="Ej. 2145-KRT" style="height: 44px; padding: 0 12px; border: 1px solid #CBD3CF; border-radius: 10px; font: inherit; font-size: 15px; font-weight: 400; color: #0F1A17"></label>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: #42504B">N.º interno
+<input placeholder="Ej. 27" style="height: 44px; padding: 0 12px; border: 1px solid #CBD3CF; border-radius: 10px; font: inherit; font-size: 15px; font-weight: 400; color: #0F1A17; min-width: 0"></label>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: #42504B">Capacidad
+<input placeholder="Asientos" style="height: 44px; padding: 0 12px; border: 1px solid #CBD3CF; border-radius: 10px; font: inherit; font-size: 15px; font-weight: 400; color: #0F1A17; min-width: 0"></label>
+</div>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: #42504B">Propietario
+<input placeholder="Nombre y C.I." style="height: 44px; padding: 0 12px; border: 1px solid #CBD3CF; border-radius: 10px; font: inherit; font-size: 15px; font-weight: 400; color: #0F1A17"></label>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: #42504B">Tipo de vehículo
+<select style="height: 44px; padding: 0 10px; border: 1px solid #CBD3CF; border-radius: 10px; font: inherit; font-size: 15px; font-weight: 400; color: #0F1A17; background: #FFFFFF"><option>Micro</option><option>Minibús</option><option>Trufi</option></select></label>
+<div style="padding: 10px 12px; border-radius: 10px; background: #E3F1EC; font-size: 13px; color: #0A4F3F; line-height: 1.4">El bus aparece en el mapa en cuanto un chofer inicia turno con él.</div>
+<button style="height: 48px; border-radius: 12px; border: 0; background: #0E6B55; color: #FFFFFF; font: inherit; font-size: 15px; font-weight: 600">Guardar bus</button>
+</section>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":960}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const est = { 'En ruta': ['#E2F3E9', '#17603C'], 'Sin turno': ['#EEF1EF', '#42504B'], 'En taller': ['#FCEFD2', '#7A4F00'] };
+    const raw = [
+      { interno: '05', placa: '1893-HKL', prop: 'Luis Flores', chofer: 'Luis Flores', estado: 'En ruta', hoy: 'Bs 104,00' },
+      { interno: '08', placa: '3390-LMB', prop: 'Teodoro Quispe', chofer: 'Rosa Quispe', estado: 'En ruta', hoy: 'Bs 141,00' },
+      { interno: '12', placa: '4021-PZD', prop: 'Ana Vargas', chofer: 'Ana Vargas', estado: 'En ruta', hoy: 'Bs 88,00' },
+      { interno: '15', placa: '2204-RCV', prop: 'Ramiro Coca', chofer: '—', estado: 'En taller', hoy: '—' },
+      { interno: '19', placa: '3512-BTW', prop: 'Felipa Torrico', chofer: 'Hugo Torrico', estado: 'En ruta', hoy: 'Bs 72,00' },
+      { interno: '22', placa: '1567-DFG', prop: 'Marcelo Antezana', chofer: 'Pablo Gutiérrez', estado: 'En ruta', hoy: 'Bs 63,00' },
+      { interno: '27', placa: '2145-KRT', prop: 'Eusebio Mamani', chofer: 'Juan Mamani', estado: 'En ruta', hoy: 'Bs 128,00' },
+      { interno: '30', placa: '4188-MNB', prop: 'Gladys Siles', chofer: '—', estado: 'Sin turno', hoy: '—' },
+      { interno: '33', placa: '2768-JNS', prop: 'Carlos Rojas', chofer: 'Carlos Rojas', estado: 'En ruta', hoy: 'Bs 97,00' }
+    ];
+    const vueltas = { 'Bs 104,00': '4', 'Bs 141,00': '5', 'Bs 88,00': '3', 'Bs 72,00': '3', 'Bs 63,00': '2', 'Bs 128,00': '4', 'Bs 97,00': '3' };
+    raw.forEach((b) => { b.hoy = vueltas[b.hoy] || '—'; });
+    return {
+      buses: raw.map((b) => ({ ...b, pill: 'font-size: 12px; font-weight: 600; padding: 3px 8px; border-radius: 8px; background: ' + est[b.estado][0] + '; color: ' + est[b.estado][1], choferColor: b.chofer === '—' ? '#5A6662' : '#0F1A17' }))
+    };
+  }
+}
+</script>
+</body>
+</html>

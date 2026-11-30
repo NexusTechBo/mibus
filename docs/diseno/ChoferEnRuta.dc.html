@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Chofer · En ruta</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#0E6B55;text-decoration:none}a:hover{color:#0A4F3F}
+</style>
+</helmet>
+<div style="width: 412px; height: 892px; overflow: hidden; background: #F4F6F5; font-family: Inter, system-ui, sans-serif; color: #0F1A17; display: flex; flex-direction: column; box-sizing: border-box; padding: 16px 16px 18px; gap: 14px">
+
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px">
+<div style="display: flex; align-items: center; gap: 8px; background: #FFFFFF; border: 1px solid #DDE3E0; border-radius: 12px; padding: 0 12px; height: 48px; font-size: 15px; font-weight: 600">
+<span style="width: 10px; height: 10px; border-radius: 5px; background: #16A34A"></span>En ruta · Int. 27 · 2 h 14 min
+</div>
+<a href="ChoferTurno.dc.html" style="height: 48px; padding: 0 14px; border-radius: 12px; border: 1px solid #F3B8B2; background: #FFFFFF; color: #A11A10; font-size: 15px; font-weight: 600; display: flex; align-items: center">Terminar</a>
+</div>
+
+<div style="background: #0E6B55; color: #FFFFFF; border-radius: 24px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; justify-content: space-between; align-items: baseline">
+<span style="font-size: 14px; color: #CFE8DF">Vuelta {{ vuelta }} de hoy</span>
+<span style="font-size: 14px; color: #CFE8DF">{{ progresoTxt }}</span>
+</div>
+<div style="font-family: 'Space Grotesk', sans-serif; font-size: 34px; font-weight: 700; letter-spacing: -0.5px; line-height: 1.1">{{ sentido }}<br><span style="font-size: 22px; font-weight: 600">hacia {{ destino }}</span></div>
+<div style="height: 12px; border-radius: 6px; background: rgba(255,255,255,0.2)"><div style="{{ barra }}"></div></div>
+<div style="display: flex; justify-content: space-between; font-size: 13px; color: #CFE8DF"><span>{{ origen }}</span><span>{{ destino }}</span></div>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+<div style="background: #FFFFFF; border: 1px solid #DDE3E0; border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 13px; color: #5A6662">Bus delante</span>
+<span style="font-size: 20px; font-weight: 700">Int. 08 · 6 min</span>
+</div>
+<div style="background: #FFFFFF; border: 1px solid #DDE3E0; border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 13px; color: #5A6662">Bus detrás</span>
+<span style="font-size: 20px; font-weight: 700">Int. 41 · 9 min</span>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 10px; flex-grow: 1">
+<div style="font-size: 15px; font-weight: 600; color: #42504B">¿Cómo va el bus?</div>
+<div role="group" aria-label="Ocupación" style="display: flex; flex-direction: column; gap: 10px; flex-grow: 1">
+<sc-for list="{{ occs }}" as="o" hint-placeholder-count="3">
+<button onClick="{{ o.pick }}" style="{{ o.style }}"><span style="{{ o.dot }}"></span>{{ o.label }}</button>
+</sc-for>
+</div>
+</div>
+
+<button onClick="{{ cambiar }}" style="height: 68px; border-radius: 18px; border: 2px solid #0E6B55; background: #FFFFFF; color: #0E6B55; font: inherit; font-size: 17px; font-weight: 700">Llegué a {{ destino }} · iniciar {{ siguiente }}</button>
+<div style="display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 13px; color: #5A6662">
+<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#16A34A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="11" r="3"></circle><path d="M17.657 16.657l-4.243 4.243a2 2 0 0 1 -2.827 0l-4.244 -4.243a8 8 0 1 1 11.314 0z"></path></svg>
+Compartiendo ubicación · GPS ±8 m
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":892}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { dir: 'ida', occ: 'asientos', vuelta: 4 }; }
+  renderVals() {
+    const s = this.state;
+    const ida = s.dir === 'ida';
+    const prog = ida ? 62 : 8;
+    const c = { vacio: ['#E2F3E9', '#17603C', '#2F9E63'], asientos: ['#FCEFD2', '#7A4F00', '#C98A12'], lleno: ['#FDE7E5', '#A11A10', '#D9443A'] };
+    const L = [['vacio', 'Vacío'], ['asientos', 'Con asientos'], ['lleno', 'Lleno']];
+    return {
+      vuelta: s.vuelta,
+      sentido: ida ? 'Ida' : 'Vuelta',
+      origen: ida ? 'Cala Cala' : 'La Cancha',
+      destino: ida ? 'La Cancha' : 'Cala Cala',
+      siguiente: ida ? 'Vuelta' : 'Ida',
+      progresoTxt: prog + '% del recorrido',
+      barra: 'width: ' + prog + '%; height: 12px; border-radius: 6px; background: #F2B01E',
+      occs: L.map(([k, l]) => ({
+        label: l,
+        dot: 'width: 16px; height: 16px; border-radius: 8px; background: ' + c[k][2],
+        style: (s.occ === k
+          ? 'border: 3px solid ' + c[k][2] + '; background: ' + c[k][0] + '; color: ' + c[k][1] + '; font-weight: 700;'
+          : 'border: 1.5px solid #CBD3CF; background: #FFFFFF; color: #0F1A17; font-weight: 500;') +
+          ' flex-grow: 1; min-height: 72px; border-radius: 18px; font-family: inherit; font-size: 20px; display: flex; align-items: center; justify-content: center; gap: 12px',
+        pick: () => this.setState({ occ: k })
+      })),
+      cambiar: () => this.setState({ dir: ida ? 'vuelta' : 'ida', vuelta: s.vuelta + 1, occ: 'vacio' })
+    };
+  }
+}
+</script>
+</body>
+</html>

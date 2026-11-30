@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Central · Reportes de operación</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#0E6B55;text-decoration:none}a:hover{color:#0A4F3F}
+</style>
+</helmet>
+<div style="min-height: 960px; background: #F4F6F5; font-family: Inter, system-ui, sans-serif; color: #0F1A17; display: flex; flex-wrap: wrap">
+<aside style="flex: 1 1 232px; max-width: 100%; background: #0F1A17; color: #E6ECE9; padding: 20px 14px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px">
+<div style="font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 20px; padding: 0 8px; color: #FFFFFF">Bus Cocha <span style="font-weight: 500; color: #8FA39B">Central</span></div>
+<button style="display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; border-radius: 12px; border: 1px solid #2A3833; background: #17241F; color: #FFFFFF; font: inherit; text-align: left">
+<span style="font-size: 12px; color: #8FA39B">Línea</span><span style="font-size: 14px; font-weight: 600">105 · Sindicato [NOMBRE]</span>
+</button>
+<nav style="display: flex; flex-direction: column; gap: 2px">
+<a href="AdminMonitoreo.dc.html" style="display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px; border-radius: 10px; color: #C4D0CB; font-size: 14px"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l6 -3l6 3l6 -3v13l-6 3l-6 -3l-6 3v-13"></path><path d="M9 4v13"></path><path d="M15 7v13"></path></svg>Monitoreo</a>
+<a href="AdminFlota.dc.html" style="display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px; border-radius: 10px; color: #C4D0CB; font-size: 14px"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="17" r="2"></circle><circle cx="18" cy="17" r="2"></circle><path d="M4 17h-2v-11a1 1 0 0 1 1 -1h14a5 7 0 0 1 5 7v5h-2m-4 0h-8"></path><path d="M2 10l15 0"></path></svg>Buses y choferes</a>
+<a href="AdminTarifas.dc.html" style="display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px; border-radius: 10px; color: #C4D0CB; font-size: 14px"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l0 2"></path><path d="M15 11l0 2"></path><path d="M15 17l0 2"></path><path d="M5 5h14a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-3a2 2 0 0 0 0 -4v-3a2 2 0 0 1 2 -2"></path></svg>Tarifas</a>
+<a href="AdminOperacion.dc.html" style="display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px; border-radius: 10px; background: #1F3A31; color: #FFFFFF; font-size: 14px; font-weight: 600"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"></path><path d="M7 15l4 -4l3 3l5 -6"></path></svg>Reportes de operación</a>
+</nav>
+<div style="flex-grow: 1"></div>
+<div style="padding: 0 8px; font-size: 13px; color: #8FA39B">Sesión: Admin de línea</div>
+</aside>
+
+<main style="flex: 999 1 560px; min-width: 0; padding: 24px 28px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; justify-content: space-between">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 28px; font-weight: 700; letter-spacing: -0.4px">Reportes de operación</h1>
+<div style="font-size: 14px; color: #5A6662">Semana del 22 al 28 de noviembre · calculado a partir del GPS de los turnos</div>
+</div>
+<div style="display: flex; gap: 8px">
+<button style="height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid #CBD3CF; background: #FFFFFF; font: inherit; font-size: 14px; font-weight: 500">Esta semana</button>
+<button style="height: 40px; padding: 0 16px; border-radius: 10px; border: 0; background: #0E6B55; color: #FFFFFF; font: inherit; font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2"></path><path d="M7 11l5 5l5 -5"></path><path d="M12 4v12"></path></svg>Exportar Excel</button>
+</div>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px">
+<div style="background: #FFFFFF; border: 1px solid #DDE3E0; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 6px"><span style="font-size: 13px; color: #5A6662">Vueltas completadas</span><span style="font-family: 'Space Grotesk', sans-serif; font-size: 30px; font-weight: 700">612</span></div>
+<div style="background: #FFFFFF; border: 1px solid #DDE3E0; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 6px"><span style="font-size: 13px; color: #5A6662">Horas en ruta</span><span style="font-family: 'Space Grotesk', sans-serif; font-size: 30px; font-weight: 700">684 h</span></div>
+<div style="background: #FFFFFF; border: 1px solid #DDE3E0; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 6px"><span style="font-size: 13px; color: #5A6662">Frecuencia promedio</span><span style="font-family: 'Space Grotesk', sans-serif; font-size: 30px; font-weight: 700">7,4 min</span></div>
+<div style="background: #FFFFFF; border: 1px solid #DDE3E0; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 6px"><span style="font-size: 13px; color: #5A6662">Alertas en la semana</span><span style="font-family: 'Space Grotesk', sans-serif; font-size: 30px; font-weight: 700">23</span></div>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: stretch">
+<section style="flex: 1 1 380px; min-width: 0; background: #FFFFFF; border: 1px solid #DDE3E0; border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 14px">
+<h2 style="margin: 0; font-size: 16px; font-weight: 600">Vueltas por día</h2>
+<div role="img" aria-label="Barras de vueltas por día del 22 al 28 de noviembre; el máximo es el viernes con 99" style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; align-items: end; height: 220px">
+<sc-for list="{{ dias }}" as="d" hint-placeholder-count="7">
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px; justify-content: flex-end; height: 220px">
+<span style="font-size: 12px; color: #42504B; font-weight: 600">{{ d.valor }}</span>
+<div style="width: 100%; max-width: 44px; border-radius: 6px 6px 0 0; {{ d.barStyle }}"></div>
+<span style="font-size: 12px; color: #5A6662">{{ d.dia }}</span>
+</div>
+</sc-for>
+</div>
+<p style="margin: 0; font-size: 12px; color: #5A6662">Sábado: día en curso.</p>
+</section>
+
+<section style="flex: 1 1 300px; min-width: 0; background: #FFFFFF; border: 1px solid #DDE3E0; border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-size: 16px; font-weight: 600">Frecuencia por franja</h2>
+<sc-for list="{{ franjas }}" as="f" hint-placeholder-count="4">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; justify-content: space-between; font-size: 14px"><span>{{ f.nombre }}</span><b style="font-weight: 600">cada {{ f.min }} min</b></div>
+<div style="height: 10px; border-radius: 5px; background: #EEF1EF"><div style="{{ f.bar }}"></div></div>
+</div>
+</sc-for>
+<p style="margin: 0; font-size: 12px; color: #5A6662">Tiempo promedio entre buses que pasan por el mismo punto.</p>
+</section>
+</div>
+
+<section style="background: #FFFFFF; border: 1px solid #DDE3E0; border-radius: 16px; overflow: hidden">
+<div style="padding: 16px 18px 10px"><h2 style="margin: 0; font-size: 16px; font-weight: 600">Por bus</h2></div>
+<div style="overflow-x: auto">
+<table style="width: 100%; border-collapse: collapse; font-size: 14px; min-width: 720px">
+<thead><tr style="background: #F7F9F8; color: #42504B; font-size: 12px; text-align: left"><th style="padding: 10px 18px; font-weight: 600">Interno</th><th style="padding: 10px 8px; font-weight: 600">Choferes</th><th style="padding: 10px 8px; font-weight: 600; text-align: right">Vueltas</th><th style="padding: 10px 8px; font-weight: 600; text-align: right">Horas en ruta</th><th style="padding: 10px 8px; font-weight: 600; text-align: right">Km</th><th style="padding: 10px 18px; font-weight: 600; text-align: right">Alertas</th></tr></thead>
+<tbody>
+<sc-for list="{{ buses }}" as="b" hint-placeholder-count="6">
+<tr style="border-top: 1px solid #EEF1EF">
+<td style="padding: 12px 18px; font-weight: 700">{{ b.interno }}</td>
+<td style="padding: 12px 8px; color: #42504B">{{ b.choferes }}</td>
+<td style="padding: 12px 8px; text-align: right; font-weight: 600">{{ b.vueltas }}</td>
+<td style="padding: 12px 8px; text-align: right">{{ b.horas }}</td>
+<td style="padding: 12px 8px; text-align: right">{{ b.km }}</td>
+<td style="padding: 12px 18px; text-align: right; color: {{ b.alertColor }}; font-weight: 600">{{ b.alertas }}</td>
+</tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+</section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":960}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const vals = [['Dom', 82], ['Lun', 94], ['Mar', 91], ['Mié', 96], ['Jue', 93], ['Vie', 99], ['Sáb', 57]];
+    const franjas = [['Mañana (06–09)', 5.8], ['Media mañana (09–12)', 7.9], ['Tarde (12–17)', 7.2], ['Noche (17–21)', 9.6]];
+    const buses = [
+      { interno: '08', choferes: 'Rosa Quispe', vueltas: 41, horas: '46 h', km: '598', alertas: 0 },
+      { interno: '27', choferes: 'Juan Mamani, Hugo Torrico', vueltas: 39, horas: '44 h', km: '571', alertas: 1 },
+      { interno: '41', choferes: 'Miguel Choque', vueltas: 38, horas: '43 h', km: '556', alertas: 0 },
+      { interno: '05', choferes: 'Luis Flores', vueltas: 36, horas: '41 h', km: '527', alertas: 2 },
+      { interno: '22', choferes: 'Pablo Gutiérrez', vueltas: 31, horas: '40 h', km: '462', alertas: 6 },
+      { interno: '12', choferes: 'Ana Vargas', vueltas: 33, horas: '38 h', km: '483', alertas: 1 }
+    ];
+    return {
+      dias: vals.map(([d, v], i) => ({ dia: d, valor: v, barStyle: 'height: ' + Math.round(v / 99 * 170) + 'px; background: ' + (i === 6 ? '#9CCFBE' : '#0E6B55') })),
+      franjas: franjas.map(([n, m]) => ({ nombre: n, min: String(m).replace('.', ','), bar: 'width: ' + Math.round(m / 10 * 100) + '%; height: 10px; border-radius: 5px; background: ' + (m > 9 ? '#C98A12' : '#0E6B55') })),
+      buses: buses.map((b) => ({ ...b, alertColor: b.alertas >= 5 ? '#A11A10' : '#0F1A17' }))
+    };
+  }
+}
+</script>
+</body>
+</html>

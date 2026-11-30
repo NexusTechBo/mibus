@@ -1,0 +1,66 @@
+# 01 · Alcance del MVP
+
+## El problema
+En Cochabamba el transporte público (micros, minibuses, trufis) lo operan sindicatos y cooperativas. El pasajero no sabe cuándo pasará su línea ni qué tan lleno viene, y no hay información digital de las rutas. La central del sindicato tampoco tiene visibilidad de dónde están sus buses.
+
+## Usuarios
+| Rol | Plataforma | Qué hace en el MVP |
+|---|---|---|
+| Pasajero | App móvil (Android + iOS) | Ve líneas cercanas, buses en vivo por sentido, tiempo estimado de llegada, ocupación y tarifas. Uso **anónimo** (sin cuenta) en el MVP. |
+| Chofer | App móvil (solo Android) | Inicia turno con un bus y un sentido, comparte ubicación en segundo plano, marca la ocupación, cambia de sentido al final del recorrido, ve sus turnos. |
+| Admin de línea | Panel web | Registra buses, propietarios y choferes; dibuja rutas y zonas; configura tarifas; monitorea en vivo; ve reportes. |
+| Operador | Panel web | Monitoreo, alertas y turnos. Solo lectura en lo demás. |
+| Súper admin (plataforma) | Panel web | Da de alta centrales (tenants) y su admin inicial. |
+
+## Dentro del MVP
+- Multi-tenant por central; cada central tiene una o más líneas.
+- Flota: buses (placa, interno, propietario, tipo, capacidad), propietarios, choferes (licencia y vencimiento).
+- Turnos: chofer + bus + sentido; vueltas completadas.
+- Rutas ida/vuelta como líneas en el mapa, versionadas; zonas tarifarias como polígonos.
+- Ubicación en tiempo real, proyección sobre la ruta, ETA hacia el pasajero, bus delante/detrás.
+- Ocupación en 3 niveles marcada por el chofer: Vacío / Con asientos / Lleno.
+- Alertas: fuera de ruta, detenido, sin señal.
+- Tarifas por tramo × categoría, con borrador → publicación y versiones.
+- Reportes de operación: vueltas, horas en ruta, km, frecuencia por franja, alertas.
+
+## Fuera del MVP
+- **Pagos** de cualquier tipo (fase 2, ver `06-fase-2-pagos.md`).
+- Cuentas de pasajero, favoritos sincronizados (en el MVP los favoritos se guardan en el celular).
+- Planificador "¿qué línea me lleva de A a B?" (fase 2, con OpenTripPlanner/GTFS).
+- Reportes de ocupación por pasajeros, sensores en buses, rastreadores GPS dedicados.
+
+## Contexto de Cochabamba (importante para el diseño)
+- La mayoría de líneas **no tiene paradas fijas**: el pasajero sube en cualquier punto del recorrido. El ETA se calcula contra la ruta, no contra paradas.
+- El **propietario** del bus muchas veces no es el **chofer**, y los choferes rotan entre buses y turnos.
+- Se identifica al bus por su **número de interno** (dentro de la línea) y su **placa**.
+- Muchos celulares son Android de gama baja con datos móviles limitados: apps livianas y bajo consumo de datos.
+- Hay líneas que cruzan municipios (p. ej. Cochabamba ↔ Quillacollo), con tarifa distinta.
+
+## Modelo de tarifas
+Tarifa = **tramo** (zona de origen → zona de destino) × **categoría** (General, Estudiante, Adulto mayor).
+
+Ejemplo real (tarifa general):
+| Tramo | General |
+|---|---|
+| Dentro de Cochabamba | Bs 3,00 |
+| Cochabamba ↔ Quillacollo | Bs 4,00 |
+| Dentro de Quillacollo | Bs 2,00 |
+
+Estudiante y Adulto mayor: **montos por definir** (monto fijo por tramo o % de descuento, configurable). Requieren carnet.
+
+## Glosario (UI en español → código en inglés)
+| Español | Código |
+|---|---|
+| Central / sindicato | `Tenant` |
+| Línea | `Line` |
+| Ruta (ida / vuelta) | `Route` con `Direction.Outbound` / `Direction.Inbound` |
+| Zona tarifaria | `Zone` |
+| Tramo | `FareSegment` (zona origen + zona destino) |
+| Tarifa | `FareTable` (versión) y `FareRule` (monto) |
+| Bus / interno / placa | `Bus` / `InternalNumber` / `Plate` |
+| Propietario | `Owner` |
+| Chofer | `Driver` |
+| Turno | `Shift` |
+| Vuelta | `Trip` |
+| Ocupación | `Occupancy` (`Empty`, `Seats`, `Full`) |
+| Alerta | `Alert` (`OffRoute`, `Stopped`, `NoSignal`) |

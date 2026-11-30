@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Chofer · Mis turnos</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#0E6B55;text-decoration:none}a:hover{color:#0A4F3F}
+</style>
+</helmet>
+<div style="width: 412px; height: 892px; overflow: hidden; background: #F4F6F5; font-family: Inter, system-ui, sans-serif; color: #0F1A17; display: flex; flex-direction: column; box-sizing: border-box; padding: 20px 16px; gap: 14px">
+
+<div style="display: flex; align-items: center; gap: 12px">
+<a href="ChoferTurno.dc.html" aria-label="Volver" style="width: 48px; height: 48px; border-radius: 14px; background: #FFFFFF; border: 1px solid #DDE3E0; color: #0F1A17; display: flex; align-items: center; justify-content: center">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l14 0"></path><path d="M5 12l6 6"></path><path d="M5 12l6 -6"></path></svg>
+</a>
+<h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 26px; font-weight: 700; letter-spacing: -0.4px">Mis turnos</h1>
+</div>
+
+<div style="background: #0E6B55; color: #FFFFFF; border-radius: 20px; padding: 18px; display: flex; flex-direction: column; gap: 14px">
+<div style="font-size: 13px; color: #CFE8DF">Hoy · Int. 27 · desde 06:10</div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+<div style="display: flex; flex-direction: column; gap: 2px"><span style="font-family: 'Space Grotesk', sans-serif; font-size: 28px; font-weight: 700">4</span><span style="font-size: 13px; color: #CFE8DF">vueltas</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px"><span style="font-family: 'Space Grotesk', sans-serif; font-size: 28px; font-weight: 700">4 h 32</span><span style="font-size: 13px; color: #CFE8DF">en ruta</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px"><span style="font-family: 'Space Grotesk', sans-serif; font-size: 28px; font-weight: 700">58 km</span><span style="font-size: 13px; color: #CFE8DF">recorridos</span></div>
+</div>
+</div>
+
+<div style="background: #FFFFFF; border: 1px solid #DDE3E0; border-radius: 20px; padding: 16px; display: flex; justify-content: space-between; align-items: center">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 13px; color: #5A6662">Esta semana</span>
+<span style="font-size: 18px; font-weight: 700">29 vueltas · 31 h en ruta</span>
+</div>
+<span style="font-size: 12px; font-weight: 600; padding: 4px 8px; border-radius: 8px; background: #E3F1EC; color: #0A4F3F">6 turnos</span>
+</div>
+
+<div style="background: #FFFFFF; border: 1px solid #DDE3E0; border-radius: 20px; padding: 6px 16px; display: flex; flex-direction: column; flex-grow: 1; overflow: hidden">
+<div style="font-size: 14px; font-weight: 600; padding: 10px 0 4px">Turnos anteriores</div>
+<sc-for list="{{ turnos }}" as="t" hint-placeholder-count="6">
+<div style="display: flex; align-items: center; justify-content: space-between; padding: 12px 0; border-top: 1px solid #EEF1EF">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 15px; font-weight: 600">{{ t.dia }}</span>
+<span style="font-size: 13px; color: #5A6662">{{ t.bus }} · {{ t.horario }}</span>
+</div>
+<span style="font-size: 15px; font-weight: 600">{{ t.vueltas }} vueltas</span>
+</div>
+</sc-for>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":892}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      turnos: [
+        { dia: 'Viernes 27', bus: 'Int. 27', horario: '06:05 – 14:20', vueltas: 6 },
+        { dia: 'Jueves 26', bus: 'Int. 27', horario: '06:15 – 14:35', vueltas: 5 },
+        { dia: 'Miércoles 25', bus: 'Int. 19', horario: '13:50 – 21:40', vueltas: 5 },
+        { dia: 'Martes 24', bus: 'Int. 27', horario: '06:00 – 14:10', vueltas: 5 },
+        { dia: 'Lunes 23', bus: 'Int. 27', horario: '06:10 – 14:25', vueltas: 4 }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

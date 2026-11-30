@@ -1,0 +1,55 @@
+# 04 · Panel web de la central (Angular)
+
+## Decisiones técnicas
+- **SPA sin SSR ni SSG** (`ng new frontend --ssr=false`). El panel está detrás de login y depende de WebGL (mapas) y SignalR.
+- Componentes standalone, signals, *lazy loading* por sección (`loadComponent` / `loadChildren`).
+- UI: Angular Material o PrimeNG (elegir uno y mantenerlo).
+- Mapas: MapLibre GL JS (wrapper `@maplibre/ngx-maplibre-gl` o integración directa). Dibujo de rutas y zonas: Terra Draw.
+- Tiempo real: `@microsoft/signalr`, grupo `tenant:{tenantId}`.
+- Cliente de la API generado desde OpenAPI en `src/app/api/` (no editar a mano).
+- Formatos con `Intl` en `es-BO` y zona `America/La_Paz` ("Bs 3,00", "28/11/2026 10:42").
+- Servidor: archivos estáticos con *fallback* a `index.html`.
+
+## Secciones (MVP)
+```
+/login                 correo + contraseña + código 2FA
+/monitoreo             mapa en vivo, KPIs del día, alertas, lista de buses
+/flota/buses           lista, registro, ficha del bus
+/flota/choferes        lista, registro, ficha; licencias por vencer; restablecer PIN; desvincular celular
+/flota/propietarios    datos y buses de cada propietario
+/turnos                asignación chofer↔bus, turnos activos, historial, cierre forzado
+/rutas                 editor de ruta ida/vuelta, puntos de referencia, zonas tarifarias, versiones
+/tarifas               matriz tramo × categoría, borrador → publicar, historial
+/reportes              vueltas, horas en ruta, km, frecuencia por franja, por bus; exportar Excel
+/alertas               historial y atención de alertas
+/configuracion         datos de la central y líneas, usuarios y roles, umbrales de alertas
+/plataforma/*          solo PlatformAdmin: centrales (tenants) y su admin inicial
+```
+
+## Detalle por sección
+- **Monitoreo:** marcadores que se mueven con `BusMoved` (interpolados); filtros por sentido y estado; panel lateral del bus (chofer, turno, ocupación, último reporte, rastro de la última hora); alertas en vivo con sonido opcional; indicador de buses amontonados o huecos largos; modo TV a pantalla completa.
+- **Buses:** placa única, interno único por línea, propietario, tipo, capacidad, estado. No se borran, se dan de baja.
+- **Choferes:** licencia y vencimiento (aviso a 30 días; bloqueo para iniciar turno si venció), restablecer PIN, desvincular dispositivo, suspender.
+- **Rutas y zonas:** importar un recorrido grabado por la app del chofer y limpiarlo; dibujar o editar a mano; zonas como polígonos; guardar crea una versión nueva; solo una publicada por sentido.
+- **Tarifas:** editar borrador; vista previa de cómo lo ve el pasajero; publicar con fecha de vigencia; historial de versiones.
+- **Reportes:** por periodo; KPIs (vueltas, horas, frecuencia promedio, alertas); vueltas por día; frecuencia por franja horaria; tabla por bus; exportación a Excel generada en el backend.
+
+## Roles
+| Sección | TenantAdmin | TenantOperator |
+|---|---|---|
+| Monitoreo, alertas | ✓ | ✓ |
+| Turnos | ✓ | ✓ |
+| Buses, choferes, propietarios | ✓ | Ver |
+| Rutas y zonas | ✓ | — |
+| Tarifas | ✓ | Ver |
+| Reportes | ✓ | ✓ |
+| Configuración y usuarios | ✓ | — |
+
+## Flujos clave
+1. **Alta de una central:** PlatformAdmin crea el tenant → el admin entra y activa 2FA → crea la línea → importa o dibuja rutas y zonas → carga tarifas → registra propietarios, buses y choferes → los choferes reciben su PIN. Implementar como asistente paso a paso.
+2. **Operación diaria:** monitoreo abierto → atender alertas → ajustar turnos.
+
+## Experiencia
+- Responsive: el monitoreo debe funcionar en el celular del dirigente.
+- Estados vacíos que guían ("Aún no tienes buses → Registrar el primero").
+- Acciones sensibles con confirmación y registro en auditoría.

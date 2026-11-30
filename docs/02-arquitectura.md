@@ -1,0 +1,85 @@
+# 02 · Arquitectura
+
+## Visión general
+```
+App chofer (Flutter) ──SignalR──▶ MiBus.Api ──▶ Redis (estado vivo + backplane)
+App pasajero (Flutter) ◀─SignalR── MiBus.Api ◀──┘
+Panel web (Angular) ◀──REST/SignalR── MiBus.Api ──▶ PostgreSQL + PostGIS
+                                   MiBus.Worker ──▶ historial de posiciones, alertas, reportes
+```
+Un solo backend .NET desplegado en **dos procesos** (`Api` y `Worker`). Sin microservicios.
+
+## Proyectos del backend
+| Proyecto | Contenido |
+|---|---|
+| `MiBus.Domain` | Entidades, enums y reglas puras (sin dependencias de infraestructura) |
+| `MiBus.Application` | Casos de uso por funcionalidad: `Tenancy/`, `Fleet/`, `Routes/`, `Fares/`, `Shifts/`, `Tracking/`, `Alerts/`, `Reports/`, `Public/`. DTOs y validaciones (FluentValidation) |
+| `MiBus.Infrastructure` | `DbContext` de EF Core (Npgsql + NetTopologySuite), migraciones, Redis, FCM, contexto de tenant |
+| `MiBus.Api` | Endpoints, hubs de SignalR, autenticación/autorización, OpenAPI |
+| `MiBus.Worker` | Hosted Services: guardado de posiciones en lote, detección de alertas, agregados de reportes |
+
+## Multi-tenant
+- Toda entidad de negocio tiene `TenantId`.
+- Un middleware toma el tenant del JWT y lo guarda en un `ITenantContext` por request.
+- EF Core aplica `HasQueryFilter(e => e.TenantId == tenant.Id)` en todas las entidades de tenant.
+- Postgres tiene **RLS** como segunda barrera: al abrir conexión se ejecuta `SET app.tenant_id = '...'` y las políticas filtran por esa variable.
+- Los endpoints públicos (`/public/*`, para pasajeros) leen información pública de todas las líneas: rutas publicadas, buses en vivo, tarifas publicadas.
+
+## Tiempo real (ubicación)
+**Hub:** `/hubs/tracking` (SignalR, backplane en Redis).
+
+1. **Chofer → servidor:** método `SendPosition(lat, lng, speed, heading, accuracy, recordedAt)` cada ~5 s en movimiento y ~30 s detenido. Se rechaza si no hay turno activo. Si el celular estuvo sin señal, la app envía las posiciones acumuladas en lote con `SendPositions([...])`.
+2. **Proyección sobre la ruta:** la geometría de cada ruta se cachea en memoria (NetTopologySuite, en UTM 19S / EPSG:32719). Con `LengthIndexedLine.Project` se obtiene el avance (0–1) y la distancia a la ruta en metros.
+3. **Estado vivo en Redis:** hash `bus:{busId}` (posición, avance, sentido, ocupación, último reporte) e índice `GEOADD line:{lineId}:{dir}`.
+4. **Difusión por grupos de SignalR:**
+   - `line:{lineId}:{dir}`: pasajeros que miran esa línea y sentido → evento `BusMoved`.
+   - `tenant:{tenantId}`: panel de la central → eventos `BusMoved`, `AlertOpened`, `AlertClosed`.
+5. **Historial:** las posiciones van a un `Channel<T>` y el Worker las inserta en lote en `positions` (particionada por mes). Retención: 90 días.
+
+**Riesgo identificado:** no hay cliente SignalR oficial para Dart. Hacer **primero una prueba de concepto** con `signalr_netcore` o `signalr_hub`: conexión, reconexión, grupos y la app en segundo plano. Si falla, alternativa: endpoint WebSocket propio en ASP.NET Core (`/ws/driver` y `/ws/live`) con mensajes JSON, que Dart soporta de forma nativa.
+
+## ETA, bus delante/detrás y ocupación
+- **ETA:** se proyecta al pasajero sobre la ruta de la línea y sentido; se toman los buses con avance menor (que vienen detrás de él); `ETA = distancia por la ruta / velocidad promedio reciente del bus` (ventana de 5 min, con un mínimo razonable). Más adelante: velocidad histórica por tramo y hora.
+- **Bus delante/detrás (para el chofer):** los buses vecinos por avance en la misma ruta y sentido, con el tiempo estimado entre ellos.
+- **Ocupación:** la marca el chofer. Si lleva más de 20 min sin actualizarla, se muestra como "sin dato reciente".
+
+## Alertas (Worker)
+| Alerta | Condición inicial (configurable por central) |
+|---|---|
+| Fuera de ruta | > 300 m de la ruta durante > 3 min |
+| Detenido | velocidad ≈ 0 durante > 10 min fuera de los extremos de la ruta |
+| Sin señal | > 2 min sin posiciones con turno activo |
+Se cierran solas cuando la condición desaparece; el panel puede marcarlas como atendidas con una nota.
+
+## Vueltas
+Una vuelta (`Trip`) empieza al iniciar el turno o al cambiar de sentido y termina cuando el chofer toca "Llegué · cambiar sentido" o al terminar el turno. Se guarda la distancia recorrida.
+
+## Autenticación y roles
+| Usuario | Método |
+|---|---|
+| Pasajero | Anónimo en el MVP (sin login). Un id de instalación para las notificaciones. |
+| Chofer | CI + PIN asignado por la central; el token queda atado al dispositivo. JWT de 15 min + refresh token. |
+| Panel | Correo + contraseña + TOTP (2FA). JWT en cookie httpOnly + refresh token. |
+
+Roles: `PlatformAdmin`, `TenantAdmin`, `TenantOperator`, `Driver`. Autorización por políticas de ASP.NET Core; el panel solo oculta lo que el usuario no puede usar.
+
+## Contratos (OpenAPI)
+- `Microsoft.AspNetCore.OpenApi` publica `/openapi/v1.json`.
+- `scripts/generate-clients.sh` genera:
+  - `frontend/src/app/api/` (TypeScript, con NSwag u openapi-generator)
+  - `mobile/packages/mibus_core/lib/api/` (Dart, openapi-generator `dart-dio`)
+- Los eventos de SignalR se documentan en `docs/02-arquitectura.md` y sus DTOs se definen en `Application/Tracking/Contracts`.
+
+## API principal del MVP
+| Consumidor | Endpoints |
+|---|---|
+| Público (pasajero) | `GET /public/lines?near=lat,lng` · `GET /public/lines/{id}` (rutas, puntos de referencia, tarifas publicadas) · `GET /public/lines/{id}/buses?dir=` · hub: `JoinLine(lineId, dir)` |
+| Chofer | `POST /driver/auth/login` · `GET /driver/me/assignment` · `POST /driver/shifts` · `POST /driver/shifts/{id}/trips/switch-direction` · `POST /driver/shifts/{id}/end` · `PUT /driver/shifts/{id}/occupancy` · `GET /driver/shifts?period=` · hub: `SendPosition`, `SendPositions` |
+| Panel | CRUD `/admin/buses`, `/admin/drivers`, `/admin/owners`, `/admin/lines` · `/admin/routes` y `/admin/zones` (GeoJSON) · `/admin/fares` (borrador, publicar, versiones) · `/admin/shifts` · `GET /admin/live` · `/admin/alerts` · `/admin/reports/operations` · `/admin/users` |
+| Plataforma | `/platform/tenants` |
+
+## Operación
+- Logs estructurados (Serilog) con `TenantId`, `BusId`, `ShiftId`.
+- Errores con Sentry (backend, Angular y Flutter).
+- Límite de peticiones por IP/usuario en login.
+- Carga esperada: 2.000 buses cada 5 s ≈ 400 mensajes/s → un nodo `Api` + Redis es suficiente al inicio.
