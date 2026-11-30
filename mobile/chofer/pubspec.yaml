@@ -11,9 +11,13 @@ resolution: workspace
 dependencies:
   flutter:
     sdk: flutter
+  flutter_foreground_task: 11.0.3
+  geolocator: 14.1.2
+  http: 1.6.0
   material_ui: ^1.11.1
   mibus_core:
     path: ../packages/mibus_core
+  path_provider: 2.1.6
 
 dev_dependencies:
   flutter_test:

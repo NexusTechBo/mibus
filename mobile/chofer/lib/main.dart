@@ -1,13 +1,33 @@
+import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:mibus_core/mibus_core.dart';
+
+import 'src/permissions/permission_flow.dart';
+import 'src/permissions/permission_gateway.dart';
+import 'src/poc/chofer_poc_controller.dart';
+import 'src/poc/poc_screen.dart';
+import 'src/tracking/tracking_service.dart';
 
 void main() {
-  runApp(const ChoferApp());
+  WidgetsFlutterBinding.ensureInitialized();
+  // Port used by the tracking service isolate to send stats to the UI.
+  FlutterForegroundTask.initCommunicationPort();
+  runApp(
+    ChoferApp(
+      controller: ChoferPocController(
+        service: ForegroundTrackingService(),
+        permissions: PermissionFlow(const PluginPermissionGateway()),
+      ),
+    ),
+  );
 }
 
 /// Root widget of the MiBus Chofer app.
 class ChoferApp extends StatelessWidget {
-  const ChoferApp({super.key});
+  /// Creates the app with the proof of concept [controller].
+  const ChoferApp({super.key, required this.controller});
+
+  /// The state of the proof of concept screen.
+  final ChoferPocController controller;
 
   @override
   Widget build(BuildContext context) {
@@ -18,23 +38,7 @@ class ChoferApp extends StatelessWidget {
         // Provisional brand color (docs/diseno/tokens.md) until the theme lands.
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF0E6B55)),
       ),
-      home: const HomeScreen(),
-    );
-  }
-}
-
-/// Placeholder home screen for Hito 0.
-///
-/// Shows a sample fare to check that the workspace link to `mibus_core`
-/// works.
-class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('MiBus Chofer')),
-      body: Center(child: Text('Pasaje de ejemplo: ${formatBs(300)}')),
+      home: PocScreen(controller: controller),
     );
   }
 }
