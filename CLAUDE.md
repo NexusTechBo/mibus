@@ -12,7 +12,7 @@ Es **multi-tenant**: cada central es un tenant con una o más líneas; sus datos
 ## Stack
 | Parte | Tecnología |
 |---|---|
-| Backend | .NET 10 (LTS), ASP.NET Core, SignalR, EF Core + Npgsql + NetTopologySuite |
+| Backend | .NET 11 (STS, soporte hasta el 14/11/2028, igual que .NET 10 LTS), ASP.NET Core, SignalR, EF Core + Npgsql + NetTopologySuite |
 | Base de datos | PostgreSQL + PostGIS; Redis (estado vivo, backplane de SignalR) |
 | Tareas en segundo plano | Hosted Services en `MiBus.Worker` |
 | Panel web | Angular (SPA, **sin SSR/SSG**), componentes standalone y signals, MapLibre GL JS |
@@ -25,13 +25,17 @@ Es **multi-tenant**: cada central es un tenant con una o más líneas; sus datos
 ## Estructura del repositorio
 ```
 mibus/
-├─ backend/        MiBus.sln → src/{Api, Application, Domain, Infrastructure, Worker}, tests/
-├─ frontend/       Panel web Angular (src/app/{core, shared, api, features})
-├─ mobile/         Workspace Dart: packages/mibus_core, pasajero/, chofer/
-├─ infra/          docker-compose.yml (Postgres+PostGIS, Redis), Dockerfiles
-├─ scripts/        generate-clients.sh (OpenAPI → Angular y Dart)
+├─ global.json     SDK de .NET fijado (11.0.100) y runner de pruebas Microsoft.Testing.Platform
+├─ backend/        MiBus.slnx → src/{Api, Application, Domain, Infrastructure, Worker},
+│                  tests/{MiBus.UnitTests, MiBus.IntegrationTests}; Directory.{Build,Packages}.props
+├─ frontend/       Panel web Angular (src/app/{core, shared, api, features}); Node en .nvmrc
+├─ mobile/         Workspace de pub (un solo pubspec.lock): packages/mibus_core, pasajero/, chofer/
+├─ infra/          docker-compose.yml (Postgres+PostGIS, Redis), .env.example, postgres/init/
+├─ scripts/        generate-clients.sh (OpenAPI → Angular y Dart) — se crea en el Hito 2
+├─ .github/        CI: workflows backend, frontend y mobile
 └─ docs/           Decisiones del proyecto (leer antes de cada módulo)
 ```
+Versiones fijadas: .NET SDK 11.0.100 · Node 26 · Flutter 3.50.1 / Dart 3.14 · PostgreSQL 18 + PostGIS 3.6 · Redis 8.12.
 
 ## Documentación (leer según la tarea)
 - `docs/01-alcance-mvp.md`: producto, roles, contexto de Cochabamba, modelo de tarifas
@@ -51,18 +55,40 @@ mibus/
 - **Contratos:** el backend es la fuente de verdad. Tras cambiar un endpoint, ejecutar `scripts/generate-clients.sh`. No editar a mano `frontend/src/app/api/` ni `mobile/packages/mibus_core/lib/api/`.
 - **Backend:** organizar `Application` por funcionalidad (`Tracking/`, `Fleet/`, `Fares/`…), no por tipo de archivo. Validaciones con FluentValidation.
 - **Tarifas publicadas no se editan:** se crea una versión nueva.
-- **Pruebas:** unitarias en Domain/Application; integración con Testcontainers (Postgres+PostGIS real), no con mocks de base de datos.
+- **Pruebas:** unitarias en Domain/Application; integración con Testcontainers (Postgres+PostGIS real), no con mocks de base de datos. Backend con xUnit v3 (sin FluentAssertions ni librerías de mocks). La imagen de PostGIS debe ser la misma en `infra/docker-compose.yml` y en `PostgisImage.Name` de las pruebas de integración.
+- **Base de datos:** la aplicación se conecta como `mibus_app` (sin SUPERUSER ni BYPASSRLS), nunca como superusuario; si no, RLS no aplica.
+- **Versiones de paquetes .NET:** solo en `backend/Directory.Packages.props`. El build trata las advertencias como errores.
+- **Mobile:** Material desde `package:material_ui/material_ui.dart` (no `package:flutter/material.dart`). Dinero con `formatBs` de `mibus_core`.
 
 ## Comandos
-Aún no existen; actualizar esta sección cuando se creen.
+Requisitos: Docker Desktop, .NET SDK 11.0.100, Node 26, Flutter 3.50.1.
 ```bash
-docker compose -f infra/docker-compose.yml up -d     # Postgres+PostGIS y Redis
-dotnet run --project backend/src/MiBus.Api
+# Infra local (la primera vez: cp infra/.env.example infra/.env)
+docker compose -f infra/docker-compose.yml up -d      # Postgres+PostGIS (5432) y Redis (6379)
+
+# Backend
+dotnet build backend/MiBus.slnx
+dotnet test backend/MiBus.slnx                        # requiere Docker (Testcontainers)
+dotnet format backend/MiBus.slnx --verify-no-changes
+dotnet run --project backend/src/MiBus.Api            # http://localhost:5080 (/health, /openapi/v1.json)
 dotnet run --project backend/src/MiBus.Worker
-dotnet test backend/MiBus.sln
-cd frontend && npm start
+
+# Panel web
+cd frontend && npm ci
+cd frontend && npm start                              # http://localhost:4200
+cd frontend && npm run build
+cd frontend && npm run test:ci                        # Vitest + jsdom, sin watch
+cd frontend && npm run format:check                   # o npm run format
+
+# Mobile (workspace)
+cd mobile && flutter pub get                          # resuelve los tres paquetes
+cd mobile && flutter analyze
+cd mobile && dart format .
+cd mobile/packages/mibus_core && flutter test         # ídem en pasajero/ y chofer/
 cd mobile/pasajero && flutter run
 cd mobile/chofer && flutter run
+
+# Contratos (desde el Hito 2)
 ./scripts/generate-clients.sh
 ```
 

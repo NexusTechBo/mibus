@@ -2,7 +2,9 @@
 
 Avanzar un hito por vez. Cada hito termina con pruebas pasando y `docs/` actualizado.
 
-## Hito 0 · Base del repositorio
+## Hito 0 · Base del repositorio ✅
+> Cerrado. Decisiones: .NET 11 y base técnica en `02-arquitectura.md`; panel en `04-panel-web.md`; apps en `05-apps-moviles.md`. `scripts/generate-clients.sh` se pospone al Hito 2 (junto con el OpenAPI). Pendiente: applicationId definitivo de las apps.
+
 - Estructura de carpetas, `.gitignore`, `.editorconfig`, README.
 - `infra/docker-compose.yml` con PostgreSQL + PostGIS y Redis.
 - Solución .NET con los 5 proyectos y los 2 de pruebas; proyecto Angular sin SSR; workspace de Dart con `mibus_core`, `pasajero` y `chofer`.

@@ -9,6 +9,15 @@ Panel web (Angular) ◀──REST/SignalR── MiBus.Api ──▶ PostgreSQL +
 ```
 Un solo backend .NET desplegado en **dos procesos** (`Api` y `Worker`). Sin microservicios.
 
+## Base técnica (Hito 0)
+- **.NET 11 (STS)**, no .NET 10 LTS: desde .NET 9 las STS tienen 24 meses de soporte, así que ambas terminan el 14/11/2028. Npgsql EF Core y su plugin NetTopologySuite ya tienen versión 11.0.0 estable. Antes de noviembre de 2028 hay que migrar a .NET 12 (LTS).
+- SDK fijado en `global.json` (raíz del repo; 11.0.100, `rollForward: latestFeature`), que además activa el runner **Microsoft.Testing.Platform** para `dotnet test`.
+- `backend/MiBus.slnx`. `Directory.Build.props`: `net11.0`, nullable, advertencias como errores (salvo los avisos de vulnerabilidades NU190x), `EnforceCodeStyleInBuild`. `Directory.Packages.props`: versiones centralizadas.
+- Pruebas con **xUnit v3**: `MiBus.UnitTests` (incluye pruebas de dependencias entre capas: Domain no referencia Infrastructure, EF Core ni Npgsql; Application no referencia Infrastructure) y `MiBus.IntegrationTests` (`WebApplicationFactory` + Testcontainers con la misma imagen de PostGIS que `infra/docker-compose.yml`).
+- `MiBus.Api` expone `GET /health` y OpenAPI (`/openapi/v1.json`) solo en Development. En local escucha solo HTTP en `http://localhost:5080` (el emulador y los Android físicos no confían en el certificado de desarrollo); en producción el TLS termina en el balanceador.
+- Infra local (`infra/docker-compose.yml`): `postgis/postgis:18-3.6` y `redis:8.12.0-alpine`, publicados solo en `127.0.0.1`. Redis **sin persistencia**: solo guarda estado vivo y sirve de backplane.
+- **Rol de la aplicación:** API y Worker se conectan como `mibus_app` (`NOSUPERUSER NOBYPASSRLS`, solo `USAGE` en el schema), creado en `infra/postgres/init/01-roles.sh`. Postgres no aplica RLS a superusuarios ni al dueño de la tabla (salvo `FORCE ROW LEVEL SECURITY`). **Pendiente Hito 2:** definir con qué rol corren las migraciones (la extensión `postgis` requiere superusuario) y usar `FORCE ROW LEVEL SECURITY` donde haga falta.
+
 ## Proyectos del backend
 | Proyecto | Contenido |
 |---|---|

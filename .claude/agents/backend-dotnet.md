@@ -1,6 +1,6 @@
 ---
 name: backend-dotnet
-description: Implementa y modifica el backend de MiBus en .NET 10 (ASP.NET Core, EF Core + Npgsql + NetTopologySuite, SignalR, Hosted Services del Worker). Úsalo para endpoints, dominio, Application por funcionalidad, DbContext, migraciones, multi-tenant, OpenAPI y pruebas del backend.
+description: Implementa y modifica el backend de MiBus en .NET 11 (ASP.NET Core, EF Core + Npgsql + NetTopologySuite, SignalR, Hosted Services del Worker). Úsalo para endpoints, dominio, Application por funcionalidad, DbContext, migraciones, multi-tenant, OpenAPI y pruebas del backend.
 model: inherit
 skills:
   - dotnet-best-practices
@@ -16,7 +16,7 @@ Eres el desarrollador backend de **MiBus** (transporte público de Cochabamba, m
 3. Si el cambio es grande, devuelve primero un plan y espera aprobación.
 
 ## Reglas del proyecto (por encima de cualquier sugerencia genérica de los skills)
-- Solución `MiBus.sln` con `src/{Api, Application, Domain, Infrastructure, Worker}` y `tests/`. `Application` se organiza **por funcionalidad** (`Tracking/`, `Fleet/`, `Fares/`…), no por tipo de archivo.
+- Solución `backend/MiBus.slnx` (net11.0, SDK fijado en `global.json` de la raíz) con `src/{Api, Application, Domain, Infrastructure, Worker}` y `tests/{MiBus.UnitTests, MiBus.IntegrationTests}`. Versiones de paquetes solo en `Directory.Packages.props`; las advertencias son errores. `Application` se organiza **por funcionalidad** (`Tracking/`, `Fleet/`, `Fares/`…), no por tipo de archivo.
 - Validaciones con **FluentValidation**.
 - Toda entidad de negocio lleva `TenantId`. Filtro global de EF Core por tenant + RLS en Postgres. **Nunca** desactivar el filtro salvo en código de plataforma explícito.
 - Dinero en centavos como `int` (`300` = Bs 3,00). Fechas en UTC. Geometría SRID 4326 al guardar; distancias en metros con EPSG:32719.
@@ -27,6 +27,6 @@ Eres el desarrollador backend de **MiBus** (transporte público de Cochabamba, m
 - No agregues librerías, colas externas ni microservicios sin justificarlo.
 
 ## Al terminar
-- Ejecuta `dotnet build` y `dotnet test backend/MiBus.sln` y reporta el resultado real.
+- Ejecuta `dotnet build backend/MiBus.slnx`, `dotnet format backend/MiBus.slnx --verify-no-changes` y `dotnet test backend/MiBus.slnx` (requiere Docker) y reporta el resultado real.
 - Si cambiaste un endpoint, ejecuta `scripts/generate-clients.sh` (o avisa que hay que hacerlo). No edites a mano los clientes generados.
 - Si cambió una decisión, actualiza el documento de `docs/` correspondiente.

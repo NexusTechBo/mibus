@@ -13,6 +13,15 @@ mobile/
 - Dos apps separadas porque el chofer necesita **ubicación en segundo plano** ("permitir todo el tiempo"), que Google Play revisa estrictamente. La app del pasajero **no** debe declarar ese permiso.
 - La app del chofer se distribuye de forma privada (canal cerrado de Google Play o instalación directa).
 
+### Base técnica (Hito 0)
+- **Workspace nativo de pub** (no Melos): `mobile/pubspec.yaml` con `workspace:` y `resolution: workspace` en cada miembro; un solo `mobile/pubspec.lock`.
+- Flutter 3.50.1 / Dart 3.14. `mobile/analysis_options.yaml` común: `flutter_lints` + `strict-casts`, `strict-inference`, `strict-raw-types`.
+- Material se importa desde **`package:material_ui/material_ui.dart`** (el Material oficial separado del framework desde Flutter 3.47), no desde `package:flutter/material.dart`. Sin `cupertino_icons`.
+- Paquetes Dart: `mibus_pasajero`, `mibus_chofer`, `mibus_core`. Nombre visible: "MiBus" y "MiBus Chofer".
+- Dinero: `formatBs(int cents)` de `mibus_core` es la única forma de mostrar montos (`Bs 1.234,56`; negativos `-Bs 3,00`).
+- `mibus_core/lib/api/` lo genera `scripts/generate-clients.sh` (Hito 2); no editar a mano.
+- ⚠️ **Pendiente antes de publicar:** el applicationId / bundle id es provisional (`com.example.mibus_pasajero`, `com.example.mibus_chofer`; iOS `com.example.mibusPasajero`). No se puede cambiar después de publicar; Google Play rechaza `com.example`, así que hay que definirlo antes de la primera subida.
+
 ## App del pasajero
 Uso anónimo. Favoritos (líneas, lugares "Casa"/"Trabajo") guardados en el celular.
 
