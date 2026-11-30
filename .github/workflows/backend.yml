@@ -1,0 +1,41 @@
+name: backend
+
+on:
+  push:
+    branches: [main]
+    paths: ['backend/**', 'global.json', '.github/workflows/backend.yml']
+  pull_request:
+    paths: ['backend/**', 'infra/**', 'global.json', '.github/workflows/backend.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore MiBus.slnx
+
+      - name: Build
+        run: dotnet build MiBus.slnx -c Release --no-restore
+
+      - name: Format
+        run: dotnet format MiBus.slnx --verify-no-changes --no-restore
+
+      # Las pruebas de integración usan Testcontainers con el Docker del runner.
+      - name: Test
+        run: dotnet test MiBus.slnx -c Release --no-build
