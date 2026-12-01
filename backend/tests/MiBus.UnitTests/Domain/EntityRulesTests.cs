@@ -115,13 +115,40 @@ public sealed class EntityRulesTests
 
         driver.BindDevice(" android-abc ", "  Pixel   10 ", now);
 
-        Assert.Equal("ANDROID-ABC", driver.DeviceId);
+        Assert.Equal("android-abc", driver.DeviceId);
         Assert.Equal("Pixel 10", driver.DeviceModel);
         Assert.Equal(TimeSpan.Zero, driver.DeviceBoundAt!.Value.Offset);
 
         driver.UnbindDevice();
         Assert.Null(driver.DeviceId);
         Assert.Null(driver.DeviceBoundAt);
+    }
+
+    [Fact]
+    public void Driver_BindingADifferentDevice_RotatesTheSecurityStamp()
+    {
+        var driver = NewDriver();
+        var now = DateTimeOffset.UtcNow;
+        driver.BindDevice("Device-A", null, now);
+        var stamp = driver.SecurityStamp;
+
+        driver.BindDevice(" Device-A ", "Otro modelo", now);
+        Assert.Equal(stamp, driver.SecurityStamp);
+
+        driver.BindDevice("device-a", null, now);
+        Assert.NotEqual(stamp, driver.SecurityStamp);
+        Assert.Equal("device-a", driver.DeviceId);
+    }
+
+    [Fact]
+    public void Driver_DeviceId_IsOpaqueButBounded()
+    {
+        var driver = NewDriver();
+
+        Assert.Throws<DomainException>(() => driver.BindDevice("   ", null, DateTimeOffset.UtcNow));
+        Assert.Throws<DomainException>(() => driver.BindDevice(new string('a', Driver.DeviceIdMaxLength + 1), null, DateTimeOffset.UtcNow));
+        driver.BindDevice("AbC:12/xy z", null, DateTimeOffset.UtcNow);
+        Assert.Equal("AbC:12/xy z", driver.DeviceId);
     }
 
     [Fact]

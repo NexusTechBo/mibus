@@ -39,6 +39,60 @@ public sealed class PlatformRoleTests(PostgresFixture database)
         Assert.Equal("42501", error.SqlState);
     }
 
+    [Theory]
+    [InlineData("users", "tenant_id", "@other")]
+    [InlineData("users", "role", "'TenantOperator'")]
+    [InlineData("users", "email", "'otro@test.bo'")]
+    [InlineData("users", "id", "@other")]
+    [InlineData("drivers", "tenant_id", "@other")]
+    [InlineData("drivers", "status", "'Suspended'")]
+    [InlineData("drivers", "ci", "'999'")]
+    [InlineData("tenants", "id", "@other")]
+    [InlineData("tenants", "slug", "'otro'")]
+    public async Task PlatformRole_UpdatingProtectedColumns_IsDenied(string table, string column, string value)
+    {
+        var a = await database.SeedTenantAsync(_ct);
+        var b = await database.SeedTenantAsync(_ct);
+        await using var connection = await database.OpenPlatformConnectionAsync(_ct);
+        await using var command = new NpgsqlCommand($"UPDATE {table} SET {column} = {value} WHERE id = @id", connection);
+        command.Parameters.AddWithValue("id", a.IdIn(table));
+        command.Parameters.AddWithValue("other", b.TenantId);
+
+        var error = await Assert.ThrowsAsync<PostgresException>(() => command.ExecuteNonQueryAsync(_ct));
+
+        Assert.Equal("42501", error.SqlState);
+    }
+
+    [Theory]
+    [InlineData("users", "failed_login_count = failed_login_count + 1, lockout_until = now(), updated_at = now()")]
+    [InlineData("drivers", "device_id = 'device-x', device_bound_at = now(), security_stamp = 's2'")]
+    [InlineData("tenants", "status = 'Suspended', name = 'Renombrada'")]
+    public async Task PlatformRole_UpdatingAllowedColumns_Succeeds(string table, string assignments)
+    {
+        var a = await database.SeedTenantAsync(_ct);
+        await using var connection = await database.OpenPlatformConnectionAsync(_ct);
+        await using var command = new NpgsqlCommand($"UPDATE {table} SET {assignments} WHERE id = @id", connection);
+        command.Parameters.AddWithValue("id", a.IdIn(table));
+
+        Assert.Equal(1, await command.ExecuteNonQueryAsync(_ct));
+    }
+
+    [Fact]
+    public async Task PlatformContext_CanDisableAUser()
+    {
+        var a = await database.SeedTenantAsync(_ct);
+        await using var services = database.CreateServices();
+        await using (var scope = services.CreateAsyncScope())
+        {
+            var platform = scope.ServiceProvider.GetRequiredService<IPlatformDbContext>();
+            var user = await platform.Users.SingleAsync(u => u.Id == a.UserId, _ct);
+            user.Disable();
+            await platform.SaveChangesAsync(_ct);
+        }
+
+        Assert.Equal("Disabled", await database.AdminScalarAsync<string>("SELECT status FROM users WHERE id = @id", a.UserId, _ct));
+    }
+
     [Fact]
     public async Task PlatformContext_ReadsUsersAndDriversAcrossTenants()
     {

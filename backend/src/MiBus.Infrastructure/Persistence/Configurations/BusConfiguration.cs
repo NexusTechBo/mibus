@@ -7,6 +7,8 @@ namespace MiBus.Infrastructure.Persistence.Configurations;
 
 internal sealed class BusConfiguration : IEntityTypeConfiguration<Bus>
 {
+    private const string NotRetired = $"status <> '{nameof(BusStatus.Retired)}'";
+
     public void Configure(EntityTypeBuilder<Bus> builder)
     {
         builder.ToTable("buses", t => t.HasCheckConstraint(
@@ -19,8 +21,12 @@ internal sealed class BusConfiguration : IEntityTypeConfiguration<Bus>
         builder.HasTextEnum(b => b.VehicleType, "vehicle_type");
         builder.HasTextEnum(b => b.Status, "status");
 
-        builder.HasIndex(b => b.Plate).IsUnique();
-        builder.HasIndex(b => new { b.TenantId, b.LineId, b.InternalNumber }).IsUnique();
+        builder.HasIndex(b => b.Plate)
+            .IsUnique()
+            .HasFilter(NotRetired);
+        builder.HasIndex(b => new { b.TenantId, b.LineId, b.InternalNumber })
+            .IsUnique()
+            .HasFilter(NotRetired);
 
         builder.HasOne<Tenant>()
             .WithMany()

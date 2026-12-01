@@ -229,13 +229,15 @@ public partial class InitialSchema : Migration
             name: "ix_buses_plate",
             table: "buses",
             column: "plate",
-            unique: true);
+            unique: true,
+            filter: "status <> 'Retired'");
 
         migrationBuilder.CreateIndex(
             name: "ix_buses_tenant_id_line_id_internal_number",
             table: "buses",
             columns: new[] { "tenant_id", "line_id", "internal_number" },
-            unique: true);
+            unique: true,
+            filter: "status <> 'Retired'");
 
         migrationBuilder.CreateIndex(
             name: "ix_buses_tenant_id_owner_id",
@@ -293,10 +295,33 @@ public partial class InitialSchema : Migration
         migrationBuilder.EnableTenantRls("drivers");
         migrationBuilder.EnableTenantRls("audit_logs", TenantTableAccess.AppendOnly);
 
-        migrationBuilder.GrantPlatformAccess("tenants", PlatformTableAccess.ReadUpdate);
-        migrationBuilder.GrantPlatformAccess("users", PlatformTableAccess.ReadUpdate);
-        migrationBuilder.GrantPlatformAccess("drivers", PlatformTableAccess.ReadUpdate);
-        migrationBuilder.GrantPlatformAccess("audit_logs", PlatformTableAccess.InsertOnly);
+        migrationBuilder.GrantPlatformReadUpdate("tenants", "name", "status", "updated_at");
+        migrationBuilder.GrantPlatformReadUpdate(
+            "users",
+            "status",
+            "failed_login_count",
+            "lockout_until",
+            "last_login_at",
+            "password_hash",
+            "must_change_password",
+            "security_stamp",
+            "totp_secret_enc",
+            "totp_enabled_at",
+            "totp_last_step",
+            "full_name",
+            "updated_at");
+        migrationBuilder.GrantPlatformReadUpdate(
+            "drivers",
+            "failed_login_count",
+            "lockout_until",
+            "last_login_at",
+            "pin_hash",
+            "device_id",
+            "device_model",
+            "device_bound_at",
+            "security_stamp",
+            "updated_at");
+        migrationBuilder.GrantPlatformInsert("audit_logs");
     }
 
     protected override void Down(MigrationBuilder migrationBuilder)

@@ -97,9 +97,33 @@ public sealed class Driver : Entity, ITenantOwned
 
     public void BindDevice(string deviceId, string? deviceModel, DateTimeOffset boundAt)
     {
-        DeviceId = DomainText.RequiredCode(deviceId, DeviceIdMaxLength, "el identificador del dispositivo", CodeRule.FreeText);
+        var normalized = NormalizeDeviceId(deviceId);
+        if (!string.Equals(DeviceId, normalized, StringComparison.Ordinal))
+        {
+            RotateSecurityStamp();
+        }
+
+        DeviceId = normalized;
         DeviceModel = DomainText.OptionalName(deviceModel, DeviceModelMaxLength, "el modelo del dispositivo");
         DeviceBoundAt = boundAt.ToUniversalTime();
+    }
+
+    public static string NormalizeDeviceId(string? deviceId)
+    {
+        var trimmed = deviceId?.Trim() ?? string.Empty;
+        if (trimmed.Length == 0)
+        {
+            throw new DomainException("Ingrese el identificador del dispositivo.");
+        }
+
+        if (trimmed.Length > DeviceIdMaxLength)
+        {
+            throw new DomainException($"El identificador del dispositivo no puede tener más de {DeviceIdMaxLength} caracteres.");
+        }
+
+        return trimmed.Any(char.IsControl)
+            ? throw new DomainException("El identificador del dispositivo tiene caracteres no válidos.")
+            : trimmed;
     }
 
     public void UnbindDevice()

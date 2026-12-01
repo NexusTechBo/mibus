@@ -57,6 +57,57 @@ public sealed class TenantQueryFilterTests(PostgresFixture database) : IAsyncDis
     }
 
     [Fact]
+    public async Task Filter_AloneExcludesOtherTenants_WhenTheConnectionPointsElsewhere()
+    {
+        var a = await database.SeedTenantAsync(_ct);
+        var b = await database.SeedTenantAsync(_ct);
+        await using var scope = _services.CreateTenantScope(a.TenantId);
+        var db = scope.AppDb();
+        await db.Database.OpenConnectionAsync(_ct);
+        await db.Database.ExecuteSqlAsync($"SELECT set_config('app.tenant_id', {b.TenantId.ToString()}, false)", _ct);
+
+        var filtered = await db.Lines.AsNoTracking().Select(l => l.Id).ToListAsync(_ct);
+        var unfiltered = await db.Lines.IgnoreQueryFilters().AsNoTracking().Select(l => l.Id).ToListAsync(_ct);
+
+        Assert.Empty(filtered);
+        Assert.Contains(b.LineId, unfiltered);
+        Assert.DoesNotContain(a.LineId, unfiltered);
+    }
+
+    [Fact]
+    public async Task Filter_AppearsInTheGeneratedSql()
+    {
+        await using var scope = _services.CreateTenantScope(Guid.CreateVersion7());
+        var db = scope.AppDb();
+
+        var filtered = db.Buses.ToQueryString();
+        var ignored = db.Buses.IgnoreQueryFilters().ToQueryString();
+
+        Assert.Contains("tenant_id =", filtered, StringComparison.Ordinal);
+        Assert.Contains("WHERE", filtered, StringComparison.Ordinal);
+        Assert.DoesNotContain("WHERE", ignored, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ExecuteUpdateAndExecuteDelete_AcrossTenants_AffectNothing()
+    {
+        var a = await database.SeedTenantAsync(_ct);
+        var b = await database.SeedTenantAsync(_ct);
+        await using var scope = _services.CreateTenantScope(a.TenantId);
+        var db = scope.AppDb();
+
+        var updatedFiltered = await db.Drivers.Where(d => d.Id == b.DriverId)
+            .ExecuteUpdateAsync(s => s.SetProperty(d => d.Phone, "1"), _ct);
+        var updatedIgnoring = await db.Drivers.IgnoreQueryFilters().Where(d => d.Id == b.DriverId)
+            .ExecuteUpdateAsync(s => s.SetProperty(d => d.Phone, "1"), _ct);
+        var deletedFiltered = await db.Drivers.Where(d => d.Id == b.DriverId).ExecuteDeleteAsync(_ct);
+        var deletedIgnoring = await db.Drivers.IgnoreQueryFilters().Where(d => d.Id == b.DriverId).ExecuteDeleteAsync(_ct);
+
+        Assert.Equal([0, 0, 0, 0], [updatedFiltered, updatedIgnoring, deletedFiltered, deletedIgnoring]);
+        Assert.Equal("70000000", await database.AdminScalarAsync<string>("SELECT phone FROM drivers WHERE id = @id", b.DriverId, _ct));
+    }
+
+    [Fact]
     public async Task NamedTenantFilter_IsAppliedToEveryTenantEntity()
     {
         await using var scope = _services.CreateTenantScope(null);

@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace MiBus.Infrastructure.Persistence.Migrations;
 
 [DbContext(typeof(MiBusDbContext))]
-[Migration("20261201204047_InitialSchema")]
+[Migration("20261201210016_InitialSchema")]
 partial class InitialSchema
 {
     /// <inheritdoc />
@@ -141,14 +141,16 @@ partial class InitialSchema
 
                 b.HasIndex("Plate")
                     .IsUnique()
-                    .HasDatabaseName("ix_buses_plate");
+                    .HasDatabaseName("ix_buses_plate")
+                    .HasFilter("status <> 'Retired'");
 
                 b.HasIndex("TenantId", "OwnerId")
                     .HasDatabaseName("ix_buses_tenant_id_owner_id");
 
                 b.HasIndex("TenantId", "LineId", "InternalNumber")
                     .IsUnique()
-                    .HasDatabaseName("ix_buses_tenant_id_line_id_internal_number");
+                    .HasDatabaseName("ix_buses_tenant_id_line_id_internal_number")
+                    .HasFilter("status <> 'Retired'");
 
                 b.ToTable("buses", t =>
                     {

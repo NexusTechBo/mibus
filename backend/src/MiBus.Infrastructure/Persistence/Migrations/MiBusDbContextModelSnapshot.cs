@@ -16,7 +16,7 @@ partial class MiBusDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261201204047_InitialSchema";
+    public override string LastMigrationId => "20261201210016_InitialSchema";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -143,14 +143,16 @@ partial class MiBusDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("Plate")
                     .IsUnique()
-                    .HasDatabaseName("ix_buses_plate");
+                    .HasDatabaseName("ix_buses_plate")
+                    .HasFilter("status <> 'Retired'");
 
                 b.HasIndex("TenantId", "OwnerId")
                     .HasDatabaseName("ix_buses_tenant_id_owner_id");
 
                 b.HasIndex("TenantId", "LineId", "InternalNumber")
                     .IsUnique()
-                    .HasDatabaseName("ix_buses_tenant_id_line_id_internal_number");
+                    .HasDatabaseName("ix_buses_tenant_id_line_id_internal_number")
+                    .HasFilter("status <> 'Retired'");
 
                 b.ToTable("buses", t =>
                     {

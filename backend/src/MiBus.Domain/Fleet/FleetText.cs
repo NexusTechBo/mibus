@@ -12,10 +12,10 @@ public static class FleetText
     public const int LicenseCategoryMaxLength = 10;
 
     public static string Ci(string? ci) =>
-        DomainText.RequiredCode(ci, CiMaxLength, "el CI", CodeRule.Identifier);
+        DomainText.RequiredCode(ci, CiMaxLength, "el CI", CodeRule.LettersAndDigits);
 
     public static string? OptionalCi(string? ci) =>
-        DomainText.OptionalCode(ci, CiMaxLength, "el CI", CodeRule.Identifier);
+        DomainText.OptionalCode(ci, CiMaxLength, "el CI", CodeRule.LettersAndDigits);
 
     public static string Phone(string? phone) =>
         DomainText.RequiredCode(phone, PhoneMaxLength, "el teléfono", CodeRule.FreeText);

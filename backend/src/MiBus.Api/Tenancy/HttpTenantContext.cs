@@ -17,7 +17,7 @@ internal sealed class HttpTenantContext(IHttpContextAccessor httpContextAccessor
                 return null;
             }
 
-            var values = user.FindAll(TenantIdClaim).Select(claim => claim.Value).Distinct(StringComparer.Ordinal).ToList();
+            var values = user.FindAll(TenantIdClaim).Select(claim => claim.Value).ToList();
             return values.Count == 1
                 && Guid.TryParse(values[0], CultureInfo.InvariantCulture, out var tenantId)
                 && tenantId != Guid.Empty

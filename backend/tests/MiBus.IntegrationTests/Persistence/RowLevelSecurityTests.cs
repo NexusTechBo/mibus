@@ -101,6 +101,22 @@ public sealed class RowLevelSecurityTests(PostgresFixture database)
     }
 
     [Fact]
+    public async Task AppRole_MovingOwnRowToAnotherTenant_IsRejected()
+    {
+        var a = await database.SeedTenantAsync(_ct);
+        var b = await database.SeedTenantAsync(_ct);
+        await using var connection = await database.OpenAppConnectionAsync(a.TenantId, _ct);
+        await using var command = new NpgsqlCommand("UPDATE drivers SET tenant_id = @other WHERE id = @id", connection);
+        command.Parameters.AddWithValue("other", b.TenantId);
+        command.Parameters.AddWithValue("id", a.DriverId);
+
+        var error = await Assert.ThrowsAsync<PostgresException>(() => command.ExecuteNonQueryAsync(_ct));
+
+        Assert.Equal(InsufficientPrivilege, error.SqlState);
+        Assert.Equal(a.TenantId, await database.AdminScalarAsync<Guid>("SELECT tenant_id FROM drivers WHERE id = @id", a.DriverId, _ct));
+    }
+
+    [Fact]
     public async Task AppRole_AuditLogs_AreAppendOnly()
     {
         var a = await database.SeedTenantAsync(_ct);

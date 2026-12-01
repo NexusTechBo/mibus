@@ -1,8 +1,6 @@
 using System.Reflection;
 using MiBus.Application;
-using MiBus.Application.Platform;
 using MiBus.Domain;
-using MiBus.Infrastructure;
 
 namespace MiBus.UnitTests.Architecture;
 
@@ -23,12 +21,6 @@ public sealed class LayerDependencyTests
         "Microsoft.EntityFrameworkCore.Relational",
     ];
 
-    private static readonly string[] NamespacesAllowedToUsePlatformDb =
-    [
-        "MiBus.Application.Identity",
-        "MiBus.Application.Platform",
-    ];
-
     [Fact]
     public void Domain_DoesNotReferenceOuterLayersOrPersistence()
     {
@@ -41,28 +33,6 @@ public sealed class LayerDependencyTests
     public void Application_DoesNotReferenceInfrastructureOrProvider()
     {
         var offending = FindReferences(typeof(ApplicationAssemblyMarker).Assembly, ForbiddenForApplication);
-
-        Assert.Empty(offending);
-    }
-
-    [Fact]
-    public void OnlyIdentityAndPlatformFeatures_DependOnThePlatformDbContext()
-    {
-        Assembly[] assemblies =
-        [
-            typeof(ApplicationAssemblyMarker).Assembly,
-            typeof(InfrastructureAssemblyMarker).Assembly,
-        ];
-
-        var offending = assemblies
-            .SelectMany(assembly => assembly.GetTypes())
-            .Where(type => type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
-                .SelectMany(constructor => constructor.GetParameters())
-                .Any(parameter => typeof(IPlatformDbContext).IsAssignableFrom(parameter.ParameterType)))
-            .Where(type => !NamespacesAllowedToUsePlatformDb.Any(allowed =>
-                type.Namespace == allowed || (type.Namespace?.StartsWith(allowed + ".", StringComparison.Ordinal) ?? false)))
-            .Select(type => type.FullName)
-            .ToList();
 
         Assert.Empty(offending);
     }

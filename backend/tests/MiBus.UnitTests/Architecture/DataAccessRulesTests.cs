@@ -1,0 +1,173 @@
+using System.Reflection;
+using MiBus.Application.Platform;
+using MiBus.Domain.Identity;
+using MiBus.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace MiBus.UnitTests.Architecture;
+
+public sealed class DataAccessRulesTests
+{
+    private static readonly string[] RawSqlMethods = ["FromSqlRaw", "ExecuteSqlRaw", "ExecuteSqlRawAsync", "SqlQueryRaw"];
+
+    private static readonly string[] PlatformNamespaces =
+    [
+        "MiBus.Application.Platform",
+        "MiBus.Application.Identity.Login",
+    ];
+
+    private static readonly string[] PlatformInfrastructureTypes =
+    [
+        typeof(PlatformDbContext).FullName!,
+        typeof(PersistenceServiceCollectionExtensions).FullName!,
+    ];
+
+    private static readonly string[] InterceptorNamespaces = ["MiBus.Infrastructure.Persistence.Interceptors"];
+
+    private static Assembly Api => Assembly.Load("MiBus.Api");
+
+    private static Assembly Worker => Assembly.Load("MiBus.Worker");
+
+    private static Assembly ApplicationLayer => typeof(IPlatformDbContext).Assembly;
+
+    private static Assembly Infrastructure => typeof(MiBusDbContext).Assembly;
+
+    [Fact]
+    public void ApiWorkerAndApplication_DoNotUseRawSqlMethods()
+    {
+        var offending = FindRawSql([Api, Worker, ApplicationLayer], allowedNamespaces: []);
+
+        Assert.Empty(offending);
+    }
+
+    [Fact]
+    public void Infrastructure_UsesOnlyParameterizedSqlOutsideTheInterceptors()
+    {
+        var offending = FindRawSql([Infrastructure], InterceptorNamespaces);
+
+        Assert.Empty(offending);
+    }
+
+    [Fact]
+    public void IgnoreQueryFilters_IsOnlyUsedByPlatformCode()
+    {
+        var offending = FindCallers(
+            TypesIn(Api, Worker, ApplicationLayer, Infrastructure),
+            IsIgnoreQueryFilters,
+            type => IsInNamespace(type, PlatformNamespaces));
+
+        Assert.Empty(offending);
+    }
+
+    [Fact]
+    public void PlatformDbContext_IsOnlyUsedByPlatformAndLoginFeatures()
+    {
+        var offending = FindPlatformUsers(TypesIn(Api, Worker, ApplicationLayer, Infrastructure));
+
+        Assert.Empty(offending);
+    }
+
+    [Fact]
+    public void Inspector_DetectsForbiddenUsages()
+    {
+        Assert.NotEmpty(FindRawSqlIn([typeof(RawSqlSample)], allowedNamespaces: []));
+        Assert.NotEmpty(FindCallers([typeof(IgnoreFiltersSample)], IsIgnoreQueryFilters, _ => false));
+        Assert.NotEmpty(FindPlatformUsers([typeof(ConstructorSample)]));
+        Assert.NotEmpty(FindPlatformUsers(NestedTypes(typeof(LambdaSample))));
+        Assert.NotEmpty(FindPlatformUsers([typeof(DirectContextSample)]));
+        Assert.Empty(FindPlatformUsers([typeof(RawSqlSample), typeof(IgnoreFiltersSample)]));
+    }
+
+    private static List<string> FindRawSql(Assembly[] assemblies, string[] allowedNamespaces) =>
+        FindRawSqlIn(TypesIn(assemblies), allowedNamespaces);
+
+    private static List<string> FindRawSqlIn(IEnumerable<Type> types, string[] allowedNamespaces) =>
+        FindCallers(types, IsRawSql, type => IsInNamespace(type, allowedNamespaces));
+
+    private static List<string> FindPlatformUsers(IEnumerable<Type> types)
+    {
+        var offending = new List<string>();
+        foreach (var type in types)
+        {
+            var owner = IlInspector.OwnerOf(type);
+            if (IsInNamespace(owner, PlatformNamespaces) || PlatformInfrastructureTypes.Contains(owner.FullName))
+            {
+                continue;
+            }
+
+            var usesInSignatures =
+                type.GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static)
+                    .Any(field => IlInspector.Mentions(field.FieldType, IsPlatformType))
+                || IlInspector.MethodsOf(type).Any(method =>
+                    IlInspector.Mentions(method, IsPlatformType)
+                    || IlInspector.ReferencedMembers(method).Any(member => IlInspector.Mentions(member, IsPlatformType)));
+
+            if (usesInSignatures)
+            {
+                offending.Add(type.FullName ?? type.Name);
+            }
+        }
+
+        return offending;
+    }
+
+    private static List<string> FindCallers(IEnumerable<Type> types, Func<MethodBase, bool> isForbidden, Func<Type, bool> isAllowed) =>
+        [.. types
+            .Where(type => !isAllowed(IlInspector.OwnerOf(type)))
+            .SelectMany(type => IlInspector.MethodsOf(type)
+                .SelectMany(method => IlInspector.ReferencedMembers(method)
+                    .OfType<MethodBase>()
+                    .Where(isForbidden)
+                    .Select(called => $"{type.FullName}.{method.Name} -> {called.Name}")))];
+
+    private static bool IsRawSql(MethodBase method) =>
+        RawSqlMethods.Contains(method.Name, StringComparer.Ordinal) && IsEntityFramework(method);
+
+    private static bool IsIgnoreQueryFilters(MethodBase method) =>
+        method.Name == nameof(EntityFrameworkQueryableExtensions.IgnoreQueryFilters) && IsEntityFramework(method);
+
+    private static bool IsEntityFramework(MethodBase method) =>
+        method.DeclaringType?.Namespace?.StartsWith("Microsoft.EntityFrameworkCore", StringComparison.Ordinal) == true;
+
+    private static bool IsPlatformType(Type type) =>
+        type == typeof(IPlatformDbContext)
+        || type == typeof(PlatformDbContext)
+        || (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IDbContextFactory<>)
+            && type.GetGenericArguments()[0] == typeof(PlatformDbContext));
+
+    private static bool IsInNamespace(Type type, string[] namespaces) =>
+        namespaces.Any(allowed => type.Namespace == allowed
+            || (type.Namespace?.StartsWith(allowed + ".", StringComparison.Ordinal) ?? false));
+
+    private static IEnumerable<Type> TypesIn(params Assembly[] assemblies) =>
+        assemblies.SelectMany(IlInspector.TypesOf);
+
+    private static Type[] NestedTypes(Type type) =>
+        [type, .. type.GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic)];
+
+    private sealed class RawSqlSample
+    {
+        public static int Run(MiBusDbContext db) => db.Database.ExecuteSqlRaw("SELECT 1");
+    }
+
+    private sealed class IgnoreFiltersSample
+    {
+        public static IQueryable<User> Run(MiBusDbContext db) => db.Users.IgnoreQueryFilters();
+    }
+
+    private sealed class ConstructorSample(IDbContextFactory<PlatformDbContext> factory)
+    {
+        public override string ToString() => factory.ToString() ?? string.Empty;
+    }
+
+    private sealed class LambdaSample
+    {
+        public static Delegate Endpoint() => (IPlatformDbContext platform) => platform.Users.Count();
+    }
+
+    private sealed class DirectContextSample
+    {
+        public static int Count(IServiceProvider services) =>
+            ((PlatformDbContext)services.GetService(typeof(PlatformDbContext))!).Users.Count();
+    }
+}

@@ -16,7 +16,7 @@ Un solo backend .NET desplegado en **dos procesos** (`Api` y `Worker`). Sin micr
 - Pruebas con **xUnit v3**: `MiBus.UnitTests` (incluye pruebas de dependencias entre capas: Domain no referencia Infrastructure, EF Core ni Npgsql; Application no referencia Infrastructure) y `MiBus.IntegrationTests` (`WebApplicationFactory` + Testcontainers con la misma imagen de PostGIS que `infra/docker-compose.yml`).
 - `MiBus.Api` expone `GET /health` y OpenAPI (`/openapi/v1.json`) solo en Development. En local escucha solo HTTP en `http://localhost:5080` (el emulador de Android no confía en el certificado de desarrollo y llega por `10.0.2.2`); en producción el TLS termina en el balanceador. Para un Android físico: perfil `lan` (`--launch-profile lan`, escucha en `0.0.0.0:5080`, requiere regla de firewall en red privada) y `network_security_config` que permite HTTP sin cifrar **solo en debug**; para datos móviles, túnel `cloudflared` (HTTPS).
 - Infra local (`infra/docker-compose.yml`): `postgis/postgis:18-3.6` y `redis:8.12.0-alpine`, publicados solo en `127.0.0.1`. Redis **sin persistencia**: solo guarda estado vivo y sirve de backplane.
-- **Rol de la aplicación:** API y Worker se conectan como `mibus_app` (`NOSUPERUSER NOBYPASSRLS`, solo `USAGE` en el schema), creado en `infra/postgres/init/01-roles.sh`. Postgres no aplica RLS a superusuarios ni al dueño de la tabla (salvo `FORCE ROW LEVEL SECURITY`). **Pendiente Hito 2:** definir con qué rol corren las migraciones (la extensión `postgis` requiere superusuario) y usar `FORCE ROW LEVEL SECURITY` donde haga falta.
+- **Rol de la aplicación:** API y Worker se conectan como `mibus_app` (`NOSUPERUSER NOBYPASSRLS`, solo `USAGE` en el schema), creado en `infra/postgres/init/01-roles.sh`. Postgres no aplica RLS a superusuarios ni al dueño de la tabla (salvo `FORCE ROW LEVEL SECURITY`). Las migraciones corren como `mibus_migrator` y la extensión `postgis` la crea `00-postgis.sql` como superusuario (ver Multi-tenant).
 
 ## Proyectos del backend
 | Proyecto | Contenido |
@@ -29,10 +29,21 @@ Un solo backend .NET desplegado en **dos procesos** (`Api` y `Worker`). Sin micr
 
 ## Multi-tenant
 - Toda entidad de negocio tiene `TenantId`.
-- Un middleware toma el tenant del JWT y lo guarda en un `ITenantContext` por request.
-- EF Core aplica `HasQueryFilter(e => e.TenantId == tenant.Id)` en todas las entidades de tenant.
-- Postgres tiene **RLS** como segunda barrera: al abrir conexión se ejecuta `SET app.tenant_id = '...'` y las políticas filtran por esa variable.
-- Los endpoints públicos (`/public/*`, para pasajeros) leen información pública de todas las líneas: rutas publicadas, buses en vivo, tarifas publicadas.
+- `ITenantContext` (Application) lo implementa `HttpTenantContext` (Api, scoped): lee el claim `tenant_id` del usuario autenticado, **nunca** de la ruta ni del cuerpo. Sin claim válido → no resuelto.
+- **Barrera 1 · EF Core:** filtro con nombre `"Tenant"` (`HasQueryFilter("Tenant", e => e.TenantId == tenant)`) en toda entidad `ITenantOwned`/`ITenantScoped`; sin tenant devuelve 0 filas (falla cerrado). Un interceptor de `SaveChanges` asigna el `TenantId` a las entidades nuevas y lanza si alguna trae otro tenant o si se modifica/borra una fila ajena.
+- **Barrera 2 · Postgres RLS:** `TenantConnectionInterceptor` ejecuta `SELECT set_config('app.tenant_id', @t, false)` **en cada apertura de conexión** (con `''` si no hay tenant). La función `app_tenant_id()` lo lee y cada tabla de tenant tiene `ENABLE` + `FORCE ROW LEVEL SECURITY` y la política `tenant_isolation TO mibus_app USING (tenant_id = app_tenant_id()) WITH CHECK (...)`. `tenants`: `mibus_app` solo ve su propia fila; `audit_logs`: solo `SELECT`/`INSERT`. El helper de migración `EnableTenantRls(...)` genera ENABLE, FORCE, política y grants para que ninguna tabla quede sin RLS.
+- **Claves foráneas compuestas** `(tenant_id, line_id)` y `(tenant_id, owner_id)`: las comprobaciones de FK no pasan por RLS, así que la base impide que un bus apunte a la línea de otra central aunque falle la validación.
+- **Roles de Postgres** (`infra/postgres/init/01-roles.sh`; ninguno es superusuario ni tiene `BYPASSRLS`):
+
+  | Rol | Uso |
+  |---|---|
+  | `mibus_migrator` | Dueño de las tablas; solo aplica migraciones. La API nunca lo usa. `FORCE` hace que RLS le aplique igual. |
+  | `mibus_app` | Requests con tenant (`MiBusDbContext`). Grants DML por tabla desde la migración; sin `CREATE`. |
+  | `mibus_platform` | Login y gestión de centrales (`PlatformDbContext`, sin filtros, `Application Name=mibus-platform`). Políticas `USING (true)` solo sobre `tenants`, `users`, `drivers` y `INSERT` en `audit_logs`; `UPDATE` **por columna** (nunca `id`, `tenant_id`, `role` ni `email`); **sin acceso a `buses`, `owners` ni `lines`**. Solo lo pueden usar `Application/Platform` y `Application/Identity/Login` (prueba de arquitectura). |
+
+- **Reglas de conexión:** solo el pool de sesión de Npgsql. **Prohibidos `No Reset On Close` y `Multiplexing`** (la fuente de datos los rechaza): con ellos el `app.tenant_id` de un request puede quedar en la conexión del siguiente. Lo mismo con poolers externos en modo transacción (pgBouncer, RDS Proxy): no usarlos sin rediseñar cómo se fija el tenant.
+- **Riesgo residual conocido:** cualquier rol puede ejecutar `set_config('app.tenant_id', ...)`; una inyección SQL anularía las dos barreras. Mitigación: SQL crudo solo parametrizado/interpolado en `Infrastructure` (prueba de arquitectura que prohíbe `FromSqlRaw`/`ExecuteSqlRaw`/`SqlQueryRaw`, e `IgnoreQueryFilters` fuera de plataforma).
+- **Endpoints públicos** (`/public/*`, pasajeros) leen información pública de todas las líneas (rutas publicadas, buses en vivo, tarifas publicadas). `mibus_app` no puede hacerlo por diseño: en el Hito 3 se define un acceso de solo lectura propio (vistas o un rol público) en lugar de relajar RLS o usar `IgnoreQueryFilters`.
 
 ## Tiempo real (ubicación)
 **Hub:** `/hubs/tracking` (SignalR, backplane en Redis).

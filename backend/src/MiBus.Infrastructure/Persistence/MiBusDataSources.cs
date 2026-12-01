@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -17,6 +18,13 @@ internal static class MiBusDataSources
             throw new InvalidOperationException($"Falta la cadena de conexión 'ConnectionStrings:{connectionName}'.");
         }
 
+        if (UsesMultiplexing(connectionString))
+        {
+            throw new InvalidOperationException(
+                $"La cadena de conexión '{connectionName}' no puede usar 'Multiplexing': " +
+                "comparte conexiones físicas entre comandos y rompe el aislamiento por app.tenant_id.");
+        }
+
         var settings = new NpgsqlConnectionStringBuilder(connectionString) { ApplicationName = applicationName };
         if (settings.NoResetOnClose)
         {
@@ -28,6 +36,13 @@ internal static class MiBusDataSources
         var builder = new NpgsqlDataSourceBuilder(settings.ConnectionString);
         builder.UseNetTopologySuite();
         return builder.Build();
+    }
+
+    private static bool UsesMultiplexing(string connectionString)
+    {
+        var raw = new DbConnectionStringBuilder { ConnectionString = connectionString };
+        return raw.TryGetValue("Multiplexing", out var value)
+            && !string.Equals(value?.ToString()?.Trim(), "false", StringComparison.OrdinalIgnoreCase);
     }
 
     public static DbContextOptionsBuilder UseMiBusNpgsql(this DbContextOptionsBuilder options, NpgsqlDataSource dataSource) =>

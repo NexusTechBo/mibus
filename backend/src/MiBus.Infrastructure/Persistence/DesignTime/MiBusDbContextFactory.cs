@@ -8,22 +8,24 @@ internal sealed class MiBusDbContextFactory : IDesignTimeDbContextFactory<MiBusD
 {
     public const string ConnectionStringVariable = "ConnectionStrings__Migrator";
 
-    public const string DevelopmentConnectionString =
-        "Host=localhost;Port=5432;Database=mibus;Username=mibus_migrator;Password=mibus_migrator_dev";
-
     public MiBusDbContext CreateDbContext(string[] args)
     {
-        var connectionString = Environment.GetEnvironmentVariable(ConnectionStringVariable);
-        if (string.IsNullOrWhiteSpace(connectionString))
-        {
-            connectionString = DevelopmentConnectionString;
-        }
-
+        var connectionString = ResolveConnectionString(Environment.GetEnvironmentVariable);
         var dataSource = MiBusDataSources.Create(connectionString, "Migrator", "mibus-migrator");
         var builder = new DbContextOptionsBuilder<MiBusDbContext>();
         builder.UseMiBusNpgsql(dataSource);
-        var options = builder.Options;
-        return new MiBusDbContext(options, new NoTenantContext());
+        return new MiBusDbContext(builder.Options, new NoTenantContext());
+    }
+
+    public static string ResolveConnectionString(Func<string, string?> readVariable)
+    {
+        var connectionString = readVariable(ConnectionStringVariable);
+        return string.IsNullOrWhiteSpace(connectionString)
+            ? throw new InvalidOperationException(
+                $"Defina la variable de entorno {ConnectionStringVariable} con la cadena de conexión del rol mibus_migrator. " +
+                "En desarrollo: Host=localhost;Port=5432;Database=mibus;Username=mibus_migrator;" +
+                "Password=<MIBUS_MIGRATOR_PASSWORD de infra/.env>")
+            : connectionString;
     }
 
     private sealed class NoTenantContext : ITenantContext

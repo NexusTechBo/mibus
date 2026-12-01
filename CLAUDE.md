@@ -66,6 +66,13 @@ Requisitos: Docker Desktop, .NET SDK 11.0.100, Node 26, Flutter 3.50.1.
 ```bash
 # Infra local (la primera vez: cp infra/.env.example infra/.env)
 docker compose -f infra/docker-compose.yml up -d      # Postgres+PostGIS (5432) y Redis (6379)
+docker compose -f infra/docker-compose.yml down -v    # recrea la base: los roles de init/ solo se crean con el volumen vacío
+
+# Base de datos (migraciones como mibus_migrator; la API no migra al arrancar)
+dotnet tool restore                                   # dotnet-ef local (.config/dotnet-tools.json)
+export ConnectionStrings__Migrator="Host=localhost;Port=5432;Database=mibus;Username=mibus_migrator;Password=<MIBUS_MIGRATOR_PASSWORD de infra/.env>"   # obligatorio para todo dotnet ef
+dotnet ef database update --project backend/src/MiBus.Infrastructure --startup-project backend/src/MiBus.Infrastructure --context MiBusDbContext
+dotnet ef migrations add <Nombre> --project backend/src/MiBus.Infrastructure --startup-project backend/src/MiBus.Infrastructure --context MiBusDbContext --output-dir Persistence/Migrations
 
 # Backend
 dotnet build backend/MiBus.slnx

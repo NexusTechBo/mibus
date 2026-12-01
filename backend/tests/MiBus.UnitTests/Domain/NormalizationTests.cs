@@ -23,9 +23,27 @@ public sealed class NormalizationTests
 
     [Theory]
     [InlineData(" 1234567 lp ", "1234567LP")]
-    [InlineData("1234567-1b", "1234567-1B")]
-    public void Ci_IsUppercasedWithoutSpacesAndKeepsHyphens(string input, string expected) =>
+    [InlineData("1234567-1b", "12345671B")]
+    public void Ci_IsUppercasedWithoutSeparators(string input, string expected) =>
         Assert.Equal(expected, FleetText.Ci(input));
+
+    [Theory]
+    [InlineData("1234567-1B")]
+    [InlineData("1234567 1B")]
+    [InlineData("1234567 - 1b")]
+    [InlineData(" 1234567-1-b ")]
+    public void Ci_SpellingVariants_NormalizeToTheSameValueForDriversAndOwners(string input)
+    {
+        Assert.Equal("12345671B", FleetText.Ci(input));
+        Assert.Equal("12345671B", Owner.Create("Ana", input, null).Ci);
+        Assert.Equal(
+            "12345671B",
+            Driver.Create("Ana", input, "7", "L1", "C", new DateOnly(2030, 1, 1), "pin-hash").Ci);
+    }
+
+    [Fact]
+    public void Ci_WithInvalidCharacters_Throws() =>
+        Assert.Throws<DomainException>(() => FleetText.Ci("1234567/LP"));
 
     [Theory]
     [InlineData(" c ", "C")]

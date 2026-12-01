@@ -39,6 +39,82 @@ public sealed class DatabaseCatalogTests(PostgresFixture database)
             tables.ToHashSet());
     }
 
+    [Fact]
+    public async Task NoPolicy_AppliesToPublic()
+    {
+        await using var command = database.Admin.CreateCommand(
+            "SELECT schemaname || '.' || tablename || '.' || policyname FROM pg_policies WHERE 'public' = ANY (roles)");
+
+        Assert.Empty(await ReadStringsAsync(command));
+    }
+
+    [Fact]
+    public async Task AppPolicies_UseExactlyTheTenantPredicate()
+    {
+        await using var command = database.Admin.CreateCommand("""
+            SELECT tablename, policyname, permissive, qual, with_check, roles::text[]
+            FROM pg_policies
+            WHERE 'mibus_app' = ANY (roles)
+            """);
+        await using var reader = await command.ExecuteReaderAsync(_ct);
+        var count = 0;
+        while (await reader.ReadAsync(_ct))
+        {
+            count++;
+            var table = reader.GetString(0);
+            var policy = $"{table}.{reader.GetString(1)}";
+            var expected = table == "tenants" ? "(id = app_tenant_id())" : "(tenant_id = app_tenant_id())";
+            string? qual = reader.IsDBNull(3) ? null : reader.GetString(3);
+            string? withCheck = reader.IsDBNull(4) ? null : reader.GetString(4);
+
+            Assert.True(reader.GetString(2) == "PERMISSIVE", $"{policy} debe ser PERMISSIVE.");
+            Assert.Equal([DatabaseRoles.App], reader.GetFieldValue<string[]>(5));
+            Assert.True(qual is not null || withCheck is not null, $"{policy} no tiene predicado.");
+            Assert.True(qual is null || qual == expected, $"{policy} USING = {qual}");
+            Assert.True(withCheck is null || withCheck == expected, $"{policy} WITH CHECK = {withCheck}");
+        }
+
+        Assert.True(count >= 8, $"Se esperaban al menos 8 políticas para mibus_app y hay {count}.");
+    }
+
+    [Theory]
+    [InlineData(DatabaseRoles.App)]
+    [InlineData(DatabaseRoles.Platform)]
+    public async Task RuntimeRoles_HaveNoPrivilegesOnTablesWithoutForcedRls(string role)
+    {
+        await using var command = database.Admin.CreateCommand("""
+            SELECT n.nspname || '.' || c.relname
+            FROM pg_class c
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE c.relkind IN ('r', 'p')
+              AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
+              AND NOT (c.relrowsecurity AND c.relforcerowsecurity)
+              AND NOT (n.nspname = 'public' AND c.relname = 'spatial_ref_sys')
+              AND (has_table_privilege(@role, c.oid, 'DELETE, TRUNCATE, TRIGGER')
+                   OR has_any_column_privilege(@role, c.oid, 'SELECT, INSERT, UPDATE, REFERENCES'))
+            ORDER BY 1
+            """);
+        command.Parameters.AddWithValue("role", role);
+
+        Assert.Empty(await ReadStringsAsync(command));
+    }
+
+    [Fact]
+    public async Task PlatformRole_CannotUpdateIdentityColumnsAnywhere()
+    {
+        await using var command = database.Admin.CreateCommand("""
+            SELECT c.relname || '.' || a.attname
+            FROM pg_attribute a
+            JOIN pg_class c ON c.oid = a.attrelid
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND a.attnum > 0 AND NOT a.attisdropped
+              AND a.attname IN ('id', 'tenant_id', 'role', 'email')
+              AND has_column_privilege('mibus_platform', c.oid, a.attnum, 'UPDATE')
+            """);
+
+        Assert.Empty(await ReadStringsAsync(command));
+    }
+
     [Theory]
     [InlineData(DatabaseRoles.App)]
     [InlineData(DatabaseRoles.Platform)]
@@ -95,5 +171,17 @@ public sealed class DatabaseCatalogTests(PostgresFixture database)
         var error = await Assert.ThrowsAsync<PostgresException>(() => command.ExecuteNonQueryAsync(_ct));
 
         Assert.Equal("42501", error.SqlState);
+    }
+
+    private async Task<List<string>> ReadStringsAsync(NpgsqlCommand command)
+    {
+        var values = new List<string>();
+        await using var reader = await command.ExecuteReaderAsync(_ct);
+        while (await reader.ReadAsync(_ct))
+        {
+            values.Add(reader.GetString(0));
+        }
+
+        return values;
     }
 }

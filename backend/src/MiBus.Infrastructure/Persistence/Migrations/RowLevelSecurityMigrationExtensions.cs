@@ -9,18 +9,12 @@ internal enum TenantTableAccess
     AppendOnly,
 }
 
-internal enum PlatformTableAccess
-{
-    ReadUpdate,
-
-    InsertOnly,
-}
-
 internal static class RowLevelSecurityMigrationExtensions
 {
     private const string App = DatabaseRoles.App;
     private const string Platform = DatabaseRoles.Platform;
     private const string TenantMatches = $"tenant_id = {DatabaseRoles.TenantFunction}()";
+    private static readonly string[] ProtectedColumns = ["id", "tenant_id", "role", "email"];
 
     public static void CreateTenantFunction(this MigrationBuilder migrationBuilder)
     {
@@ -62,15 +56,27 @@ internal static class RowLevelSecurityMigrationExtensions
         migrationBuilder.Sql($"GRANT SELECT ON {table} TO {App};");
     }
 
-    public static void GrantPlatformAccess(this MigrationBuilder migrationBuilder, string table, PlatformTableAccess access)
+    public static void GrantPlatformReadUpdate(
+        this MigrationBuilder migrationBuilder,
+        string table,
+        params string[] updatableColumns)
     {
-        if (access == PlatformTableAccess.ReadUpdate)
+        if (updatableColumns.Length == 0
+            || updatableColumns.Any(column => ProtectedColumns.Contains(column, StringComparer.Ordinal)))
         {
-            migrationBuilder.Sql($"CREATE POLICY platform_access ON {table} TO {Platform} USING (true) WITH CHECK (true);");
-            migrationBuilder.Sql($"GRANT SELECT, UPDATE ON {table} TO {Platform};");
-            return;
+            throw new ArgumentException(
+                $"La plataforma solo puede actualizar columnas concretas y nunca {string.Join(", ", ProtectedColumns)}.",
+                nameof(updatableColumns));
         }
 
+        migrationBuilder.Sql($"CREATE POLICY platform_select ON {table} FOR SELECT TO {Platform} USING (true);");
+        migrationBuilder.Sql($"CREATE POLICY platform_update ON {table} FOR UPDATE TO {Platform} USING (true) WITH CHECK (true);");
+        migrationBuilder.Sql($"GRANT SELECT ON {table} TO {Platform};");
+        migrationBuilder.Sql($"GRANT UPDATE ({string.Join(", ", updatableColumns)}) ON {table} TO {Platform};");
+    }
+
+    public static void GrantPlatformInsert(this MigrationBuilder migrationBuilder, string table)
+    {
         migrationBuilder.Sql($"CREATE POLICY platform_insert ON {table} FOR INSERT TO {Platform} WITH CHECK (true);");
         migrationBuilder.Sql($"GRANT INSERT ON {table} TO {Platform};");
     }
