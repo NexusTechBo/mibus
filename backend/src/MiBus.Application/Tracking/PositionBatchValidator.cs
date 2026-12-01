@@ -3,18 +3,10 @@ using MiBus.Application.Tracking.Contracts;
 
 namespace MiBus.Application.Tracking;
 
-/// <summary>
-/// Valida solo la estructura de un <see cref="PositionBatch"/> (vacío, más de 500, sessionId vacío,
-/// seq decreciente); un lote inválido se rechaza completo (400). Las reglas por posición no invalidan el lote:
-/// <see cref="PositionIngestionService"/> rechaza (y cuenta) las posiciones con fecha futura, coordenadas
-/// fuera de rango o mala precisión, y descarta un <c>speedKmh</c> o <c>heading</c> fuera de rango.
-/// </summary>
 public sealed class PositionBatchValidator : AbstractValidator<PositionBatch>
 {
-    /// <summary>Máximo de posiciones por lote.</summary>
     public const int MaxPositions = 500;
 
-    /// <summary>Crea el validador con las reglas del lote.</summary>
     public PositionBatchValidator()
     {
         RuleFor(batch => batch.SessionId)
@@ -37,8 +29,6 @@ public sealed class PositionBatchValidator : AbstractValidator<PositionBatch>
             .WithMessage("La posición no puede ser nula.")
             .OverridePropertyName("positions");
 
-        // Red de seguridad: con RespectRequiredConstructorParameters un recordedAt ausente ya no deserializa,
-        // pero un valor por defecto (0001-01-01) nunca es una posición real.
         RuleForEach(batch => batch.Positions)
             .Where(position => position is not null)
             .ChildRules(position => position.RuleFor(p => p.RecordedAt)
@@ -48,7 +38,6 @@ public sealed class PositionBatchValidator : AbstractValidator<PositionBatch>
             .OverridePropertyName("positions");
     }
 
-    // Se permiten seq iguales consecutivos: el segundo se cuenta como duplicado, no invalida el lote.
     private static bool BeOrderedBySeq(IReadOnlyList<PositionDto> positions)
     {
         for (var i = 1; i < positions.Count; i++)

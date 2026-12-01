@@ -30,7 +30,6 @@ describe('DevTracking', () => {
 
   async function renderWithStatsStatus(status: number): Promise<string> {
     const fixture = TestBed.createComponent(DevTracking);
-    // `whenStable()` esperaría la petición pendiente: primero se dispara y se responde.
     TestBed.tick();
     TestBed.inject(HttpTestingController)
       .expectOne('http://api.test/poc/stats')

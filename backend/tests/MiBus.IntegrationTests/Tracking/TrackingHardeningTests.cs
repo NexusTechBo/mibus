@@ -1,7 +1,7 @@
 using System.Net;
 using System.Security.Claims;
-using System.Text;
 using System.Text.Encodings.Web;
+using System.Text.Json;
 using MiBus.Application.Tracking.Contracts;
 using MiBus.Domain;
 using Microsoft.AspNetCore.Authentication;
@@ -14,16 +14,12 @@ using static MiBus.IntegrationTests.Tracking.PocData;
 
 namespace MiBus.IntegrationTests.Tracking;
 
-/// <summary>Correcciones de la revisión del Hito 1: errores del hub, campos obligatorios, /poc local, límites, tokens.</summary>
 public sealed class TrackingHardeningTests
 {
-    // SignalR antepone este texto fijo a todo error de un método; un HubException agrega " HubException: <mensaje>".
     private const string GenericHubError = "An unexpected error occurred invoking 'SendPositions' on the server.";
     private const string InvalidBatchMarker = "HubException: invalid-batch: ";
 
     private readonly CancellationToken _ct = TestContext.Current.CancellationToken;
-
-    // ---------- 1) Errores del hub
 
     [Fact]
     public async Task Hub_InvalidBatch_MessageStartsWithInvalidBatchPrefix()
@@ -60,21 +56,16 @@ public sealed class TrackingHardeningTests
     public async Task IncompleteDriverIdentity_IsServerError_NotInvalidBatch()
     {
         await using var api = new TrackingApiFactory(configureTestServices: UseIncompleteDriverIdentity);
-        using var client = api.CreateClient();
         await using var driver = api.CreateHubConnection();
         await driver.StartAsync(_ct);
         var batch = Batch(Position(1, DateTimeOffset.UtcNow.AddSeconds(-1)));
 
         var hubError = await Assert.ThrowsAsync<HubException>(() =>
             driver.InvokeAsync<PositionBatchResult>("SendPositions", batch, _ct));
-        using var response = await PostPositionsAsync(client, "cualquiera", batch, _ct);
 
         Assert.Equal(GenericHubError, hubError.Message);
         Assert.DoesNotContain("invalid-batch", hubError.Message, StringComparison.Ordinal);
-        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
     }
-
-    // ---------- 2) Campos obligatorios
 
     public static TheoryData<string, string> PositionsMissingRequiredFields()
     {
@@ -90,25 +81,23 @@ public sealed class TrackingHardeningTests
 
     [Theory]
     [MemberData(nameof(PositionsMissingRequiredFields))]
-    public async Task Http_PositionMissingRequiredField_Returns400AndIsNotBroadcast(string name, string positionJson)
+    public async Task Hub_PositionMissingRequiredField_FailsWithInvalidBatchAndIsNotBroadcast(string name, string positionJson)
     {
         await using var api = new TrackingApiFactory();
-        using var client = api.CreateClient();
         await using var receiver = await api.StartReceiverAsync(_ct);
         await receiver.JoinLineAsync(Line105, Direction.Outbound, _ct);
+        using var batch = JsonDocument.Parse($$"""{ "sessionId": "{{Guid.NewGuid()}}", "positions": [ {{positionJson}} ] }""");
 
-        using var response = await PostJsonAsync(
-            client, Bus1Token, $$"""{ "sessionId": "{{Guid.NewGuid()}}", "positions": [ {{positionJson}} ] }""");
+        var error = await Assert.ThrowsAsync<HubException>(() => SendAsync(api, Bus1Token, batch.RootElement, _ct));
 
-        Assert.True(response.StatusCode == HttpStatusCode.BadRequest, $"{name}: {response.StatusCode}");
-        await AssertOnlySentinelIsBroadcastAsync(client, receiver);
+        Assert.True(error.Message.Contains(InvalidBatchMarker, StringComparison.Ordinal), $"{name}: {error.Message}");
+        await AssertOnlySentinelIsBroadcastAsync(api, receiver);
     }
 
     [Fact]
     public async Task Hub_PositionWithLatitudeInsteadOfLat_FailsWithInvalidBatchAndIsNotBroadcast()
     {
         await using var api = new TrackingApiFactory();
-        using var client = api.CreateClient();
         await using var receiver = await api.StartReceiverAsync(_ct);
         await receiver.JoinLineAsync(Line105, Direction.Outbound, _ct);
         await using var driver = api.CreateHubConnection(accessToken: Bus1Token);
@@ -130,7 +119,7 @@ public sealed class TrackingHardeningTests
             "faltan campos obligatorios o algún valor tiene un tipo inválido.",
             wrongFieldError.Message);
         Assert.Contains(InvalidBatchMarker, emptyError.Message, StringComparison.Ordinal);
-        await AssertOnlySentinelIsBroadcastAsync(client, receiver);
+        await AssertOnlySentinelIsBroadcastAsync(api, receiver);
     }
 
     [Fact]
@@ -149,8 +138,6 @@ public sealed class TrackingHardeningTests
 
         Assert.Equal(new(1, 0, 0, 3), result);
     }
-
-    // ---------- 3) /poc/* solo local y directo
 
     [Theory]
     [InlineData("Cf-Connecting-Ip", "190.129.1.10")]
@@ -197,8 +184,6 @@ public sealed class TrackingHardeningTests
         Assert.Equal(HttpStatusCode.OK, stats.StatusCode);
     }
 
-    // ---------- 4) Tokens reemplazables por user-secrets
-
     [Fact]
     public async Task PocDevices_TokenOverriddenByIndex_ReplacesDefaultToken()
     {
@@ -207,13 +192,12 @@ public sealed class TrackingHardeningTests
         {
             ["Poc:Devices:0:Token"] = LongToken,
         });
-        using var client = api.CreateClient();
         var batch = Batch(Position(1, DateTimeOffset.UtcNow.AddSeconds(-1)));
 
-        using var oldToken = await PostPositionsAsync(client, Bus1Token, batch, _ct);
-        var withNewToken = await SendAsync(client, LongToken, batch, _ct);
+        var oldToken = await Assert.ThrowsAsync<HubException>(() => SendAsync(api, Bus1Token, batch, _ct));
+        var withNewToken = await SendAsync(api, LongToken, batch, _ct);
 
-        Assert.Equal(HttpStatusCode.Unauthorized, oldToken.StatusCode);
+        Assert.Contains("unauthorized", oldToken.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(new(1, 0, 0, 1), withNewToken);
     }
 
@@ -232,43 +216,13 @@ public sealed class TrackingHardeningTests
         Assert.DoesNotContain(warnings, w => w.Contains(Bus1Token, StringComparison.Ordinal));
     }
 
-    // ---------- 5) Límite de cuerpo
-
-    /// <summary>El TestServer no aplica límites de cuerpo: esta prueba usa Kestrel real en un puerto libre.</summary>
-    [Fact]
-    public async Task Http_BodyLargerThan256KB_Returns413()
+    private async Task AssertOnlySentinelIsBroadcastAsync(TrackingApiFactory api, BusMovedReceiver receiver)
     {
-        await using var api = new TrackingApiFactory();
-        api.UseKestrel(0);
-        api.StartServer();
-        using var client = api.CreateClient();
-        var padding = new string('x', 300 * 1024);
-        var json = $$"""{ "sessionId": "{{Guid.NewGuid()}}", "padding": "{{padding}}", "positions": [] }""";
-
-        using var response = await PostJsonAsync(client, Bus1Token, json);
-
-        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
-    }
-
-    // ---------- Ayudas
-
-    private async Task AssertOnlySentinelIsBroadcastAsync(HttpClient client, BusMovedReceiver receiver)
-    {
-        await SendAsync(client, Bus1Token, Batch(Position(99, DateTimeOffset.UtcNow.AddSeconds(-1), lat: -17.25)), _ct);
+        await SendAsync(api, Bus1Token, Batch(Position(99, DateTimeOffset.UtcNow.AddSeconds(-1), lat: -17.25)), _ct);
 
         var first = await receiver.NextAsync();
         Assert.Equal(-17.25, first.Lat);
         Assert.False(receiver.HasPending);
-    }
-
-    private async Task<HttpResponseMessage> PostJsonAsync(HttpClient client, string token, string json)
-    {
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/driver/positions")
-        {
-            Content = new StringContent(json, Encoding.UTF8, "application/json"),
-        };
-        request.Headers.Authorization = new("Bearer", token);
-        return await client.SendAsync(request, _ct);
     }
 
     private static void UseIncompleteDriverIdentity(IServiceCollection services)
@@ -283,7 +237,6 @@ public sealed class TrackingHardeningTests
         });
     }
 
-    /// <summary>Autentica siempre como chofer pero sin los claims de bus/línea (identidad incompleta).</summary>
     private sealed class IncompleteDriverHandler(
         IOptionsMonitor<AuthenticationSchemeOptions> options,
         ILoggerFactory logger,
@@ -298,7 +251,6 @@ public sealed class TrackingHardeningTests
         }
     }
 
-    /// <summary>Proveedor de logs en memoria.</summary>
     private sealed class ListLoggerProvider : ILoggerProvider
     {
         private readonly List<string> _messages = [];

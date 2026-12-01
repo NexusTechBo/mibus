@@ -10,29 +10,19 @@ using Microsoft.Net.Http.Headers;
 
 namespace MiBus.Api.Auth;
 
-/// <summary>Constantes del esquema <c>PocDevice</c>.</summary>
 internal static class PocDeviceDefaults
 {
-    /// <summary>Nombre del esquema de autenticación.</summary>
     public const string Scheme = "PocDevice";
 
-    /// <summary>Sección de configuración con la lista de dispositivos.</summary>
     public const string DevicesSection = "Poc:Devices";
 
-    /// <summary>Largo mínimo recomendado de un token para exponer la Api por el túnel.</summary>
     public const int MinTunnelTokenLength = 32;
 }
 
-/// <summary>Opciones del esquema <c>PocDevice</c>.</summary>
 internal sealed class PocDeviceAuthenticationOptions : AuthenticationSchemeOptions
 {
-    /// <summary>
-    /// Dispositivos de <c>Poc:Devices</c>. Es una lista (no un diccionario por token) para que un secreto
-    /// <c>Poc:Devices:0:Token</c> reemplace el token de ese dispositivo en vez de agregar otro.
-    /// </summary>
     public List<PocDeviceOptions> Devices { get; } = [];
 
-    /// <inheritdoc />
     public override void Validate()
     {
         base.Validate();
@@ -57,7 +47,6 @@ internal sealed class PocDeviceAuthenticationOptions : AuthenticationSchemeOptio
     }
 }
 
-/// <summary>Identidad ficticia de un dispositivo de la PoC.</summary>
 internal sealed class PocDeviceOptions
 {
     public string Token { get; set; } = string.Empty;
@@ -71,11 +60,6 @@ internal sealed class PocDeviceOptions
     public Direction Direction { get; set; }
 }
 
-/// <summary>
-/// Autenticación de dispositivos de la PoC (solo Development). Lee <c>Authorization: Bearer &lt;token&gt;</c>
-/// o, solo para <c>/hubs/tracking</c>, <c>?access_token=</c> (los navegadores no pueden poner cabeceras en
-/// WebSockets). Mapea el token a los claims del chofer. En el Hito 2 se reemplaza por JWT con los mismos claims.
-/// </summary>
 internal sealed class PocDeviceAuthenticationHandler(
     IOptionsMonitor<PocDeviceAuthenticationOptions> options,
     ILoggerFactory logger,
@@ -116,7 +100,6 @@ internal sealed class PocDeviceAuthenticationHandler(
         return base.HandleChallengeAsync(properties);
     }
 
-    // Comparación en tiempo constante: los tokens de campo viajan por el túnel.
     private PocDeviceOptions? FindDevice(string token)
     {
         var candidate = Encoding.UTF8.GetBytes(token);

@@ -35,15 +35,12 @@ public sealed class SequenceWindowTests
             window.TryRegister(seq);
         }
 
-        // Avanza menos que la ventana (highest 9 → Size + 5): los slots que comparten índice con 0..4 se
-        // liberan para los seq nuevos, y 6..9 siguen dentro de la ventana y registrados.
         Assert.True(window.TryRegister(SequenceWindow.Size + 5));
         Assert.True(window.TryRegister(SequenceWindow.Size + 3));
         Assert.False(window.TryRegister(SequenceWindow.Size + 3));
         Assert.False(window.TryRegister(6));
         Assert.False(window.TryRegister(5));
 
-        // Salto mayor que la ventana: todo se limpia.
         Assert.True(window.TryRegister(10 * SequenceWindow.Size));
         Assert.True(window.TryRegister((10 * SequenceWindow.Size) - 1));
     }

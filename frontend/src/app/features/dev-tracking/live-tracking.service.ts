@@ -3,14 +3,11 @@ import { HubConnection, HubConnectionBuilder } from '@microsoft/signalr';
 import { API_BASE_URL } from '../../core/config/api-base-url';
 import { BusMoved, ConnectionStatus, Direction, DIRECTIONS, POC_LINE_ID } from './tracking.models';
 
-/** Reintentos del receptor (ver "Reconexión del receptor" en `docs/02-arquitectura.md`). */
 export const RECONNECT_DELAYS_MS = [0, 2000, 5000, 10000, 20000, 30000];
-/** Una vez agotados los reintentos, se vuelve a intentar cada 30 s. */
 const RESTART_DELAY_MS = 30000;
 
 export type HubConnectionFactory = (url: string) => HubConnection;
 
-/** Fábrica de conexiones al hub; se reemplaza en las pruebas por una conexión falsa. */
 export const HUB_CONNECTION_FACTORY = new InjectionToken<HubConnectionFactory>(
   'HUB_CONNECTION_FACTORY',
   {
@@ -20,10 +17,6 @@ export const HUB_CONNECTION_FACTORY = new InjectionToken<HubConnectionFactory>(
   },
 );
 
-/**
- * Suscripción a la línea 105 (ambos sentidos) del hub `/hubs/tracking`.
- * Se provee a nivel de componente: vive mientras la página esté abierta.
- */
 @Injectable()
 export class LiveTrackingService {
   private readonly connection = inject(HUB_CONNECTION_FACTORY)(
@@ -56,7 +49,6 @@ export class LiveTrackingService {
     this.connection.onclose((error) => {
       this.status.set('disconnected');
       if (error) this.lastError.set(error.message);
-      // Reintentos automáticos agotados: seguir intentando mientras la página esté abierta.
       if (!this.stopped) this.scheduleStart(RESTART_DELAY_MS);
     });
     inject(DestroyRef).onDestroy(() => void this.stop());
@@ -70,7 +62,6 @@ export class LiveTrackingService {
     } catch (error) {
       this.status.set('disconnected');
       this.lastError.set(errorMessage(error));
-      // `withAutomaticReconnect` no cubre el primer `start()`: se aplica la misma secuencia.
       this.scheduleStart(RECONNECT_DELAYS_MS[this.failedStarts++] ?? RESTART_DELAY_MS);
       return;
     }
@@ -86,7 +77,6 @@ export class LiveTrackingService {
     this.status.set('disconnected');
   }
 
-  /** Al conectar o reconectar: unirse a ambos sentidos y aplicar la foto actual. */
   private async onConnected(): Promise<void> {
     this.hasConnectedBefore = true;
     this.status.set('connected');
@@ -103,7 +93,6 @@ export class LiveTrackingService {
     return this.connection.invoke<BusMoved[]>('JoinLine', this.lineId, direction);
   }
 
-  /** Por bus gana la posición con el `recordedAt` más reciente. */
   private apply(updates: readonly BusMoved[]): void {
     if (updates.length === 0) return;
     this.busesById.update((current) => {

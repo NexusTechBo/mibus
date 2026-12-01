@@ -1,8 +1,6 @@
 import 'permission_gateway.dart';
 
-/// A step of the permission flow, in the order it runs.
 enum PermissionStep {
-  /// Location while the app is in use. Required.
   location(
     title: 'Ubicación',
     explanation:
@@ -11,7 +9,6 @@ enum PermissionStep {
     required: true,
   ),
 
-  /// Notifications, to show the persistent tracking notice.
   notifications(
     title: 'Notificaciones',
     explanation:
@@ -20,7 +17,6 @@ enum PermissionStep {
     required: false,
   ),
 
-  /// Location all the time. Optional.
   backgroundLocation(
     title: 'Ubicación todo el tiempo (opcional)',
     explanation:
@@ -31,7 +27,6 @@ enum PermissionStep {
     required: false,
   ),
 
-  /// Exclusion from battery optimization.
   batteryOptimization(
     title: 'Batería',
     explanation:
@@ -47,19 +42,14 @@ enum PermissionStep {
     required this.required,
   });
 
-  /// The title of the explanation dialog (es-BO).
   final String title;
 
-  /// The short explanation shown before asking (es-BO).
   final String explanation;
 
-  /// Whether tracking cannot start without this step.
   final bool required;
 }
 
-/// The state of every permission after running the flow.
 final class PermissionSummary {
-  /// Creates a summary.
   const PermissionSummary({
     required this.location,
     required this.locationServiceEnabled,
@@ -67,22 +57,16 @@ final class PermissionSummary {
     required this.ignoringBatteryOptimizations,
   });
 
-  /// The location access.
   final LocationAccess location;
 
-  /// Whether the device GPS is on.
   final bool locationServiceEnabled;
 
-  /// Whether notifications are allowed.
   final bool notifications;
 
-  /// Whether the app is excluded from battery optimization.
   final bool ignoringBatteryOptimizations;
 
-  /// Whether the tracking service can start.
   bool get canTrack => location.allowsTracking && locationServiceEnabled;
 
-  /// Why tracking cannot start, or `null` if it can.
   String? get blockingReason {
     if (!location.allowsTracking) {
       return location == LocationAccess.deniedForever
@@ -96,26 +80,14 @@ final class PermissionSummary {
   }
 }
 
-/// Shows the explanation of [step]; returns `true` if the driver accepts
-/// to continue to the system dialog.
 typedef ExplainStep = Future<bool> Function(PermissionStep step);
 
-/// Asks for the driver app permissions one step at a time, explaining each
-/// one first, in this order: location, notifications, location all the
-/// time (optional) and battery optimization.
-///
-/// Steps already granted are skipped without explanation. Optional steps
-/// are offered once per flow instance, so starting the service again does
-/// not repeat them. If the required location step is refused, the flow
-/// stops there.
 final class PermissionFlow {
-  /// Creates the flow over [gateway].
   PermissionFlow(this._gateway);
 
   final PermissionGateway _gateway;
   final Set<PermissionStep> _offered = {};
 
-  /// Reads the current state without asking anything.
   Future<PermissionSummary> check() async => PermissionSummary(
     location: await _gateway.locationAccess(),
     locationServiceEnabled: await _gateway.isLocationServiceEnabled(),
@@ -124,7 +96,6 @@ final class PermissionFlow {
         .isIgnoringBatteryOptimizations(),
   );
 
-  /// Runs the flow and returns the resulting state.
   Future<PermissionSummary> run(ExplainStep explain) async {
     var location = await _gateway.locationAccess();
     if (!location.allowsTracking) {
@@ -157,7 +128,6 @@ final class PermissionFlow {
     return check();
   }
 
-  /// Explains an optional [step] the first time only.
   Future<bool> _offer(PermissionStep step, ExplainStep explain) async {
     if (!_offered.add(step)) return false;
     return explain(step);

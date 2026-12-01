@@ -5,7 +5,6 @@ import 'package:mibus_core/mibus_core.dart';
 
 import 'fake_realtime_connection.dart';
 
-/// Retries right away, so tests never wait on real timers.
 const _immediate = ReconnectPolicy(
   initialDelays: [],
   steadyDelay: Duration.zero,
@@ -130,7 +129,6 @@ void main() {
       expect(connection.stopCount, 1);
       expect(feed.status, LiveFeedStatus.disconnected);
       expect(statuses.last, LiveFeedStatus.disconnected);
-      // The close callback after stop() must not schedule a retry.
       expect(connection.startCount, 1);
     });
 
@@ -164,7 +162,6 @@ void main() {
         () => feed.joinLine(pocLine105Id, Direction.outbound),
         throwsStateError,
       );
-      // A second dispose does nothing.
       await feed.dispose();
     });
   });
@@ -476,8 +473,6 @@ void main() {
       await feed.connect();
       await pumpEventQueue();
 
-      // The direct attempt plus the two zero-delay retries; the next one
-      // waits for the steady delay.
       expect(connection.startCount, 3);
       expect(feed.status, LiveFeedStatus.connecting);
       expect(statuses, [LiveFeedStatus.connecting]);
@@ -501,7 +496,6 @@ void main() {
 
       expect(connection.startCount, 2);
       expect(feed.status, LiveFeedStatus.connected);
-      // The first connection that works is not a reconnection.
       expect(feed.reconnectCount, 0);
       expect(snapshots, hasLength(1));
     });
@@ -585,7 +579,6 @@ void main() {
       subscriptions = [feed.connectionFailures.listen(failures.add)];
 
       await feed.connect();
-      // Broadcast events arrive on a later microtask.
       await Future<void>.delayed(Duration.zero);
 
       expect(failures.single.error, isA<RealtimeException>());
@@ -596,7 +589,6 @@ void main() {
       expect(failures.single.retryIn, const Duration(milliseconds: 10));
       expect(feed.status, LiveFeedStatus.connecting);
 
-      // The stuck attempt was abandoned; the retry gets a working start.
       connection.startGate = null;
       await Future<void>.delayed(const Duration(milliseconds: 50));
 

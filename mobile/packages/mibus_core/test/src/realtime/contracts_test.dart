@@ -3,8 +3,6 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mibus_core/mibus_core.dart';
 
-// JSON examples copied from docs/02-arquitectura.md, section
-// "Prueba de concepto del Hito 1".
 const _positionJson = '''
 { "seq": 1842, "lat": -17.3935, "lng": -66.1570, "accuracyM": 8.5,
   "speedKmh": 23.4, "heading": 270, "recordedAt": "2026-12-03T14:05:10.123Z" }
@@ -28,7 +26,6 @@ final _recordedAt = DateTime.utc(2026, 12, 3, 14, 5, 10, 123);
 Map<String, Object?> _decode(String json) =>
     (jsonDecode(json) as Map).cast<String, Object?>();
 
-/// Encodes and decodes [value], as it would travel on the wire.
 Map<String, Object?> _wire(Map<String, Object?> value) =>
     _decode(jsonEncode(value));
 

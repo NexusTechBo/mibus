@@ -22,7 +22,7 @@ void main() {
 
     test('accepts up to 200 km/h and gives null above', () {
       expect(sanitizeSpeedKmh(200 / 3.6), closeTo(200, 1e-9));
-      expect(sanitizeSpeedKmh(56), isNull); // 201.6 km/h.
+      expect(sanitizeSpeedKmh(56), isNull);
       expect(maxValidSpeedKmh, 200);
     });
   });

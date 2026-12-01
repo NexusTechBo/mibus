@@ -3,27 +3,15 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:mibus_core/mibus_core.dart';
 
-/// An entry of the event log of the proof of concept screen.
 final class FeedLogEntry {
-  /// Creates an entry.
   const FeedLogEntry(this.at, this.message);
 
-  /// When it happened, in UTC.
   final DateTime at;
 
-  /// What happened, in Spanish.
   final String message;
 }
 
-/// The state and actions of the passenger's proof of concept screen.
-///
-/// Watches line 105 in the selected direction through a [LiveFeed], keeps
-/// the last position of each bus and an event log, and applies the
-/// lifecycle rules of `docs/02-arquitectura.md`: back in the foreground it
-/// reconnects right away; in the background it disconnects after
-/// [backgroundGrace].
 class PasajeroPocController extends ChangeNotifier {
-  /// Creates the controller; call [start] once the screen is shown.
   PasajeroPocController({
     required this._feed,
     this.lineId = pocLine105Id,
@@ -37,13 +25,10 @@ class PasajeroPocController extends ChangeNotifier {
   final LiveFeed _feed;
   final DateTime Function() _now;
 
-  /// The line being watched.
   final String lineId;
 
-  /// How long the app may stay in the background before disconnecting.
   final Duration backgroundGrace;
 
-  /// The maximum number of log entries kept (newest first).
   final int maxLogEntries;
 
   final Map<String, BusMoved> _buses = {};
@@ -54,23 +39,17 @@ class PasajeroPocController extends ChangeNotifier {
   bool _started = false;
   bool _disposed = false;
 
-  /// The selected direction.
   Direction get direction => _direction;
 
-  /// The connection state of the feed.
   LiveFeedStatus get status => _feed.status;
 
-  /// How many times the feed reconnected.
   int get reconnectCount => _feed.reconnectCount;
 
-  /// The buses of the line and direction, sorted by id.
   List<BusMoved> get buses =>
       _buses.values.toList()..sort((a, b) => a.busId.compareTo(b.busId));
 
-  /// The event log, newest first.
   List<FeedLogEntry> get log => List.unmodifiable(_log);
 
-  /// Connects and joins the line in the selected direction.
   Future<void> start() async {
     if (_started) return;
     _started = true;
@@ -84,7 +63,6 @@ class PasajeroPocController extends ChangeNotifier {
     await _feed.connect();
   }
 
-  /// Switches to [direction]: leaves the current group and joins the new one.
   Future<void> selectDirection(Direction direction) async {
     if (direction == _direction) return;
     final previous = _direction;
@@ -99,7 +77,6 @@ class PasajeroPocController extends ChangeNotifier {
     }
   }
 
-  /// Handles the app coming back to the foreground.
   Future<void> onForeground() async {
     if (!_started) return;
     final hadTimer = _backgroundTimer != null;
@@ -113,7 +90,6 @@ class PasajeroPocController extends ChangeNotifier {
     await _feed.reconnectNow();
   }
 
-  /// Handles the app going to the background.
   void onBackground() {
     if (!_started || _backgroundTimer != null) return;
     _addLog('Segundo plano: se desconecta en ${backgroundGrace.inSeconds} s');
@@ -124,14 +100,12 @@ class PasajeroPocController extends ChangeNotifier {
     });
   }
 
-  /// The time since the GPS of [bus] recorded its last position.
   Duration ageOf(BusMoved bus) {
     final age = _now().difference(bus.recordedAt);
     return age.isNegative ? Duration.zero : age;
   }
 
   void _onStatus(LiveFeedStatus status) {
-    // Failures are logged with their reason by _onConnectionFailure.
     final detail = switch (status) {
       LiveFeedStatus.connected when _feed.reconnectCount > 0 =>
         'Reconectado (${_feed.reconnectCount})',
@@ -148,8 +122,6 @@ class PasajeroPocController extends ChangeNotifier {
 
   void _onSnapshot(LineSnapshot snapshot) {
     if (snapshot.lineId != lineId || snapshot.direction != _direction) return;
-    // A snapshot can be older than a BusMoved already received (events may
-    // arrive out of order), so it is merged with the same rule.
     snapshot.buses.forEach(_keepNewest);
     _addLog(
       'Foto: ${snapshot.buses.length} bus(es) · ${snapshot.direction.label}',
@@ -163,8 +135,6 @@ class PasajeroPocController extends ChangeNotifier {
     }
   }
 
-  /// Stores [bus] unless a position recorded at the same time or later is
-  /// already known; returns whether it was stored.
   bool _keepNewest(BusMoved bus) {
     final known = _buses[bus.busId];
     if (known != null && !bus.recordedAt.isAfter(known.recordedAt)) {
@@ -193,8 +163,6 @@ class PasajeroPocController extends ChangeNotifier {
   }
 }
 
-/// A short label for a bus id, e.g. `Bus b001` for
-/// `00000000-0000-0000-0000-00000000b001`.
 String busLabel(String busId) {
   final compact = busId.replaceAll('-', '');
   final tail = compact.length > 4
@@ -203,15 +171,12 @@ String busLabel(String busId) {
   return 'Bus $tail';
 }
 
-/// Formats an age as `hace 3 s`, `hace 2 min` or `hace 1 h`.
 String formatAge(Duration age) {
   if (age.inSeconds < 60) return 'hace ${age.inSeconds} s';
   if (age.inMinutes < 60) return 'hace ${age.inMinutes} min';
   return 'hace ${age.inHours} h';
 }
 
-/// The log text of a failed connection attempt, e.g.
-/// `Intento de conexión falló: Tiempo de espera agotado · reintento en 5 s`.
 String connectionFailureText(ConnectionFailure failure) {
   final error = failure.error;
   final reason = error is RealtimeException ? error.message : '$error';

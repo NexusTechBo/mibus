@@ -51,7 +51,6 @@ void main() {
   });
 }
 
-/// A feed that never connects.
 final class _OfflineFeed implements LiveFeed {
   final _busMoved = StreamController<BusMoved>.broadcast();
   final _snapshots = StreamController<LineSnapshot>.broadcast();

@@ -20,34 +20,32 @@ public sealed class InMemoryPocStatsTests
             [.. positions.Select(p => new ProcessedPosition(Position(p.Seq, p.RecordedAt), p.Outcome, p.Broadcast))]);
 
     [Fact]
-    public void Snapshot_CountsOutcomesPerDeviceAndTransport()
+    public void Snapshot_CountsOutcomesPerDevice()
     {
         var stats = new InMemoryPocStats(_time);
         stats.OnBatchProcessed(Processed(
-            PositionTransport.Http,
+            PositionTransport.Hub,
             Now,
             (1, Now.AddSeconds(-3), PositionOutcome.Accepted, true),
             (1, Now.AddSeconds(-3), PositionOutcome.Duplicate, false),
             (2, Now.AddSeconds(90), PositionOutcome.RejectedFutureTimestamp, false),
             (3, Now, PositionOutcome.RejectedInvalidCoordinates, false),
             (4, Now, PositionOutcome.RejectedLowAccuracy, false)));
-        stats.OnBatchProcessed(Processed(PositionTransport.Hub, Now, (1, Now.AddSeconds(-1), PositionOutcome.Accepted, true)));
+        stats.OnBatchProcessed(Processed(PositionTransport.Hub, Now, (5, Now.AddSeconds(-1), PositionOutcome.Accepted, true)));
 
-        var snapshot = stats.GetSnapshot();
+        var device = Assert.Single(stats.GetSnapshot().Devices);
 
-        Assert.Equal(2, snapshot.Devices.Count);
-        var http = Assert.Single(snapshot.Devices, d => d.Transport == PositionTransport.Http);
-        Assert.Equal(Bus1.BusId, http.BusId);
-        Assert.Equal(1, http.Batches);
-        Assert.Equal(5, http.Received);
-        Assert.Equal(1, http.Accepted);
-        Assert.Equal(1, http.Duplicates);
-        Assert.Equal(3, http.Rejected);
-        Assert.Equal(1, http.RejectedFutureTimestamp);
-        Assert.Equal(1, http.RejectedInvalidCoordinates);
-        Assert.Equal(1, http.RejectedLowAccuracy);
-        Assert.Equal(1, http.Broadcast);
-        Assert.Equal(1, Assert.Single(snapshot.Devices, d => d.Transport == PositionTransport.Hub).Accepted);
+        Assert.Equal(Bus1.BusId, device.BusId);
+        Assert.Equal(PositionTransport.Hub, device.Transport);
+        Assert.Equal(2, device.Batches);
+        Assert.Equal(6, device.Received);
+        Assert.Equal(2, device.Accepted);
+        Assert.Equal(1, device.Duplicates);
+        Assert.Equal(3, device.Rejected);
+        Assert.Equal(1, device.RejectedFutureTimestamp);
+        Assert.Equal(1, device.RejectedInvalidCoordinates);
+        Assert.Equal(1, device.RejectedLowAccuracy);
+        Assert.Equal(2, device.Broadcast);
     }
 
     [Fact]
@@ -55,16 +53,15 @@ public sealed class InMemoryPocStatsTests
     {
         var stats = new InMemoryPocStats(_time);
         var t0 = Now.AddMinutes(-10);
-        // Llegan desordenadas: 0, 5, 40 (hueco de 35 s), luego 60 (hueco 20 s) y una atrasada en 50 que lo parte.
         stats.OnBatchProcessed(Processed(
-            PositionTransport.Http,
+            PositionTransport.Hub,
             Now,
             (1, t0, PositionOutcome.Accepted, false),
             (2, t0.AddSeconds(5), PositionOutcome.Accepted, false),
             (3, t0.AddSeconds(40), PositionOutcome.Accepted, false),
             (4, t0.AddSeconds(60), PositionOutcome.Accepted, true),
             (5, t0.AddSeconds(100), PositionOutcome.RejectedLowAccuracy, false)));
-        stats.OnBatchProcessed(Processed(PositionTransport.Http, Now, (6, t0.AddSeconds(50), PositionOutcome.Accepted, false)));
+        stats.OnBatchProcessed(Processed(PositionTransport.Hub, Now, (6, t0.AddSeconds(50), PositionOutcome.Accepted, false)));
 
         var device = Assert.Single(stats.GetSnapshot().Devices);
 
@@ -78,11 +75,10 @@ public sealed class InMemoryPocStatsTests
     public void Snapshot_LatencyPercentiles()
     {
         var stats = new InMemoryPocStats(_time);
-        // Latencias 1..100 s.
         var positions = Enumerable.Range(1, 100)
             .Select(i => ((long)i, Now.AddSeconds(-i), PositionOutcome.Accepted, false))
             .ToArray();
-        stats.OnBatchProcessed(Processed(PositionTransport.Http, Now, positions));
+        stats.OnBatchProcessed(Processed(PositionTransport.Hub, Now, positions));
 
         var latency = Assert.Single(stats.GetSnapshot().Devices).Latency;
 
@@ -98,7 +94,7 @@ public sealed class InMemoryPocStatsTests
         var stats = new InMemoryPocStats(_time);
         stats.OnBatchProcessed(new ProcessedBatch(
             Bus1,
-            PositionTransport.Http,
+            PositionTransport.Hub,
             Guid.NewGuid(),
             Now,
             [
@@ -117,7 +113,7 @@ public sealed class InMemoryPocStatsTests
         var stats = new InMemoryPocStats(_time);
         stats.OnBatchProcessed(new ProcessedBatch(
             Bus1,
-            PositionTransport.Http,
+            PositionTransport.Hub,
             Guid.NewGuid(),
             Now,
             [new ProcessedPosition(Position(1, speedKmh: null, heading: null), PositionOutcome.Accepted, true)]));
@@ -133,7 +129,7 @@ public sealed class InMemoryPocStatsTests
         var stats = new InMemoryPocStats(_time, maxSamplesPerDevice: 10, maxLogEntries: 25);
         for (var i = 0; i < 50; i++)
         {
-            stats.OnBatchProcessed(Processed(PositionTransport.Http, Now, (i, Now.AddSeconds(-i), PositionOutcome.Accepted, false)));
+            stats.OnBatchProcessed(Processed(PositionTransport.Hub, Now, (i, Now.AddSeconds(-i), PositionOutcome.Accepted, false)));
         }
 
         var device = Assert.Single(stats.GetSnapshot().Devices);

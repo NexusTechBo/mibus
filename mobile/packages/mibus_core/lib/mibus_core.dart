@@ -1,4 +1,3 @@
-/// Código común de las apps de MiBus (pasajero y chofer).
 library;
 
 export 'src/config.dart';

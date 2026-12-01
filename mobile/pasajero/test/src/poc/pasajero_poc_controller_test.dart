@@ -16,7 +16,6 @@ BusMoved _bus(String busId, DateTime recordedAt, {double lat = -17.39}) =>
       recordedAt: recordedAt,
     );
 
-/// A feed whose events the test pushes.
 final class _ManualFeed implements LiveFeed {
   final busMovedController = StreamController<BusMoved>.broadcast();
   final snapshotController = StreamController<LineSnapshot>.broadcast();

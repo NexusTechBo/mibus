@@ -10,7 +10,8 @@ Avanzar un hito por vez. Cada hito termina con pruebas pasando y `docs/` actuali
 - Solución .NET con los 5 proyectos y los 2 de pruebas; proyecto Angular sin SSR; workspace de Dart con `mibus_core`, `pasajero` y `chofer`.
 - CI básica: compilar y probar backend, frontend y mobile.
 
-## Hito 1 · Prueba de concepto de tiempo real (reduce el mayor riesgo)
+## Hito 1 · Prueba de concepto de tiempo real (reduce el mayor riesgo) ✅
+> Cerrado. **Decisión: SignalR para todo el tiempo real** (`signalr_netcore` en Dart), con `flutter_foreground_task` + `geolocator` para el GPS en segundo plano. Resultados y hallazgos en `02-arquitectura.md` → "Resultados de campo". Se aceptó cerrar sin el viaje real en bus (E11) ni un Android económico: quedan como verificación del Hito 5.
 - Hub SignalR mínimo en ASP.NET Core con grupos.
 - App Flutter mínima que envía posiciones cada 5 s **en segundo plano** y otra que las recibe.
 - Probar reconexión, pérdida de señal y app en segundo plano en un Android real.
@@ -31,14 +32,17 @@ Avanzar un hito por vez. Cada hito termina con pruebas pasando y `docs/` actuali
 ## Hito 4 · Tracking completo
 - Turnos y vueltas; recepción de posiciones (incluido envío en lote); proyección sobre la ruta.
 - Estado vivo en Redis; difusión por grupos; historial en lote desde el Worker.
+- Desde la PoC: `ILiveBusStore` en memoria → Redis (con expiración de buses que dejan de reportar); `SendPositions` rechaza sin turno activo; bus y sentido salen del turno, no de los claims; reemplazar `PocDevice` por JWT (Hito 2) y quitar `/poc/*` y `/dev/tracking`.
 - ETA, bus delante/detrás, ocupación.
 
 ## Hito 5 · App del chofer
 - Login, iniciar turno, en ruta, mis turnos (ver `05-apps-moviles.md` y `docs/diseno/`).
 - Ubicación en segundo plano con cola local sin señal.
+- Desde la PoC: cola en SQLite (hoy en memoria, se pierde si muere el proceso); frecuencia adaptable (~30 s detenido); quitar `ACCESS_BACKGROUND_LOCATION`; onboarding contra "Forzar detención" y gestores de batería; integrar en Riverpod/go_router. **Verificar** E2 (pantalla bloqueada) y E8 (proceso matado) en un Android económico y un viaje real en bus.
 
 ## Hito 6 · App del pasajero
 - Inicio con mapa y líneas cercanas, detalle de línea con buses en vivo, tarifas, aviso de llegada.
+- Desde la PoC: marcar buses sin actualizar hace > 15 s (el corte se detecta en ~30 s); bajar keepalive/timeout de SignalR; esperar ~1 s antes de reconectar al volver a primer plano.
 
 ## Hito 7 · Panel web
 - Login con 2FA, monitoreo en vivo, flota, turnos, editor de rutas y zonas, tarifas, configuración, plataforma.

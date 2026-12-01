@@ -2,14 +2,6 @@ import 'dart:async';
 
 import 'package:mibus_core/mibus_core.dart';
 
-/// A hand-written [RealtimeConnection] that the test drives.
-///
-/// - [startErrors] holds the outcome of the next `start()` calls, in order:
-///   `null` succeeds, anything else is thrown. When it is empty, `start()`
-///   succeeds.
-/// - Set [startGate] to hold `start()` until the test completes it.
-/// - [onInvoke] answers hub calls; every call is kept in [invocations].
-/// - [drop] simulates a lost connection; [emit] a server-to-client message.
 final class FakeRealtimeConnection implements RealtimeConnection {
   final List<Object?> startErrors = [];
   Completer<void>? startGate;
@@ -25,7 +17,6 @@ final class FakeRealtimeConnection implements RealtimeConnection {
   final List<void Function(Object? error)> _closeCallbacks = [];
   bool _connected = false;
 
-  /// The arguments of every call to the hub [method].
   List<List<Object>> callsTo(String method) => [
     for (final (name, args) in invocations)
       if (name == method) args,
@@ -73,13 +64,11 @@ final class FakeRealtimeConnection implements RealtimeConnection {
     _closeCallbacks.add(callback);
   }
 
-  /// Simulates the server closing the connection with [error].
   void drop([Object? error = 'conexión perdida']) {
     _connected = false;
     _notifyClosed(error);
   }
 
-  /// Simulates the server sending [method] with [args].
   void emit(String method, List<Object?> args) => _handlers[method]?.call(args);
 
   void _notifyClosed(Object? error) {

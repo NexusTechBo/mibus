@@ -11,19 +11,7 @@ import 'position_sender.dart';
 import 'position_transport.dart';
 import 'tracking_stats.dart';
 
-/// One run of the driver's tracking service, from start to stop.
-///
-/// Reads the GPS, discards readings with accuracy worse than
-/// [maxAccuracyM], queues the rest and sends them in batches. Plain Dart
-/// with every dependency injected, so it runs in tests without plugins;
-/// the foreground service only wires it up.
-///
-/// If the GPS stream fails, or goes quiet for [gpsStallTimeout] (checked on
-/// each [tick]), the stream is restarted: inside the service isolate the
-/// location plugin has no Activity and can fail without retrying on its
-/// own.
 final class TrackingSession {
-  /// Creates a session; call [start] to begin.
   TrackingSession({
     required this._gps,
     required PositionTransport transport,
@@ -74,19 +62,14 @@ final class TrackingSession {
   final PositionQueue _queue;
   late final PositionSender _sender;
 
-  /// How often the GPS is asked for a reading.
   final Duration gpsInterval;
 
-  /// Readings with a worse accuracy, in meters, are discarded.
   final double maxAccuracyM;
 
-  /// How long without readings before the GPS stream is restarted.
   final Duration gpsStallTimeout;
 
-  /// How long to wait before restarting the GPS stream after an error.
   final Duration gpsRetryDelay;
 
-  /// Called whenever [stats] changes.
   final void Function(TrackingStats stats)? onStats;
 
   late TrackingStats _stats;
@@ -96,16 +79,12 @@ final class TrackingSession {
   DateTime? _gpsStartedAt;
   bool _running = false;
 
-  /// The current counters.
   TrackingStats get stats => _stats;
 
-  /// The id of the session.
   String get sessionId => _queue.sessionId;
 
-  /// Whether the session is reading the GPS.
   bool get isRunning => _running;
 
-  /// Starts reading the GPS.
   void start() {
     if (_running) return;
     _running = true;
@@ -113,8 +92,6 @@ final class TrackingSession {
     _emit();
   }
 
-  /// Runs the periodic checks: restarts a stalled GPS stream, retries an
-  /// idle sender and flushes the log.
   Future<void> tick() async {
     if (!_running) return;
     final now = _now();
@@ -131,9 +108,6 @@ final class TrackingSession {
     await _log.flush();
   }
 
-  /// Stops the GPS and the sender, and closes the log.
-  ///
-  /// Positions still queued are written to the log as not confirmed.
   Future<void> stop() async {
     if (!_running) return;
     _running = false;

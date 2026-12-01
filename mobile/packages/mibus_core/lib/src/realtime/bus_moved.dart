@@ -1,11 +1,7 @@
 import 'direction.dart';
 import 'json_fields.dart';
 
-/// A bus position broadcast by the server to passengers and the panel.
-///
-/// Carries public data only.
 final class BusMoved {
-  /// Creates an event.
   const BusMoved({
     required this.busId,
     required this.lineId,
@@ -17,9 +13,6 @@ final class BusMoved {
     this.heading,
   });
 
-  /// Parses the JSON contract of the event.
-  ///
-  /// Throws a [FormatException] if the payload does not match.
   factory BusMoved.fromJson(Map<String, Object?> json) => BusMoved(
     busId: readString(json, 'busId'),
     lineId: readString(json, 'lineId'),
@@ -31,31 +24,22 @@ final class BusMoved {
     recordedAt: readUtcDateTime(json, 'recordedAt'),
   );
 
-  /// The id of the bus.
   final String busId;
 
-  /// The id of the line the bus is running.
   final String lineId;
 
-  /// The direction the bus is running.
   final Direction direction;
 
-  /// The latitude in degrees (WGS 84).
   final double lat;
 
-  /// The longitude in degrees (WGS 84).
   final double lng;
 
-  /// The speed in km/h, or `null` if unknown.
   final double? speedKmh;
 
-  /// The heading in degrees clockwise from north, or `null` if unknown.
   final double? heading;
 
-  /// The moment the driver's GPS recorded the position, in UTC.
   final DateTime recordedAt;
 
-  /// The JSON contract of this event.
   Map<String, Object?> toJson() => {
     'busId': busId,
     'lineId': lineId,

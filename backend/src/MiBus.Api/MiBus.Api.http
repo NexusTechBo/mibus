@@ -1,49 +1,10 @@
 @baseUrl = http://localhost:5080
-@sessionId = 6f1c2a4e-0d7b-4c39-9a51-2b8e7d3f9c10
 
 ### Estado de salud
 GET {{baseUrl}}/health
 
 ### Documento OpenAPI (solo Development)
 GET {{baseUrl}}/openapi/v1.json
-
-### Enviar lote de posiciones como poc-bus-1 (línea 105, ida) → 200 con confirmación
-POST {{baseUrl}}/driver/positions
-Authorization: Bearer poc-bus-1
-Content-Type: application/json
-
-{
-  "sessionId": "{{sessionId}}",
-  "positions": [
-    { "seq": 1, "lat": -17.3935, "lng": -66.1570, "accuracyM": 8.5, "speedKmh": 23.4, "heading": 270, "recordedAt": "{{$datetime iso8601}}" },
-    { "seq": 2, "lat": -17.3936, "lng": -66.1575, "accuracyM": 80, "speedKmh": 22.0, "heading": 270, "recordedAt": "{{$datetime iso8601}}" }
-  ]
-}
-
-### Mismo lote otra vez → todas duplicadas
-POST {{baseUrl}}/driver/positions
-Authorization: Bearer poc-bus-1
-Content-Type: application/json
-
-{
-  "sessionId": "{{sessionId}}",
-  "positions": [
-    { "seq": 1, "lat": -17.3935, "lng": -66.1570, "accuracyM": 8.5, "speedKmh": 23.4, "heading": 270, "recordedAt": "{{$datetime iso8601}}" }
-  ]
-}
-
-### Lote inválido (sin posiciones) → 400 ProblemDetails
-POST {{baseUrl}}/driver/positions
-Authorization: Bearer poc-bus-2
-Content-Type: application/json
-
-{ "sessionId": "{{sessionId}}", "positions": [] }
-
-### Sin token → 401
-POST {{baseUrl}}/driver/positions
-Content-Type: application/json
-
-{ "sessionId": "{{sessionId}}", "positions": [] }
 
 ### Estadísticas de la PoC (solo Development)
 GET {{baseUrl}}/poc/stats

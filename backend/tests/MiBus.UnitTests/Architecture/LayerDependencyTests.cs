@@ -4,11 +4,6 @@ using MiBus.Domain;
 
 namespace MiBus.UnitTests.Architecture;
 
-/// <summary>
-/// Verifica por reflexión que las capas internas no dependan de las externas.
-/// El compilador solo emite referencias a ensamblados realmente usados, así que
-/// estas pruebas fallan en cuanto alguien usa un tipo prohibido.
-/// </summary>
 public sealed class LayerDependencyTests
 {
     private static readonly string[] ForbiddenForDomain =

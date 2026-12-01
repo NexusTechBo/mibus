@@ -26,7 +26,7 @@ public sealed class PositionIngestionServiceTests
             Position(2, Now.AddSeconds(-10), lat: -17.2),
             Position(3, Now.AddSeconds(-5), lat: -17.3));
 
-        var outcome = await service.IngestAsync(Bus1, batch, PositionTransport.Http, _ct);
+        var outcome = await service.IngestAsync(Bus1, batch, PositionTransport.Hub, _ct);
 
         Assert.True(outcome.IsValid);
         Assert.Equal(new(3, 0, 0, 3), outcome.Result);
@@ -44,7 +44,7 @@ public sealed class PositionIngestionServiceTests
         var service = CreateService();
 
         var outcome = await service.IngestAsync(
-            Bus1, Batch(Guid.NewGuid(), Position(1, speedKmh: null, heading: null)), PositionTransport.Http, _ct);
+            Bus1, Batch(Guid.NewGuid(), Position(1, speedKmh: null, heading: null)), PositionTransport.Hub, _ct);
 
         Assert.Equal(new(1, 0, 0, 1), outcome.Result);
         var moved = Assert.Single(_notifier.Sent);
@@ -66,7 +66,7 @@ public sealed class PositionIngestionServiceTests
         var service = CreateService();
 
         var outcome = await service.IngestAsync(
-            Bus1, Batch(Guid.NewGuid(), Position(1, speedKmh: speedKmh, heading: heading)), PositionTransport.Http, _ct);
+            Bus1, Batch(Guid.NewGuid(), Position(1, speedKmh: speedKmh, heading: heading)), PositionTransport.Hub, _ct);
 
         Assert.Equal(new(1, 0, 0, 1), outcome.Result);
         var moved = Assert.Single(_notifier.Sent);
@@ -84,7 +84,7 @@ public sealed class PositionIngestionServiceTests
         var service = CreateService();
 
         await service.IngestAsync(
-            Bus1, Batch(Guid.NewGuid(), Position(1, speedKmh: 500, heading: 720)), PositionTransport.Http, _ct);
+            Bus1, Batch(Guid.NewGuid(), Position(1, speedKmh: 500, heading: 720)), PositionTransport.Hub, _ct);
 
         var snapshot = await _store.GetLineSnapshotAsync(Bus1.LineId, Bus1.Direction, _ct);
         var bus = Assert.Single(snapshot);
@@ -98,7 +98,7 @@ public sealed class PositionIngestionServiceTests
         var service = CreateService();
 
         await service.IngestAsync(
-            Bus1, Batch(Guid.NewGuid(), Position(1, accuracyM: 80, speedKmh: 500)), PositionTransport.Http, _ct);
+            Bus1, Batch(Guid.NewGuid(), Position(1, accuracyM: 80, speedKmh: 500)), PositionTransport.Hub, _ct);
 
         var processed = Assert.Single(Assert.Single(_observer.Batches).Positions);
         Assert.Equal(PositionOutcome.RejectedLowAccuracy, processed.Outcome);
@@ -112,7 +112,7 @@ public sealed class PositionIngestionServiceTests
         var sessionId = Guid.NewGuid();
         var batch = Batch(sessionId, Position(1));
 
-        await service.IngestAsync(Bus1, batch, PositionTransport.Http, _ct);
+        await service.IngestAsync(Bus1, batch, PositionTransport.Hub, _ct);
         var second = await service.IngestAsync(Bus1, batch, PositionTransport.Hub, _ct);
 
         Assert.Equal(new(0, 1, 0, 1), second.Result);
@@ -125,7 +125,7 @@ public sealed class PositionIngestionServiceTests
         var service = CreateService();
 
         var outcome = await service.IngestAsync(
-            Bus1, Batch(Guid.NewGuid(), Position(1), Position(1), Position(2)), PositionTransport.Http, _ct);
+            Bus1, Batch(Guid.NewGuid(), Position(1), Position(1), Position(2)), PositionTransport.Hub, _ct);
 
         Assert.Equal(new(2, 1, 0, 2), outcome.Result);
     }
@@ -135,9 +135,9 @@ public sealed class PositionIngestionServiceTests
     {
         var service = CreateService();
 
-        await service.IngestAsync(Bus1, Batch(Guid.NewGuid(), Position(1)), PositionTransport.Http, _ct);
+        await service.IngestAsync(Bus1, Batch(Guid.NewGuid(), Position(1)), PositionTransport.Hub, _ct);
         var outcome = await service.IngestAsync(
-            Bus1, Batch(Guid.NewGuid(), Position(1, Now.AddSeconds(-1))), PositionTransport.Http, _ct);
+            Bus1, Batch(Guid.NewGuid(), Position(1, Now.AddSeconds(-1))), PositionTransport.Hub, _ct);
 
         Assert.Equal(new(1, 0, 0, 1), outcome.Result);
     }
@@ -149,8 +149,8 @@ public sealed class PositionIngestionServiceTests
         var sessionId = Guid.NewGuid();
         var otherBus = Bus1 with { BusId = Guid.NewGuid() };
 
-        await service.IngestAsync(Bus1, Batch(sessionId, Position(1)), PositionTransport.Http, _ct);
-        var outcome = await service.IngestAsync(otherBus, Batch(sessionId, Position(1)), PositionTransport.Http, _ct);
+        await service.IngestAsync(Bus1, Batch(sessionId, Position(1)), PositionTransport.Hub, _ct);
+        var outcome = await service.IngestAsync(otherBus, Batch(sessionId, Position(1)), PositionTransport.Hub, _ct);
 
         Assert.Equal(new(1, 0, 0, 1), outcome.Result);
     }
@@ -169,12 +169,11 @@ public sealed class PositionIngestionServiceTests
         int secondsInFuture, double lat, double lng, double accuracyM, PositionOutcome expected)
     {
         var service = CreateService();
-        // lat/lng = 0 en las filas de fecha: se usan coordenadas válidas por defecto.
         var position = lat == 0 && lng == 0
             ? Position(7, Now.AddSeconds(secondsInFuture), accuracyM: accuracyM)
             : Position(7, Now.AddSeconds(secondsInFuture), lat, lng, accuracyM);
 
-        var outcome = await service.IngestAsync(Bus1, Batch(Guid.NewGuid(), position), PositionTransport.Http, _ct);
+        var outcome = await service.IngestAsync(Bus1, Batch(Guid.NewGuid(), position), PositionTransport.Hub, _ct);
 
         var isAccepted = expected == PositionOutcome.Accepted;
         Assert.Equal(new(isAccepted ? 1 : 0, 0, isAccepted ? 0 : 1, 7), outcome.Result);
@@ -188,8 +187,8 @@ public sealed class PositionIngestionServiceTests
         var service = CreateService();
         var batch = Batch(Guid.NewGuid(), Position(1, accuracyM: 80));
 
-        var first = await service.IngestAsync(Bus1, batch, PositionTransport.Http, _ct);
-        var second = await service.IngestAsync(Bus1, batch, PositionTransport.Http, _ct);
+        var first = await service.IngestAsync(Bus1, batch, PositionTransport.Hub, _ct);
+        var second = await service.IngestAsync(Bus1, batch, PositionTransport.Hub, _ct);
 
         Assert.Equal(new(0, 0, 1, 1), first.Result);
         Assert.Equal(new(0, 1, 0, 1), second.Result);
@@ -200,9 +199,9 @@ public sealed class PositionIngestionServiceTests
     {
         var service = CreateService();
 
-        await service.IngestAsync(Bus1, Batch(Guid.NewGuid(), Position(5, Now.AddSeconds(-5))), PositionTransport.Http, _ct);
+        await service.IngestAsync(Bus1, Batch(Guid.NewGuid(), Position(5, Now.AddSeconds(-5))), PositionTransport.Hub, _ct);
         var outcome = await service.IngestAsync(
-            Bus1, Batch(Guid.NewGuid(), Position(1, Now.AddSeconds(-30))), PositionTransport.Http, _ct);
+            Bus1, Batch(Guid.NewGuid(), Position(1, Now.AddSeconds(-30))), PositionTransport.Hub, _ct);
 
         Assert.Equal(new(1, 0, 0, 1), outcome.Result);
         Assert.Single(_notifier.Sent);
@@ -219,7 +218,7 @@ public sealed class PositionIngestionServiceTests
             Position(2, Now.AddSeconds(-20), lat: -17.2),
             Position(3, Now.AddSeconds(-10), lat: -17.3));
 
-        await service.IngestAsync(Bus1, batch, PositionTransport.Http, _ct);
+        await service.IngestAsync(Bus1, batch, PositionTransport.Hub, _ct);
 
         Assert.Equal(-17.1, Assert.Single(_notifier.Sent).Lat);
         Assert.Equal([true, false, false], _observer.Batches[0].Positions.Select(p => p.Broadcast));
@@ -233,7 +232,7 @@ public sealed class PositionIngestionServiceTests
         var outcome = await service.IngestAsync(
             Bus1,
             Batch(Guid.NewGuid(), Position(10), Position(11), Position(11), Position(12, accuracyM: 99)),
-            PositionTransport.Http,
+            PositionTransport.Hub,
             _ct);
 
         Assert.Equal(new(2, 1, 1, 12), outcome.Result);
@@ -245,7 +244,7 @@ public sealed class PositionIngestionServiceTests
         var service = CreateService();
 
         var outcome = await service.IngestAsync(
-            Bus1, Batch(Guid.Empty, Position(2), Position(1)), PositionTransport.Http, _ct);
+            Bus1, Batch(Guid.Empty, Position(2), Position(1)), PositionTransport.Hub, _ct);
 
         Assert.False(outcome.IsValid);
         Assert.Contains("sessionId", outcome.Errors.Keys);
@@ -275,16 +274,15 @@ public sealed class PositionIngestionServiceTests
     {
         var service = CreateService(new PositionIngestionOptions { MaxTrackedSessions = 10 });
         var first = Guid.NewGuid();
-        await service.IngestAsync(Bus1, Batch(first, Position(1)), PositionTransport.Http, _ct);
+        await service.IngestAsync(Bus1, Batch(first, Position(1)), PositionTransport.Hub, _ct);
 
         for (var i = 0; i < 20; i++)
         {
             _time.Now = _time.Now.AddSeconds(1);
-            await service.IngestAsync(Bus1, Batch(Guid.NewGuid(), Position(1)), PositionTransport.Http, _ct);
+            await service.IngestAsync(Bus1, Batch(Guid.NewGuid(), Position(1)), PositionTransport.Hub, _ct);
         }
 
-        // La primera sesión (la menos usada) se olvidó: su seq vuelve a contar como nuevo.
-        var outcome = await service.IngestAsync(Bus1, Batch(first, Position(1)), PositionTransport.Http, _ct);
+        var outcome = await service.IngestAsync(Bus1, Batch(first, Position(1)), PositionTransport.Hub, _ct);
         Assert.Equal(new(1, 0, 0, 1), outcome.Result);
     }
 
@@ -296,7 +294,7 @@ public sealed class PositionIngestionServiceTests
         var batch = Batch(Guid.NewGuid(), positions);
 
         var results = await Task.WhenAll(Enumerable.Range(0, 8)
-            .Select(_ => Task.Run(() => service.IngestAsync(Bus1, batch, PositionTransport.Http, _ct), _ct)));
+            .Select(_ => Task.Run(() => service.IngestAsync(Bus1, batch, PositionTransport.Hub, _ct), _ct)));
 
         Assert.Equal(200, results.Sum(r => r.Result!.Accepted));
         Assert.Equal(200 * 7, results.Sum(r => r.Result!.Duplicates));

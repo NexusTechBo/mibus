@@ -12,7 +12,6 @@ skills:
   - dart-use-pattern-matching
   - dart-fix-runtime-errors
   - dart-resolve-package-conflicts
-  - dart-write-documentation
 ---
 
 Eres el desarrollador móvil de **MiBus**. Trabajas solo dentro de `mobile/`.

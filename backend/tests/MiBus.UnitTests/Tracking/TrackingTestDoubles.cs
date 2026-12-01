@@ -4,7 +4,6 @@ using MiBus.Domain;
 
 namespace MiBus.UnitTests.Tracking;
 
-/// <summary>Reloj manual para pruebas.</summary>
 internal sealed class ManualTimeProvider(DateTimeOffset now) : TimeProvider
 {
     public DateTimeOffset Now { get; set; } = now;
@@ -12,7 +11,6 @@ internal sealed class ManualTimeProvider(DateTimeOffset now) : TimeProvider
     public override DateTimeOffset GetUtcNow() => Now;
 }
 
-/// <summary>Notificador que guarda los eventos difundidos.</summary>
 internal sealed class RecordingNotifier : IBusPositionNotifier
 {
     public List<BusMoved> Sent { get; } = [];
@@ -28,7 +26,6 @@ internal sealed class RecordingNotifier : IBusPositionNotifier
     }
 }
 
-/// <summary>Observador que guarda los lotes procesados.</summary>
 internal sealed class RecordingObserver : IPositionIngestionObserver
 {
     public List<ProcessedBatch> Batches { get; } = [];
@@ -36,7 +33,6 @@ internal sealed class RecordingObserver : IPositionIngestionObserver
     public void OnBatchProcessed(ProcessedBatch batch) => Batches.Add(batch);
 }
 
-/// <summary>Datos de prueba de tracking.</summary>
 internal static class TrackingData
 {
     public static readonly DateTimeOffset Now = new(2026, 12, 3, 14, 5, 10, TimeSpan.Zero);
