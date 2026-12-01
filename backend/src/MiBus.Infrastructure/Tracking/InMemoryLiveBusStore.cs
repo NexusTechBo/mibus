@@ -5,19 +5,10 @@ using MiBus.Domain;
 
 namespace MiBus.Infrastructure.Tracking;
 
-/// <summary>
-/// Estado vivo en memoria del proceso (PoC del Hito 1; en el Hito 4 se reemplaza por Redis).
-/// Seguro para hilos: la regla "gana la más reciente" se aplica con compare-and-swap.
-/// </summary>
-/// <remarks>
-/// La foto de una línea recorre todos los buses (O(n)); con ~2.000 buses es despreciable. Los buses
-/// que dejan de reportar no se olvidan: la expiración llega con Redis y los turnos (Hito 4).
-/// </remarks>
 public sealed class InMemoryLiveBusStore : ILiveBusStore
 {
     private readonly ConcurrentDictionary<Guid, LiveBus> _buses = new();
 
-    /// <inheritdoc />
     public ValueTask<bool> TryUpdateAsync(Guid tenantId, BusMoved position, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(position);
@@ -44,7 +35,6 @@ public sealed class InMemoryLiveBusStore : ILiveBusStore
         }
     }
 
-    /// <inheritdoc />
     public ValueTask<IReadOnlyList<BusMoved>> GetLineSnapshotAsync(
         Guid lineId,
         Direction direction,
@@ -61,7 +51,6 @@ public sealed class InMemoryLiveBusStore : ILiveBusStore
         return ValueTask.FromResult(snapshot);
     }
 
-    // Clase (no record) para que TryUpdate compare por referencia.
     private sealed class LiveBus(Guid tenantId, BusMoved position)
     {
         public Guid TenantId { get; } = tenantId;

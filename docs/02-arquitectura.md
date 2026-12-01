@@ -146,6 +146,9 @@ Roles: `PlatformAdmin`, `TenantAdmin`, `TenantOperator`, `Driver`. Autorización
   - `frontend/src/app/api/` (TypeScript, con NSwag u openapi-generator)
   - `mobile/packages/mibus_core/lib/api/` (Dart, openapi-generator `dart-dio`)
 - Los eventos de SignalR se documentan en `docs/02-arquitectura.md` y sus DTOs se definen en `Application/Tracking/Contracts`.
+- Los DTOs del hub (`PositionBatch`, `PositionDto`, `PositionBatchResult`, `BusMoved`) no pasan por OpenAPI: sus modelos en Dart (`mibus_core/lib/src/realtime/`) y TypeScript (`features/dev-tracking`) se escriben a mano. Hasta el Hito 2, `/openapi/v1.json` no tiene rutas.
+- Sin comentarios XML en el código (ver `CLAUDE.md`): los endpoints del Hito 2 se describen con `WithSummary`/`WithDescription` y, si hace falta, `[Description]` en los DTOs.
+- Cuando vuelvan endpoints con cuerpo, reactivar en `ConfigureHttpJsonOptions` `NumberHandling.Strict` y `RespectRequiredConstructorParameters` (sin `Strict`, OpenAPI describe los números como `integer|string` y los clientes generados salen mal).
 
 ## API principal del MVP
 | Consumidor | Endpoints |

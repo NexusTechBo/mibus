@@ -6,7 +6,6 @@ using MiBus.Domain;
 
 namespace MiBus.Api.Auth;
 
-/// <summary>Nombres de claims, roles y políticas del chofer. Los mismos que usará el JWT del Hito 2.</summary>
 internal static class DriverClaims
 {
     public const string TenantId = "tenant_id";
@@ -14,13 +13,10 @@ internal static class DriverClaims
     public const string LineId = "line_id";
     public const string Direction = "direction";
 
-    /// <summary>Rol del chofer.</summary>
     public const string DriverRole = "Driver";
 
-    /// <summary>Política que exige un usuario autenticado con rol <see cref="DriverRole"/>.</summary>
     public const string DriverPolicy = "Driver";
 
-    /// <summary>Arma la identidad del emisor de posiciones desde los claims (nunca desde el payload).</summary>
     public static bool TryGetPositionSender(
         this ClaimsPrincipal? user,
         [NotNullWhen(true)] out PositionSender? sender)

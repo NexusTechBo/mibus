@@ -3,33 +3,21 @@ using MiBus.Domain;
 
 namespace MiBus.Infrastructure.Tracking.Poc;
 
-/// <summary>
-/// Estadísticas de la PoC en memoria, alimentadas como <see cref="IPositionIngestionObserver"/>.
-/// Toda la memoria está acotada: muestras por dispositivo y registro global de posiciones con tope,
-/// descartando lo más viejo. Se reinician al reiniciar la API.
-/// </summary>
-/// <param name="timeProvider">Reloj.</param>
-/// <param name="maxSamplesPerDevice">Muestras (latencia y <c>recordedAt</c>) retenidas por dispositivo y transporte.</param>
-/// <param name="maxLogEntries">Filas retenidas para el CSV.</param>
 public sealed class InMemoryPocStats(
     TimeProvider timeProvider,
     int maxSamplesPerDevice = InMemoryPocStats.DefaultMaxSamplesPerDevice,
     int maxLogEntries = InMemoryPocStats.DefaultMaxLogEntries) : IPocStats, IPositionIngestionObserver
 {
-    /// <summary>Muestras por dispositivo por defecto (~5 días a una posición cada 5 s).</summary>
     public const int DefaultMaxSamplesPerDevice = 100_000;
 
-    /// <summary>Filas del CSV por defecto.</summary>
     public const int DefaultMaxLogEntries = 200_000;
 
-    /// <summary>Umbral de hueco entre posiciones aceptadas consecutivas.</summary>
     public static readonly TimeSpan GapThreshold = TimeSpan.FromSeconds(15);
 
     private readonly Lock _lock = new();
     private readonly Dictionary<(Guid BusId, PositionTransport Transport), DeviceAccumulator> _devices = [];
     private readonly Queue<PocPositionLogEntry> _log = new();
 
-    /// <inheritdoc />
     public void OnBatchProcessed(ProcessedBatch batch)
     {
         ArgumentNullException.ThrowIfNull(batch);
@@ -71,7 +59,6 @@ public sealed class InMemoryPocStats(
         }
     }
 
-    /// <inheritdoc />
     public PocStatsSnapshot GetSnapshot()
     {
         lock (_lock)
@@ -86,7 +73,6 @@ public sealed class InMemoryPocStats(
         }
     }
 
-    /// <inheritdoc />
     public IReadOnlyList<PocPositionLogEntry> GetPositionLog()
     {
         lock (_lock)
@@ -95,7 +81,6 @@ public sealed class InMemoryPocStats(
         }
     }
 
-    /// <summary>Percentil por rango más cercano sobre una lista ordenada ascendente.</summary>
     internal static double Percentile(IReadOnlyList<double> sorted, double percentile)
     {
         if (sorted.Count == 0)
@@ -162,7 +147,6 @@ public sealed class InMemoryPocStats(
         {
             var latencies = _latenciesMs.Order().ToList();
 
-            // Huecos sobre los recordedAt ordenados: una posición atrasada que llega después tapa su hueco.
             var recorded = _acceptedRecordedAt.Order().ToList();
             var gaps = 0;
             var maxGap = TimeSpan.Zero;

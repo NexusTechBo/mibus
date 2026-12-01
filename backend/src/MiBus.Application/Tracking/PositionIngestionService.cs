@@ -3,22 +3,6 @@ using MiBus.Application.Tracking.Contracts;
 
 namespace MiBus.Application.Tracking;
 
-/// <summary>
-/// Implementación de <see cref="IPositionIngestionService"/>. Singleton: guarda en memoria las ventanas
-/// de <c>seq</c> por sesión para descartar duplicados.
-/// </summary>
-/// <remarks>
-/// Reglas (docs/02-arquitectura.md, PoC del Hito 1):
-/// <list type="bullet">
-/// <item>Duplicado: <c>(sessionId, seq)</c> ya recibido.</item>
-/// <item>Rechazo (se cuenta y se confirma): <c>recordedAt</c> &gt; 1 min en el futuro, coordenadas fuera de rango o <c>accuracyM</c> &gt; 50.</item>
-/// <item>Saneamiento: en una posición aceptada, <c>speedKmh</c> fuera de 0..200 o <c>heading</c> fuera de
-/// [0, 360) se reemplazan por <see langword="null"/>; la posición se acepta igual.</item>
-/// <item>Difusión: como máximo un <see cref="BusMoved"/> por lote, con la posición aceptada más reciente,
-/// y solo si es más nueva que la última conocida del bus. Las atrasadas se cuentan como aceptadas.</item>
-/// <item><c>lastSeq</c>: mayor <c>seq</c> del lote, incluidas duplicadas y rechazadas.</item>
-/// </list>
-/// </remarks>
 public sealed class PositionIngestionService(
     IValidator<PositionBatch> validator,
     ILiveBusStore liveBusStore,
@@ -29,7 +13,6 @@ public sealed class PositionIngestionService(
 {
     private readonly SessionSequenceRegistry _sessions = new(options.MaxTrackedSessions);
 
-    /// <inheritdoc />
     public async Task<PositionIngestionOutcome> IngestAsync(
         PositionSender sender,
         PositionBatch batch,
@@ -51,7 +34,6 @@ public sealed class PositionIngestionService(
 
         var outcomes = Classify(sender, batch, receivedAt);
 
-        // Las aceptadas se guardan saneadas; las demás se informan tal como llegaron.
         var positions = new PositionDto[outcomes.Length];
         var sanitizedFields = new int[outcomes.Length];
         for (var i = 0; i < outcomes.Length; i++)

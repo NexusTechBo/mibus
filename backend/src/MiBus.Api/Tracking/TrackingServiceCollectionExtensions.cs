@@ -8,7 +8,6 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace MiBus.Api.Tracking;
 
-/// <summary>Registro de la funcionalidad de ubicación en tiempo real.</summary>
 internal static class TrackingServiceCollectionExtensions
 {
     public static IServiceCollection AddTracking(this IServiceCollection services, IHostEnvironment environment)

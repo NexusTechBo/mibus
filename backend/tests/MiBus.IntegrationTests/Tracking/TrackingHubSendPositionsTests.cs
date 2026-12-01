@@ -1,3 +1,5 @@
+using System.Net;
+using System.Text.Json;
 using MiBus.Application.Tracking.Contracts;
 using MiBus.Domain;
 using Microsoft.AspNetCore.SignalR;
@@ -6,7 +8,6 @@ using static MiBus.IntegrationTests.Tracking.PocData;
 
 namespace MiBus.IntegrationTests.Tracking;
 
-/// <summary><c>SendPositions</c> del hub (transporte A).</summary>
 public sealed class TrackingHubSendPositionsTests
 {
     private readonly CancellationToken _ct = TestContext.Current.CancellationToken;
@@ -115,5 +116,48 @@ public sealed class TrackingHubSendPositionsTests
         var error = await Assert.ThrowsAsync<HubException>(() => driver.InvokeAsync<PositionBatchResult>(
             "SendPositions", Batch(), _ct));
         Assert.Contains("entre 1 y 500", error.Message, StringComparison.Ordinal);
+    }
+
+    public static TheoryData<string, string> InvalidBatches()
+    {
+        var now = DateTimeOffset.UtcNow;
+        return new()
+        {
+            { "emptySession", JsonSerializer.Serialize(new PositionBatch(Guid.Empty, [Position(1, now)]), JsonSerializerOptions.Web) },
+            { "unordered", JsonSerializer.Serialize(Batch(Position(2, now), Position(1, now)), JsonSerializerOptions.Web) },
+            { "tooMany", JsonSerializer.Serialize(Batch([.. Enumerable.Range(1, 501).Select(seq => Position(seq, now))]), JsonSerializerOptions.Web) },
+            { "noPositions", $$"""{ "sessionId": "{{Guid.NewGuid()}}" }""" },
+            { "noSessionId", $$"""{ "positions": [ { "seq": 1, "lat": -17.39, "lng": -66.15, "accuracyM": 5, "recordedAt": "{{now:O}}" } ] }""" },
+            { "numberAsString", $$"""{ "sessionId": "{{Guid.NewGuid()}}", "positions": [ { "seq": "1", "lat": -17.39, "lng": -66.15, "accuracyM": 5, "recordedAt": "{{now:O}}" } ] }""" },
+        };
+    }
+
+    [Theory]
+    [MemberData(nameof(InvalidBatches))]
+    public async Task SendPositions_InvalidOrIncompleteBatch_FailsWithInvalidBatchPrefix(string name, string json)
+    {
+        await using var api = new TrackingApiFactory();
+        using var batch = JsonDocument.Parse(json);
+
+        var error = await Assert.ThrowsAsync<HubException>(() => SendAsync(api, Bus1Token, batch.RootElement, _ct));
+
+        Assert.True(error.Message.Contains("HubException: invalid-batch: ", StringComparison.Ordinal), $"{name}: {error.Message}");
+    }
+
+    [Fact]
+    public async Task Negotiate_FromDevPanelOrigin_CorsAllowsCredentials()
+    {
+        await using var api = new TrackingApiFactory();
+        using var client = api.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Options, "/hubs/tracking/negotiate?negotiateVersion=1");
+        request.Headers.Add("Origin", "http://localhost:4200");
+        request.Headers.Add("Access-Control-Request-Method", "POST");
+        request.Headers.Add("Access-Control-Request-Headers", "authorization,x-requested-with");
+
+        using var response = await client.SendAsync(request, _ct);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal("http://localhost:4200", Assert.Single(response.Headers.GetValues("Access-Control-Allow-Origin")));
+        Assert.Equal("true", Assert.Single(response.Headers.GetValues("Access-Control-Allow-Credentials")));
     }
 }
