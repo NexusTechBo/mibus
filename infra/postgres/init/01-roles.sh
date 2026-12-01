@@ -1,34 +1,39 @@
 #!/usr/bin/env bash
-# Crea el rol con el que se conecta la aplicación MiBus (API y Worker).
-#
-# Por qué un rol aparte: Row-Level Security (RLS) es la segunda barrera del
-# aislamiento multi-tenant, pero Postgres NO aplica las políticas RLS a:
-#   - superusuarios ni a roles con BYPASSRLS, y
-#   - el dueño de la tabla, salvo que la tabla tenga FORCE ROW LEVEL SECURITY.
-# Por eso la aplicación no debe conectarse como POSTGRES_USER (superusuario) y
-# el rol se crea explícitamente con NOSUPERUSER NOBYPASSRLS.
+# Crea los roles de MiBus. Ninguno es superusuario ni tiene BYPASSRLS:
+#   - mibus_app:      API y Worker. Solo USAGE en el schema; RLS filtra por app.tenant_id.
+#   - mibus_migrator: aplica las migraciones y es dueño de las tablas (FORCE ROW
+#                     LEVEL SECURITY hace que RLS le aplique igual).
+#   - mibus_platform: código de plataforma (login, gestión de tenants). Solo tiene
+#                     las políticas y grants que la migración le da explícitamente.
 #
 # Se ejecuta solo en el primer arranque (volumen vacío), como POSTGRES_USER.
-# Es un .sh y no un .sql porque necesita leer MIBUS_APP_PASSWORD del entorno.
+# Es un .sh y no un .sql porque necesita leer las contraseñas del entorno.
 set -eo pipefail
 
 : "${MIBUS_APP_PASSWORD:?MIBUS_APP_PASSWORD no está definida}"
+: "${MIBUS_MIGRATOR_PASSWORD:?MIBUS_MIGRATOR_PASSWORD no está definida}"
+: "${MIBUS_PLATFORM_PASSWORD:?MIBUS_PLATFORM_PASSWORD no está definida}"
 
 psql -v ON_ERROR_STOP=1 \
   --username "$POSTGRES_USER" \
   --dbname "$POSTGRES_DB" \
   --set app_password="$MIBUS_APP_PASSWORD" \
+  --set migrator_password="$MIBUS_MIGRATOR_PASSWORD" \
+  --set platform_password="$MIBUS_PLATFORM_PASSWORD" \
   --set db_name="$POSTGRES_DB" <<'SQL'
 CREATE ROLE mibus_app
-  LOGIN
-  NOSUPERUSER
-  NOBYPASSRLS
-  NOCREATEDB
-  NOCREATEROLE
+  LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE
   PASSWORD :'app_password';
 
-GRANT CONNECT ON DATABASE :"db_name" TO mibus_app;
--- Solo USAGE: la aplicación no crea tablas. Si fuera dueña de las tablas, RLS no
--- le aplicaría (salvo FORCE). El rol de las migraciones se define en el Hito 2.
-GRANT USAGE ON SCHEMA public TO mibus_app;
+CREATE ROLE mibus_migrator
+  LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE
+  PASSWORD :'migrator_password';
+
+CREATE ROLE mibus_platform
+  LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE
+  PASSWORD :'platform_password';
+
+GRANT CONNECT ON DATABASE :"db_name" TO mibus_app, mibus_migrator, mibus_platform;
+GRANT USAGE ON SCHEMA public TO mibus_app, mibus_platform;
+GRANT USAGE, CREATE ON SCHEMA public TO mibus_migrator;
 SQL

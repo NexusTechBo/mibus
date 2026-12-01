@@ -1,0 +1,59 @@
+using MiBus.Application.Platform;
+using MiBus.IntegrationTests.Database;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+
+namespace MiBus.IntegrationTests.Persistence;
+
+public sealed class PlatformRoleTests(PostgresFixture database)
+{
+    private readonly CancellationToken _ct = TestContext.Current.CancellationToken;
+
+    [Theory]
+    [InlineData("buses")]
+    [InlineData("owners")]
+    [InlineData("lines")]
+    public async Task PlatformRole_FleetTables_AreDenied(string table)
+    {
+        await using var connection = await database.OpenPlatformConnectionAsync(_ct);
+        await using var command = new NpgsqlCommand($"SELECT count(*) FROM {table}", connection);
+
+        var error = await Assert.ThrowsAsync<PostgresException>(() => command.ExecuteScalarAsync(_ct));
+
+        Assert.Equal("42501", error.SqlState);
+    }
+
+    [Theory]
+    [InlineData("DELETE FROM users")]
+    [InlineData("DELETE FROM drivers")]
+    [InlineData("DELETE FROM tenants")]
+    [InlineData("SELECT count(*) FROM audit_logs")]
+    public async Task PlatformRole_OutsideItsGrants_IsDenied(string sql)
+    {
+        await using var connection = await database.OpenPlatformConnectionAsync(_ct);
+        await using var command = new NpgsqlCommand(sql, connection);
+
+        var error = await Assert.ThrowsAsync<PostgresException>(() => command.ExecuteNonQueryAsync(_ct));
+
+        Assert.Equal("42501", error.SqlState);
+    }
+
+    [Fact]
+    public async Task PlatformContext_ReadsUsersAndDriversAcrossTenants()
+    {
+        var a = await database.SeedTenantAsync(_ct);
+        var b = await database.SeedTenantAsync(_ct);
+        await using var services = database.CreateServices();
+        await using var scope = services.CreateAsyncScope();
+        var platform = scope.ServiceProvider.GetRequiredService<IPlatformDbContext>();
+
+        var users = await platform.Users.Where(u => u.Id == a.UserId || u.Id == b.UserId).CountAsync(_ct);
+        var drivers = await platform.Drivers.Where(d => d.Id == a.DriverId || d.Id == b.DriverId).CountAsync(_ct);
+        var tenants = await platform.Tenants.Where(t => t.Id == a.TenantId || t.Id == b.TenantId).CountAsync(_ct);
+
+        Assert.Equal(2, users);
+        Assert.Equal(2, drivers);
+        Assert.Equal(2, tenants);
+    }
+}

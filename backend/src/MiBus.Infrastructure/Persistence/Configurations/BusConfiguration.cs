@@ -1,0 +1,43 @@
+using MiBus.Domain.Fleet;
+using MiBus.Domain.Tenancy;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace MiBus.Infrastructure.Persistence.Configurations;
+
+internal sealed class BusConfiguration : IEntityTypeConfiguration<Bus>
+{
+    public void Configure(EntityTypeBuilder<Bus> builder)
+    {
+        builder.ToTable("buses", t => t.HasCheckConstraint(
+            "ck_buses_capacity",
+            $"capacity BETWEEN {Bus.MinCapacity} AND {Bus.MaxCapacity}"));
+        builder.HasKey(b => b.Id);
+        builder.Property(b => b.Id).ValueGeneratedNever();
+        builder.Property(b => b.Plate).HasMaxLength(FleetText.PlateMaxLength);
+        builder.Property(b => b.InternalNumber).HasMaxLength(FleetText.InternalNumberMaxLength);
+        builder.HasTextEnum(b => b.VehicleType, "vehicle_type");
+        builder.HasTextEnum(b => b.Status, "status");
+
+        builder.HasIndex(b => b.Plate).IsUnique();
+        builder.HasIndex(b => new { b.TenantId, b.LineId, b.InternalNumber }).IsUnique();
+
+        builder.HasOne<Tenant>()
+            .WithMany()
+            .HasForeignKey(b => b.TenantId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<Line>()
+            .WithMany()
+            .HasForeignKey(b => new { b.TenantId, b.LineId })
+            .HasPrincipalKey(l => new { l.TenantId, l.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<Owner>()
+            .WithMany()
+            .HasForeignKey(b => new { b.TenantId, b.OwnerId })
+            .HasPrincipalKey(o => new { o.TenantId, o.Id })
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}
