@@ -29,7 +29,6 @@ const STATUS_CLASSES: Record<ConnectionStatus, string> = {
   reconnecting: 'bg-[#FCEFD2] text-[#7A4F00]',
 };
 
-/** Herramienta de desarrollo para la PoC de tiempo real (Hito 1). No es una pantalla del producto. */
 @Component({
   selector: 'app-dev-tracking',
   templateUrl: './dev-tracking.html',
@@ -57,7 +56,6 @@ export class DevTracking {
   protected readonly statsView = computed(() =>
     this.stats.hasValue() ? toStatsView(this.stats.value()) : null,
   );
-  /** `/poc/stats` responde 404 si la petición no llega desde loopback (o pasa por un proxy). */
   protected readonly statsUnavailable = computed(() => {
     const error = this.stats.error();
     return error instanceof HttpErrorResponse && error.status === 404;

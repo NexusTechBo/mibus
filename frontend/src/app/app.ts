@@ -9,6 +9,5 @@ import { RouterOutlet } from '@angular/router';
 })
 export class App {
   protected readonly title = 'MiBus · Panel';
-  /** Mientras no haya una ruta activa se muestra el marcador de posición del panel. */
   protected readonly routed = signal(false);
 }

@@ -16,7 +16,6 @@ export interface BusRow {
   recordedAt: string;
 }
 
-/** Fila de la tabla de `/dev/tracking`. Velocidad y rumbo nulos se muestran como "—", nunca como 0. */
 export function toBusRow(bus: BusMoved, nowMs: number): BusRow {
   return {
     busId: bus.busId,

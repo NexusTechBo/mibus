@@ -6,7 +6,6 @@ import { BusMoved, Direction, POC_LINE_ID } from './tracking.models';
 
 type Handler = (...args: never[]) => void;
 
-/** Conexión falsa: registra los `invoke` y permite disparar eventos del servidor. */
 class FakeHubConnection {
   readonly handlers = new Map<string, Handler>();
   readonly invocations: { method: string; args: unknown[] }[] = [];
