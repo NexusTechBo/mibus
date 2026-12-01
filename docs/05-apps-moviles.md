@@ -10,7 +10,7 @@ mobile/
 └─ chofer/                 solo Android
 ```
 - Estado: Riverpod. Navegación: go_router. Mapas: `maplibre_gl` con estilo basado en OpenStreetMap.
-- Dos apps separadas porque el chofer necesita **ubicación en segundo plano** ("permitir todo el tiempo"), que Google Play revisa estrictamente. La app del pasajero **no** debe declarar ese permiso.
+- Dos apps separadas porque el chofer necesita **ubicación en segundo plano** (servicio en primer plano de tipo `location`), que Google Play revisa estrictamente. La app del pasajero **no** debe declarar permisos de ubicación en segundo plano.
 - La app del chofer se distribuye de forma privada (canal cerrado de Google Play o instalación directa).
 
 ### Base técnica (Hito 0)
@@ -49,10 +49,10 @@ Uso anónimo. Favoritos (líneas, lugares "Casa"/"Trabajo") guardados en el celu
 - Servicio en primer plano con notificación persistente "MiBus está compartiendo tu ubicación" mientras el turno está activo. **Al terminar el turno se detiene todo envío.**
 - Frecuencia: ~5 s en movimiento, ~30 s detenido; filtrar posiciones con precisión > 50 m.
 - **Sin señal:** guardar posiciones en una cola local y enviarlas en lote al reconectar. En la PoC (Hito 1) la cola es en memoria (tope 720); en el Hito 5 pasa a SQLite para sobrevivir a que el sistema mate el proceso. Detalle de cola, lotes y errores en `02-arquitectura.md`.
-- Pedir permisos en orden: ubicación → notificaciones → "todo el tiempo" (opcional; el Hito 1 mide si hace falta) → excluir de optimización de batería, explicando cada paso. Los pasos opcionales se ofrecen una vez por ejecución.
+- Pedir permisos en orden: ubicación ("mientras se usa") → notificaciones → excluir de optimización de batería, explicando cada paso. **No hace falta "permitir todo el tiempo"** (`ACCESS_BACKGROUND_LOCATION`): en el Hito 1 el servicio siguió enviando con la pantalla bloqueada, en deep doze, al cerrar la app desde recientes y tras ser matado por el sistema. En el Hito 5 se quita del manifest y del flujo, salvo que un Android económico demuestre lo contrario.
 - Notificación persistente de la PoC: "Última posición hace N s · Pendientes: N", actualizada cada ~15 s.
 - **Pruebas de campo (PoC):** el chofer escribe un CSV por sesión que se saca con `adb pull /sdcard/Android/data/com.example.mibus_chofer/files/poc/`.
-- Configuración por `--dart-define`: `MIBUS_API_URL` (en `mibus_core`, por defecto `http://10.0.2.2:5080`), y en el chofer `MIBUS_TRANSPORT=http|signalr` y `MIBUS_DEVICE_TOKEN=poc-bus-1|poc-bus-2`.
+- Configuración por `--dart-define`: `MIBUS_API_URL` (en `mibus_core`, por defecto `http://10.0.2.2:5080`), y en el chofer `MIBUS_DEVICE_TOKEN=poc-bus-1|poc-bus-2`. El chofer envía siempre por SignalR (decisión del Hito 1; ver `02-arquitectura.md`).
 
 ### Diseño para el chofer
 - Fondo claro y alto contraste (se usa bajo el sol); textos y botones grandes (mínimo 48 dp, idealmente 64+).

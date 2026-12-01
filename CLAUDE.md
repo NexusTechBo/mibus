@@ -59,6 +59,7 @@ Versiones fijadas: .NET SDK 11.0.100 · Node 26 · Flutter 3.50.1 / Dart 3.14 ·
 - **Base de datos:** la aplicación se conecta como `mibus_app` (sin SUPERUSER ni BYPASSRLS), nunca como superusuario; si no, RLS no aplica.
 - **Versiones de paquetes .NET:** solo en `backend/Directory.Packages.props`. El build trata las advertencias como errores.
 - **Mobile:** Material desde `package:material_ui/material_ui.dart` (no `package:flutter/material.dart`). Dinero con `formatBs` de `mibus_core`.
+- **Comentarios:** por ahora el código va **sin comentarios ni documentación en métodos** (XML `///`, `///` de Dart, JSDoc, `//`), por preferencia del equipo para leerlo con claridad. Nombres claros en lugar de comentarios; las decisiones y el porqué van en `docs/`. Solo se permiten directivas funcionales (`#pragma`, `// ignore:`, `// eslint-disable`). Esta regla manda sobre las skills que recomiendan documentar.
 
 ## Comandos
 Requisitos: Docker Desktop, .NET SDK 11.0.100, Node 26, Flutter 3.50.1.
@@ -88,7 +89,7 @@ cd mobile && flutter analyze
 cd mobile && dart format .
 cd mobile/packages/mibus_core && flutter test         # ídem en pasajero/ y chofer/
 cd mobile/pasajero && flutter run --dart-define=MIBUS_API_URL=http://10.0.2.2:5080
-cd mobile/chofer && flutter run --dart-define=MIBUS_TRANSPORT=http --dart-define=MIBUS_DEVICE_TOKEN=poc-bus-1
+cd mobile/chofer && flutter run --dart-define=MIBUS_DEVICE_TOKEN=poc-bus-1
 # Pruebas de campo: --profile y --dart-define=MIBUS_API_URL=https://<túnel>.trycloudflare.com
 # Panel de prueba del tiempo real: http://localhost:4200/dev/tracking
 
