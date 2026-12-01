@@ -1,4 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Real-time data from the MiBus backend. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- No background location here: only the driver app declares it
+         (docs/05-apps-moviles.md). -->
     <application
         android:label="MiBus"
         android:name="${applicationName}"

@@ -1,0 +1,672 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mibus_core/mibus_core.dart';
+
+import 'fake_realtime_connection.dart';
+
+/// Retries right away, so tests never wait on real timers.
+const _immediate = ReconnectPolicy(
+  initialDelays: [],
+  steadyDelay: Duration.zero,
+);
+
+Map<String, Object?> _busMovedJson({
+  String busId = pocBus1Id,
+  String lineId = pocLine105Id,
+  String direction = 'Outbound',
+  double lat = -17.3935,
+  String recordedAt = '2026-12-03T14:05:10.123Z',
+}) => {
+  'busId': busId,
+  'lineId': lineId,
+  'direction': direction,
+  'lat': lat,
+  'lng': -66.1570,
+  'speedKmh': 23.4,
+  'heading': 270,
+  'recordedAt': recordedAt,
+};
+
+void main() {
+  late FakeRealtimeConnection connection;
+  late SignalRLiveFeed feed;
+  late List<LiveFeedStatus> statuses;
+  late List<LineSnapshot> snapshots;
+  late List<BusMoved> moves;
+  late List<StreamSubscription<Object?>> subscriptions;
+  var created = false;
+
+  SignalRLiveFeed createFeed([ReconnectPolicy policy = _immediate]) {
+    feed = SignalRLiveFeed(connection: connection, policy: policy);
+    created = true;
+    subscriptions = [
+      feed.statusChanges.listen(statuses.add),
+      feed.snapshots.listen(snapshots.add),
+      feed.busMoved.listen(moves.add),
+    ];
+    return feed;
+  }
+
+  setUp(() {
+    connection = FakeRealtimeConnection();
+    statuses = [];
+    snapshots = [];
+    moves = [];
+    subscriptions = [];
+    created = false;
+    connection.onInvoke = (method, args) async => switch (method) {
+      'JoinLine' => [_busMovedJson(direction: args[1] as String)],
+      _ => null,
+    };
+  });
+
+  tearDown(() async {
+    for (final subscription in subscriptions) {
+      await subscription.cancel();
+    }
+    if (created) await feed.dispose();
+  });
+
+  group('SignalRLiveFeed connection state', () {
+    test('starts disconnected, without reconnections or errors', () {
+      createFeed();
+
+      expect(feed.status, LiveFeedStatus.disconnected);
+      expect(feed.reconnectCount, 0);
+      expect(feed.lastError, isNull);
+    });
+
+    test('goes through connecting to connected', () async {
+      createFeed();
+
+      await feed.connect();
+      await pumpEventQueue();
+
+      expect(feed.status, LiveFeedStatus.connected);
+      expect(statuses, [LiveFeedStatus.connecting, LiveFeedStatus.connected]);
+      expect(connection.startCount, 1);
+    });
+
+    test('shows the status labels in Spanish', () {
+      expect(LiveFeedStatus.values.map((s) => s.label), [
+        'Desconectado',
+        'Conectando',
+        'Conectado',
+        'Reconectando',
+      ]);
+    });
+
+    test('does not start twice when already connected', () async {
+      createFeed();
+
+      await feed.connect();
+      await feed.connect();
+      await feed.reconnectNow();
+
+      expect(connection.startCount, 1);
+    });
+
+    test('ignores connect while the first connection is opening', () async {
+      createFeed();
+      connection.startGate = Completer<void>();
+
+      final first = feed.connect();
+      await feed.connect();
+      connection.startGate!.complete();
+      await first;
+
+      expect(connection.startCount, 1);
+      expect(feed.status, LiveFeedStatus.connected);
+    });
+
+    test('disconnect closes the connection and reports disconnected', () async {
+      createFeed();
+      await feed.connect();
+
+      await feed.disconnect();
+      await pumpEventQueue();
+
+      expect(connection.stopCount, 1);
+      expect(feed.status, LiveFeedStatus.disconnected);
+      expect(statuses.last, LiveFeedStatus.disconnected);
+      // The close callback after stop() must not schedule a retry.
+      expect(connection.startCount, 1);
+    });
+
+    test('disconnect while connecting closes the new connection', () async {
+      createFeed();
+      connection.startGate = Completer<void>();
+
+      final connecting = feed.connect();
+      await feed.disconnect();
+      connection.startGate!.complete();
+      await connecting;
+      await pumpEventQueue();
+
+      expect(feed.status, LiveFeedStatus.disconnected);
+      expect(connection.isConnected, isFalse);
+      expect(connection.startCount, 1);
+    });
+
+    test('dispose closes the streams and rejects further use', () async {
+      createFeed();
+      await feed.connect();
+      final done = Completer<void>();
+      feed.busMoved.listen(null, onDone: done.complete);
+
+      await feed.dispose();
+
+      await done.future.timeout(const Duration(seconds: 1));
+      expect(feed.status, LiveFeedStatus.disconnected);
+      expect(() => feed.connect(), throwsStateError);
+      expect(
+        () => feed.joinLine(pocLine105Id, Direction.outbound),
+        throwsStateError,
+      );
+      // A second dispose does nothing.
+      await feed.dispose();
+    });
+  });
+
+  group('SignalRLiveFeed JoinLine', () {
+    test('joins a line requested before connecting once connected', () async {
+      createFeed();
+
+      await feed.joinLine(pocLine105Id, Direction.outbound);
+      expect(connection.invocations, isEmpty);
+
+      await feed.connect();
+      await pumpEventQueue();
+
+      expect(connection.callsTo('JoinLine'), [
+        [pocLine105Id, 'Outbound'],
+      ]);
+      expect(snapshots, hasLength(1));
+    });
+
+    test('applies the snapshot returned by JoinLine', () async {
+      createFeed();
+      connection.onInvoke = (method, args) async => [
+        _busMovedJson(busId: pocBus1Id, direction: 'Inbound'),
+        _busMovedJson(
+          busId: pocBus2Id,
+          direction: 'Inbound',
+          lat: -17.40,
+          recordedAt: '2026-12-03T10:05:12.000-04:00',
+        ),
+      ];
+      await feed.connect();
+
+      await feed.joinLine(pocLine105Id, Direction.inbound);
+      await pumpEventQueue();
+
+      final snapshot = snapshots.single;
+      expect(snapshot.lineId, pocLine105Id);
+      expect(snapshot.direction, Direction.inbound);
+      expect(snapshot.buses.map((b) => b.busId), [pocBus1Id, pocBus2Id]);
+      expect(snapshot.buses.last.lat, -17.40);
+      expect(
+        snapshot.buses.last.recordedAt,
+        DateTime.utc(2026, 12, 3, 14, 5, 12),
+      );
+      expect(() => snapshot.buses.clear(), throwsUnsupportedError);
+    });
+
+    test('applies an empty snapshot for a line without buses', () async {
+      createFeed();
+      connection.onInvoke = (_, _) async => const <Object?>[];
+      await feed.connect();
+
+      await feed.joinLine(pocLine105Id, Direction.outbound);
+      await pumpEventQueue();
+
+      expect(snapshots.single.buses, isEmpty);
+    });
+
+    test(
+      'throws a FormatException if JoinLine does not return a list',
+      () async {
+        createFeed();
+        connection.onInvoke = (_, _) async => {'busId': pocBus1Id};
+        await feed.connect();
+
+        await expectLater(
+          feed.joinLine(pocLine105Id, Direction.outbound),
+          throwsFormatException,
+        );
+        expect(snapshots, isEmpty);
+      },
+    );
+
+    test('leaveLine calls LeaveLine and stops emitting the line', () async {
+      createFeed();
+      await feed.connect();
+      await feed.joinLine(pocLine105Id, Direction.outbound);
+
+      await feed.leaveLine(pocLine105Id, Direction.outbound);
+      connection.emit('BusMoved', [_busMovedJson()]);
+      await pumpEventQueue();
+
+      expect(connection.callsTo('LeaveLine'), [
+        [pocLine105Id, 'Outbound'],
+      ]);
+      expect(moves, isEmpty);
+    });
+
+    test('leaveLine of a line never joined does not call the hub', () async {
+      createFeed();
+      await feed.connect();
+
+      await feed.leaveLine(pocLine105Id, Direction.inbound);
+
+      expect(connection.callsTo('LeaveLine'), isEmpty);
+    });
+
+    test('a failed LeaveLine is recorded, not thrown', () async {
+      createFeed();
+      await feed.connect();
+      await feed.joinLine(pocLine105Id, Direction.outbound);
+      const error = RealtimeException('Falló LeaveLine');
+      connection.onInvoke = (_, _) => Future.error(error);
+
+      await feed.leaveLine(pocLine105Id, Direction.outbound);
+
+      expect(feed.lastError, error);
+    });
+  });
+
+  group('SignalRLiveFeed BusMoved', () {
+    test('emits BusMoved for a joined line and direction', () async {
+      createFeed();
+      await feed.connect();
+      await feed.joinLine(pocLine105Id, Direction.outbound);
+
+      connection.emit('BusMoved', [_busMovedJson()]);
+      await pumpEventQueue();
+
+      expect(moves, [
+        BusMoved(
+          busId: pocBus1Id,
+          lineId: pocLine105Id,
+          direction: Direction.outbound,
+          lat: -17.3935,
+          lng: -66.1570,
+          speedKmh: 23.4,
+          heading: 270,
+          recordedAt: DateTime.utc(2026, 12, 3, 14, 5, 10, 123),
+        ),
+      ]);
+    });
+
+    test('emits BusMoved with unknown speed and heading', () async {
+      createFeed();
+      await feed.connect();
+      await feed.joinLine(pocLine105Id, Direction.outbound);
+
+      connection.emit('BusMoved', [
+        _busMovedJson()
+          ..remove('speedKmh')
+          ..['heading'] = null,
+      ]);
+      await pumpEventQueue();
+
+      expect(moves.single.speedKmh, isNull);
+      expect(moves.single.heading, isNull);
+    });
+
+    test('ignores BusMoved of the other direction or another line', () async {
+      createFeed();
+      await feed.connect();
+      await feed.joinLine(pocLine105Id, Direction.outbound);
+
+      connection
+        ..emit('BusMoved', [_busMovedJson(direction: 'Inbound')])
+        ..emit('BusMoved', [
+          _busMovedJson(lineId: '00000000-0000-0000-0000-000000000999'),
+        ]);
+      await pumpEventQueue();
+
+      expect(moves, isEmpty);
+    });
+
+    test('records a malformed BusMoved without emitting it', () async {
+      createFeed();
+      await feed.connect();
+      await feed.joinLine(pocLine105Id, Direction.outbound);
+
+      connection.emit('BusMoved', [_busMovedJson(direction: 'Norte')]);
+      connection.emit('BusMoved', ['no es un objeto']);
+      await pumpEventQueue();
+
+      expect(moves, isEmpty);
+      expect(feed.lastError, isFormatException);
+    });
+
+    test('ignores BusMoved without arguments', () async {
+      createFeed();
+      await feed.connect();
+      await feed.joinLine(pocLine105Id, Direction.outbound);
+
+      connection.emit('BusMoved', const []);
+      await pumpEventQueue();
+
+      expect(moves, isEmpty);
+      expect(feed.lastError, isNull);
+    });
+  });
+
+  group('SignalRLiveFeed reconnection', () {
+    test('reconnects after a drop and calls JoinLine again', () async {
+      createFeed();
+      await feed.joinLine(pocLine105Id, Direction.outbound);
+      await feed.joinLine(pocLine105Id, Direction.inbound);
+      await feed.connect();
+      await pumpEventQueue();
+      expect(snapshots, hasLength(2));
+
+      connection.drop('socket cerrado');
+      await pumpEventQueue();
+
+      expect(connection.startCount, 2);
+      expect(feed.status, LiveFeedStatus.connected);
+      expect(feed.reconnectCount, 1);
+      expect(feed.lastError, 'socket cerrado');
+      expect(connection.callsTo('JoinLine'), [
+        [pocLine105Id, 'Outbound'],
+        [pocLine105Id, 'Inbound'],
+        [pocLine105Id, 'Outbound'],
+        [pocLine105Id, 'Inbound'],
+      ]);
+      expect(snapshots.map((s) => s.direction), [
+        Direction.outbound,
+        Direction.inbound,
+        Direction.outbound,
+        Direction.inbound,
+      ]);
+    });
+
+    test('reports reconnecting while the connection is down', () async {
+      createFeed(
+        const ReconnectPolicy(
+          initialDelays: [],
+          steadyDelay: Duration(hours: 1),
+        ),
+      );
+      await feed.connect();
+
+      connection.drop();
+      await pumpEventQueue();
+
+      expect(feed.status, LiveFeedStatus.reconnecting);
+      expect(statuses, [
+        LiveFeedStatus.connecting,
+        LiveFeedStatus.connected,
+        LiveFeedStatus.reconnecting,
+      ]);
+    });
+
+    test('counts every restored connection', () async {
+      createFeed();
+      await feed.joinLine(pocLine105Id, Direction.outbound);
+      await feed.connect();
+
+      for (var i = 0; i < 3; i++) {
+        connection.drop();
+        await pumpEventQueue();
+      }
+
+      expect(feed.reconnectCount, 3);
+      expect(connection.callsTo('JoinLine'), hasLength(4));
+      expect(statuses, [
+        LiveFeedStatus.connecting,
+        LiveFeedStatus.connected,
+        for (var i = 0; i < 3; i++) ...[
+          LiveFeedStatus.reconnecting,
+          LiveFeedStatus.connected,
+        ],
+      ]);
+    });
+
+    test('does not rejoin a line left before the drop', () async {
+      createFeed();
+      await feed.joinLine(pocLine105Id, Direction.outbound);
+      await feed.joinLine(pocLine105Id, Direction.inbound);
+      await feed.connect();
+      await feed.leaveLine(pocLine105Id, Direction.inbound);
+      connection.invocations.clear();
+
+      connection.drop();
+      await pumpEventQueue();
+
+      expect(connection.callsTo('JoinLine'), [
+        [pocLine105Id, 'Outbound'],
+      ]);
+    });
+
+    test('keeps rejoining the other lines if one JoinLine fails', () async {
+      createFeed();
+      await feed.joinLine(pocLine105Id, Direction.outbound);
+      await feed.joinLine(pocLine105Id, Direction.inbound);
+      await feed.connect();
+      await pumpEventQueue();
+      snapshots.clear();
+      connection.onInvoke = (method, args) async => args[1] == 'Outbound'
+          ? 'no es una lista'
+          : [_busMovedJson(direction: 'Inbound')];
+
+      connection.drop();
+      await pumpEventQueue();
+
+      expect(feed.status, LiveFeedStatus.connected);
+      expect(feed.lastError, isFormatException);
+      expect(snapshots.single.direction, Direction.inbound);
+    });
+
+    test('retries a failed first connection following the policy', () async {
+      createFeed(
+        const ReconnectPolicy(
+          initialDelays: [Duration.zero, Duration.zero],
+          steadyDelay: Duration(hours: 1),
+        ),
+      );
+      const error = RealtimeException('No se pudo conectar al hub');
+      connection.startErrors.addAll([error, error, error]);
+
+      await feed.connect();
+      await pumpEventQueue();
+
+      // The direct attempt plus the two zero-delay retries; the next one
+      // waits for the steady delay.
+      expect(connection.startCount, 3);
+      expect(feed.status, LiveFeedStatus.connecting);
+      expect(statuses, [LiveFeedStatus.connecting]);
+      expect(feed.lastError, error);
+    });
+
+    test('reconnectNow skips the pending wait', () async {
+      createFeed(
+        const ReconnectPolicy(
+          initialDelays: [Duration(hours: 1)],
+          steadyDelay: Duration(hours: 1),
+        ),
+      );
+      connection.startErrors.add(const RealtimeException('sin red'));
+      await feed.joinLine(pocLine105Id, Direction.outbound);
+      await feed.connect();
+      expect(feed.status, LiveFeedStatus.connecting);
+
+      await feed.reconnectNow();
+      await pumpEventQueue();
+
+      expect(connection.startCount, 2);
+      expect(feed.status, LiveFeedStatus.connected);
+      // The first connection that works is not a reconnection.
+      expect(feed.reconnectCount, 0);
+      expect(snapshots, hasLength(1));
+    });
+
+    test('keeps retrying after a drop until a start succeeds', () async {
+      createFeed();
+      await feed.joinLine(pocLine105Id, Direction.outbound);
+      await feed.connect();
+      const error = RealtimeException('sin red');
+      connection.startErrors.addAll([error, error]);
+
+      connection.drop();
+      await pumpEventQueue();
+
+      expect(connection.startCount, 4);
+      expect(feed.status, LiveFeedStatus.connected);
+      expect(feed.reconnectCount, 1);
+      expect(statuses, [
+        LiveFeedStatus.connecting,
+        LiveFeedStatus.connected,
+        LiveFeedStatus.reconnecting,
+        LiveFeedStatus.connected,
+      ]);
+      expect(connection.callsTo('JoinLine'), hasLength(2));
+    });
+
+    test('disconnect cancels a pending retry', () async {
+      createFeed(
+        const ReconnectPolicy(
+          initialDelays: [Duration(milliseconds: 20)],
+          steadyDelay: Duration(milliseconds: 20),
+        ),
+      );
+      await feed.connect();
+      connection.drop();
+      await pumpEventQueue();
+      expect(feed.status, LiveFeedStatus.reconnecting);
+
+      await feed.disconnect();
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+
+      expect(connection.startCount, 1);
+      expect(feed.status, LiveFeedStatus.disconnected);
+    });
+
+    test('connect after disconnect joins the lines again', () async {
+      createFeed();
+      await feed.joinLine(pocLine105Id, Direction.outbound);
+      await feed.connect();
+      await feed.disconnect();
+
+      await feed.connect();
+      await pumpEventQueue();
+
+      expect(connection.callsTo('JoinLine'), hasLength(2));
+      expect(feed.reconnectCount, 1);
+      expect(statuses, [
+        LiveFeedStatus.connecting,
+        LiveFeedStatus.connected,
+        LiveFeedStatus.disconnected,
+        LiveFeedStatus.reconnecting,
+        LiveFeedStatus.connected,
+      ]);
+    });
+  });
+
+  group('SignalRLiveFeed stuck or stopped connections', () {
+    test('a start that never completes fails and is retried', () async {
+      final gate = Completer<void>();
+      connection.startGate = gate;
+      feed = SignalRLiveFeed(
+        connection: connection,
+        policy: const ReconnectPolicy(
+          initialDelays: [Duration(milliseconds: 10)],
+          steadyDelay: Duration(milliseconds: 10),
+        ),
+        startTimeout: const Duration(milliseconds: 20),
+      );
+      created = true;
+      final failures = <ConnectionFailure>[];
+      subscriptions = [feed.connectionFailures.listen(failures.add)];
+
+      await feed.connect();
+      // Broadcast events arrive on a later microtask.
+      await Future<void>.delayed(Duration.zero);
+
+      expect(failures.single.error, isA<RealtimeException>());
+      expect(
+        (failures.single.error as RealtimeException).message,
+        contains('Tiempo de espera agotado'),
+      );
+      expect(failures.single.retryIn, const Duration(milliseconds: 10));
+      expect(feed.status, LiveFeedStatus.connecting);
+
+      // The stuck attempt was abandoned; the retry gets a working start.
+      connection.startGate = null;
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(connection.startCount, 2);
+      expect(feed.status, LiveFeedStatus.connected);
+      gate.complete();
+    });
+
+    test('reconnectNow after a stuck attempt is not blocked forever', () async {
+      connection.startGate = Completer<void>();
+      feed = SignalRLiveFeed(
+        connection: connection,
+        policy: const ReconnectPolicy(
+          initialDelays: [],
+          steadyDelay: Duration(minutes: 5),
+        ),
+        startTimeout: const Duration(milliseconds: 20),
+      );
+      created = true;
+
+      await feed.connect();
+      expect(feed.status, LiveFeedStatus.connecting);
+
+      connection.startGate = null;
+      await feed.reconnectNow();
+
+      expect(feed.status, LiveFeedStatus.connected);
+    });
+
+    test('disconnect followed by reconnectNow connects again', () async {
+      createFeed();
+      await feed.joinLine(pocLine105Id, Direction.outbound);
+      await feed.connect();
+      expect(feed.status, LiveFeedStatus.connected);
+
+      await feed.disconnect();
+      expect(feed.status, LiveFeedStatus.disconnected);
+
+      await feed.reconnectNow();
+      await pumpEventQueue();
+
+      expect(feed.status, LiveFeedStatus.connected);
+      expect(connection.startCount, 2);
+      expect(connection.callsTo('JoinLine'), hasLength(2));
+      expect(snapshots, hasLength(2));
+    });
+
+    test('reports a lost connection with the delay of the retry', () async {
+      createFeed();
+      final failures = <ConnectionFailure>[];
+      subscriptions.add(feed.connectionFailures.listen(failures.add));
+      await feed.connect();
+
+      connection.drop('red caída');
+      await pumpEventQueue();
+
+      expect(failures.single.error, 'red caída');
+      expect(failures.single.retryIn, Duration.zero);
+    });
+
+    test('a requested disconnect reports no failure', () async {
+      createFeed();
+      final failures = <ConnectionFailure>[];
+      subscriptions.add(feed.connectionFailures.listen(failures.add));
+      await feed.connect();
+
+      await feed.disconnect();
+      await pumpEventQueue();
+
+      expect(failures, isEmpty);
+    });
+  });
+}

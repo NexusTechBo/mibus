@@ -45,11 +45,14 @@ Uso anónimo. Favoritos (líneas, lugares "Casa"/"Trabajo") guardados en el celu
 | Mis turnos | Resumen de hoy (vueltas, horas, km), semana, turnos anteriores |
 
 ### Ubicación en segundo plano
-- Librería: `flutter_background_geolocation` (requiere licencia de pago para Android en producción) o alternativa con servicio en primer plano propio. Decidir en el hito de la app del chofer.
+- Librería (Hito 1, en validación de campo): **`flutter_foreground_task` + `geolocator`**, con servicio en primer plano de tipo `location`; el GPS corre en el isolate del servicio (`chofer/lib/src/tracking/`). Plan B: `flutter_background_geolocation` (Transistor, licencia de pago en Android release). Si el stream de GPS falla o pasa 30 s sin lecturas, se reinicia.
 - Servicio en primer plano con notificación persistente "MiBus está compartiendo tu ubicación" mientras el turno está activo. **Al terminar el turno se detiene todo envío.**
 - Frecuencia: ~5 s en movimiento, ~30 s detenido; filtrar posiciones con precisión > 50 m.
-- **Sin señal:** guardar posiciones en una cola local (SQLite) y enviarlas en lote al reconectar.
-- Pedir permisos en orden: ubicación → "todo el tiempo" → notificaciones → excluir de optimización de batería, explicando cada paso.
+- **Sin señal:** guardar posiciones en una cola local y enviarlas en lote al reconectar. En la PoC (Hito 1) la cola es en memoria (tope 720); en el Hito 5 pasa a SQLite para sobrevivir a que el sistema mate el proceso. Detalle de cola, lotes y errores en `02-arquitectura.md`.
+- Pedir permisos en orden: ubicación → notificaciones → "todo el tiempo" (opcional; el Hito 1 mide si hace falta) → excluir de optimización de batería, explicando cada paso. Los pasos opcionales se ofrecen una vez por ejecución.
+- Notificación persistente de la PoC: "Última posición hace N s · Pendientes: N", actualizada cada ~15 s.
+- **Pruebas de campo (PoC):** el chofer escribe un CSV por sesión que se saca con `adb pull /sdcard/Android/data/com.example.mibus_chofer/files/poc/`.
+- Configuración por `--dart-define`: `MIBUS_API_URL` (en `mibus_core`, por defecto `http://10.0.2.2:5080`), y en el chofer `MIBUS_TRANSPORT=http|signalr` y `MIBUS_DEVICE_TOKEN=poc-bus-1|poc-bus-2`.
 
 ### Diseño para el chofer
 - Fondo claro y alto contraste (se usa bajo el sol); textos y botones grandes (mínimo 48 dp, idealmente 64+).
