@@ -5,47 +5,30 @@ import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'tracking_stats.dart';
 import 'tracking_task_handler.dart';
 
-/// A failed start or stop of the tracking service.
 final class TrackingServiceException implements Exception {
-  /// Creates an exception with a [message] for the UI.
   const TrackingServiceException(this.message);
 
-  /// A short description in Spanish.
   final String message;
 
   @override
   String toString() => message;
 }
 
-/// Controls the tracking foreground service from the UI isolate.
 abstract interface class TrackingService {
-  /// The stats sent by the running service.
   Stream<TrackingStats> get stats;
 
-  /// Whether the service is running.
   Future<bool> isRunning();
 
-  /// Starts the service.
-  ///
-  /// Throws a [TrackingServiceException] if Android refuses to start it.
   Future<void> start();
 
-  /// Stops the service; it stops sending positions right away.
   Future<void> stop();
 
-  /// Asks the running service to send its stats now.
   void requestStats();
 
-  /// Stops listening to the service (the service keeps running).
   void dispose();
 }
 
-/// A [TrackingService] backed by `flutter_foreground_task`.
-///
-/// Call `FlutterForegroundTask.initCommunicationPort()` in `main` before
-/// creating it.
 final class ForegroundTrackingService implements TrackingService {
-  /// Configures the plugin and starts listening to the service.
   ForegroundTrackingService() {
     FlutterForegroundTask.init(
       androidNotificationOptions: AndroidNotificationOptions(
@@ -62,11 +45,9 @@ final class ForegroundTrackingService implements TrackingService {
         playSound: false,
       ),
       foregroundTaskOptions: ForegroundTaskOptions(
-        // Notification and stats refresh; the GPS has its own 5 s interval.
         eventAction: ForegroundTaskEventAction.repeat(15000),
         autoRunOnBoot: false,
         autoRunOnMyPackageReplaced: false,
-        // Keeps the CPU awake with the screen off so timers and sends run.
         allowWakeLock: true,
         allowWifiLock: false,
       ),
@@ -74,7 +55,6 @@ final class ForegroundTrackingService implements TrackingService {
     FlutterForegroundTask.addTaskDataCallback(_onData);
   }
 
-  /// The id of the service notification.
   static const int serviceId = 105;
 
   final _stats = StreamController<TrackingStats>.broadcast();
@@ -121,8 +101,6 @@ final class ForegroundTrackingService implements TrackingService {
     if (!TrackingStats.isStatsMessage(data) || _stats.isClosed) return;
     try {
       _stats.add(TrackingStats.fromMap(data as Map<Object?, Object?>));
-    } on FormatException {
-      // Ignore messages from an older version of the service.
-    }
+    } on FormatException catch (_) {}
   }
 }

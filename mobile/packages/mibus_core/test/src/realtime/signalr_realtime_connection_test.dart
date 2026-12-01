@@ -8,10 +8,6 @@ import 'package:signalr_netcore/signalr_client.dart';
 
 const _recordSeparator = '\u001e';
 
-/// The transport under a real `HubConnection`, driven by the test.
-///
-/// Answers the SignalR handshake so `start()` completes, unless
-/// [startGate] holds it.
 final class _FakeTransportConnection extends IConnection {
   Completer<void>? startGate;
   int stopCount = 0;
@@ -27,9 +23,6 @@ final class _FakeTransportConnection extends IConnection {
   Future<void> send(Object? data) async {
     if (_handshakeDone) return;
     _handshakeDone = true;
-    // Empty handshake response = success. Answer on a later event-loop
-    // turn, as a network would: HubConnection starts waiting for it only
-    // after send() returns.
     Timer.run(() => onreceive?.call('{}$_recordSeparator'));
   }
 
@@ -39,7 +32,6 @@ final class _FakeTransportConnection extends IConnection {
     onclose?.call(error: error);
   }
 
-  /// Simulates the server calling the client method [target].
   void serverInvokes(String target, List<Object?> arguments) {
     final args = arguments.map((a) => a is String ? '"$a"' : '$a').join(',');
     onreceive?.call(
@@ -47,7 +39,6 @@ final class _FakeTransportConnection extends IConnection {
     );
   }
 
-  /// Simulates the server closing the transport.
   void drop() => onclose?.call(error: Exception('conexión perdida'));
 }
 
@@ -57,7 +48,6 @@ void main() {
   late SignalRRealtimeConnection connection;
   late List<Object?> closes;
 
-  /// Configures the transport of the next `HubConnection` built.
   void Function(_FakeTransportConnection)? nextTransportSetup;
 
   setUp(() {
@@ -120,7 +110,6 @@ void main() {
       );
       expect(connection.isConnected, isFalse);
 
-      // The next attempt uses a fresh connection and succeeds.
       await connection.start();
       expect(hubs, hasLength(2));
       expect(connection.isConnected, isTrue);

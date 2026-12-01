@@ -59,7 +59,7 @@ void main() {
 
   setUp(() {
     gps = FakeGps();
-    transport = FakeTransport(name: 'HTTP');
+    transport = FakeTransport(name: 'SignalR');
     log = RecordingLog();
     clock = FakeClock(_t0);
     emitted = [];
@@ -74,7 +74,7 @@ void main() {
       expect(session.sessionId, _sessionId);
       expect(session.isRunning, isFalse);
       expect(session.stats.sessionId, _sessionId);
-      expect(session.stats.transport, 'HTTP');
+      expect(session.stats.transport, 'SignalR');
       expect(session.stats.startedAt, _t0);
       expect(session.stats.csvPath, '/datos/poc.csv');
     });

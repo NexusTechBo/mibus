@@ -48,7 +48,6 @@ void main() {
       const policy = BackoffPolicy();
       final random = ConstantRandom(doubleValue: 0);
 
-      // 8 s × 0.8 and 16 s × 0.8.
       expect(policy.delayFor(3, random), const Duration(milliseconds: 6400));
       expect(policy.delayFor(4, random), const Duration(milliseconds: 12800));
     });
@@ -57,7 +56,6 @@ void main() {
       const policy = BackoffPolicy();
       final random = ConstantRandom(doubleValue: 1);
 
-      // 4 s × 1.2 and 16 s × 1.2.
       expect(policy.delayFor(2, random), const Duration(milliseconds: 4800));
       expect(policy.delayFor(4, random), const Duration(milliseconds: 19200));
     });

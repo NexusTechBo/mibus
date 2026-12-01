@@ -24,7 +24,6 @@ final _batch = PositionBatch(
   ],
 );
 
-/// A minimal hub connection for the driver transport.
 final class _FakeConnection implements RealtimeConnection {
   bool connected = false;
   int startCount = 0;
@@ -271,8 +270,6 @@ final class _FailingStopConnection extends _FakeConnection {
 
 const _recordSeparator = '';
 
-/// The transport under a real `HubConnection`: completes the handshake and
-/// answers every `SendPositions` with a confirmation of seq 1842.
 final class _HubTransport extends IConnection {
   bool _handshakeDone = false;
 
@@ -299,7 +296,6 @@ final class _HubTransport extends IConnection {
         },
       });
     }
-    // Answer on a later turn, as a network would.
     Timer.run(() => onreceive?.call('$reply$_recordSeparator'));
   }
 

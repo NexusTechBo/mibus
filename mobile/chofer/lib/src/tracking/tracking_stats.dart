@@ -1,10 +1,4 @@
-/// Counters of a tracking session, shown on the proof of concept screen.
-///
-/// Travels from the service isolate to the UI as a map of primitives
-/// ([toMap] and [fromMap]), the only kind of data
-/// `FlutterForegroundTask.sendDataToMain` accepts.
 final class TrackingStats {
-  /// Creates a snapshot of the counters.
   const TrackingStats({
     required this.sessionId,
     required this.transport,
@@ -23,9 +17,6 @@ final class TrackingStats {
     this.csvPath,
   });
 
-  /// Rebuilds the counters from [toMap].
-  ///
-  /// Throws a [FormatException] if [map] is not a stats message.
   factory TrackingStats.fromMap(Map<Object?, Object?> map) {
     T read<T>(String key) {
       final value = map[key];
@@ -59,60 +50,41 @@ final class TrackingStats {
     );
   }
 
-  /// The id of the tracking session (one per service start).
   final String sessionId;
 
-  /// The transport name (`HTTP` or `SignalR`).
   final String transport;
 
-  /// When the session started, in UTC.
   final DateTime startedAt;
 
-  /// Positions included in send attempts, counting resends.
   final int sent;
 
-  /// Positions confirmed by the server and removed from the queue.
   final int confirmed;
 
-  /// Positions waiting in the queue.
   final int pending;
 
-  /// Failed send attempts, including rejected batches.
   final int errors;
 
-  /// Positions discarded because the server rejected their batch as
-  /// invalid (HTTP 400 or a hub validation error).
   final int rejected;
 
-  /// GPS readings discarded for accuracy worse than 50 m.
   final int discardedInaccurate;
 
-  /// Positions dropped because the queue was full.
   final int droppedOverflow;
 
-  /// Times the GPS stream was restarted after an error or a stall.
   final int gpsRestarts;
 
-  /// When the last accepted GPS reading was taken, in UTC.
   final DateTime? lastFixAt;
 
-  /// The last error (send or GPS), in Spanish.
   final String? lastError;
 
-  /// When [lastError] happened, in UTC.
   final DateTime? lastErrorAt;
 
-  /// Where the session's CSV file is, for `adb pull`.
   final String? csvPath;
 
-  /// The marker of a stats message in [toMap].
   static const String messageType = 'stats';
 
-  /// Whether [data] received from the service is a stats message.
   static bool isStatsMessage(Object? data) =>
       data is Map && data['type'] == messageType;
 
-  /// Returns a copy with the given fields replaced.
   TrackingStats copyWith({
     int? sent,
     int? confirmed,
@@ -144,7 +116,6 @@ final class TrackingStats {
     csvPath: csvPath ?? this.csvPath,
   );
 
-  /// The counters as a map of primitives.
   Map<String, Object?> toMap() => {
     'type': messageType,
     'sessionId': sessionId,
@@ -165,8 +136,6 @@ final class TrackingStats {
   };
 }
 
-/// The text of the persistent notification, for example
-/// `Última posición hace 4 s · Pendientes: 0`.
 String trackingNotificationText(TrackingStats stats, DateTime now) {
   final lastFixAt = stats.lastFixAt;
   final fix = lastFixAt == null

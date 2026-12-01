@@ -1,9 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mibus_core/mibus_core.dart';
 
-/// Largest and smallest values of a 64-bit `int` on the Dart VM.
-///
-/// Written as literals instead of `1 << 63` so the intent is explicit.
 const _maxInt = 9223372036854775807;
 const _minInt = -9223372036854775808;
 
@@ -86,8 +83,6 @@ void main() {
       });
 
       test('formats the minimum int without throwing', () {
-        // `_minInt.abs()` overflows on the VM; the implementation must not
-        // rely on it.
         expect(formatBs(_minInt), '-Bs 92.233.720.368.547.758,08');
       });
     });

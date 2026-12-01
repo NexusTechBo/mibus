@@ -2,23 +2,9 @@ import 'package:mibus_core/mibus_core.dart';
 
 import 'position_transport.dart';
 
-/// Sends positions with `SendPositions` on the tracking hub (option A).
-///
-/// Opens the connection lazily on the first send and again on the next
-/// send after it drops; the sender's backoff paces the retries. The device
-/// token travels as `access_token` in the WebSocket URL.
-///
-/// It has no timeout of its own: the sender owns it and calls [reset] when
-/// a send takes too long, which closes the connection so the next send
-/// opens a fresh one instead of reusing a dead socket.
-///
-/// Only a hub error carrying [invalidPayloadMarker] (`invalid-batch:`)
-/// rejects the batch; any other hub error is retried.
 final class SignalRPositionTransport implements PositionTransport {
-  /// Creates a transport over [connection].
   SignalRPositionTransport({required this._connection});
 
-  /// Creates a transport to the tracking hub of the backend at [baseUri].
   factory SignalRPositionTransport.forBackend({
     required Uri baseUri,
     required String deviceToken,
@@ -66,8 +52,6 @@ final class SignalRPositionTransport implements PositionTransport {
   Future<void> close() async {
     try {
       await _connection.stop();
-    } on RealtimeException {
-      // Closing is best effort.
-    }
+    } on RealtimeException catch (_) {}
   }
 }

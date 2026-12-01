@@ -8,16 +8,9 @@ import '../permissions/permission_flow.dart';
 import '../tracking/tracking_stats.dart';
 import 'chofer_poc_controller.dart';
 
-/// The driver's proof of concept screen (Hito 1).
-///
-/// Starts and stops the tracking service and shows the counters sent from
-/// the service isolate. High contrast and large touch targets, since it is
-/// used outdoors.
 class PocScreen extends StatefulWidget {
-  /// Creates the screen.
   const PocScreen({super.key, required this.controller});
 
-  /// The state and actions of the screen.
   final ChoferPocController controller;
 
   @override
@@ -31,7 +24,6 @@ class _PocScreenState extends State<PocScreen> {
   void initState() {
     super.initState();
     unawaited(widget.controller.init());
-    // Coming back from the system settings may have changed permissions.
     _lifecycle = AppLifecycleListener(
       onResume: () => unawaited(widget.controller.refreshPermissions()),
     );
@@ -83,7 +75,6 @@ class _PocScreenState extends State<PocScreen> {
               _StartStopButton(
                 running: controller.isRunning,
                 busy: controller.isBusy,
-                enabled: configuredTransport != null,
                 onStart: () => controller.start(_explain),
                 onStop: controller.stop,
               ),
@@ -107,7 +98,6 @@ class _PocScreenState extends State<PocScreen> {
 class _ConfigCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final transport = configuredTransport;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -120,10 +110,7 @@ class _ConfigCard extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             _Row(label: 'Servidor', value: mibusApiUrl),
-            _Row(
-              label: 'Transporte',
-              value: transport?.label ?? 'Inválido: "$transportSetting"',
-            ),
+            const _Row(label: 'Transporte', value: 'SignalR'),
             const _Row(label: 'Token', value: deviceToken),
           ],
         ),
@@ -177,14 +164,12 @@ class _StartStopButton extends StatelessWidget {
   const _StartStopButton({
     required this.running,
     required this.busy,
-    required this.enabled,
     required this.onStart,
     required this.onStop,
   });
 
   final bool running;
   final bool busy;
-  final bool enabled;
   final VoidCallback onStart;
   final VoidCallback onStop;
 
@@ -199,7 +184,7 @@ class _StartStopButton extends StatelessWidget {
           foregroundColor: running ? colors.onError : colors.onPrimary,
           textStyle: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
         ),
-        onPressed: busy || !enabled ? null : (running ? onStop : onStart),
+        onPressed: busy ? null : (running ? onStop : onStart),
         child: Text(
           busy
               ? 'Espera…'

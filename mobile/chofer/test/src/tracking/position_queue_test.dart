@@ -5,7 +5,6 @@ const _sessionId = '3f2b8c1e-9a4d-4e7f-b2c6-1d0e5a7f9b3c';
 
 final _t0 = DateTime.utc(2026, 12, 3, 14, 5, 10);
 
-/// Adds [count] positions, 5 s apart, and returns their seq.
 List<int> _fill(PositionQueue queue, int count) => [
   for (var i = 0; i < count; i++)
     queue
@@ -228,7 +227,7 @@ void main() {
 
       test('still works by seq after old positions were dropped', () {
         final queue = PositionQueue(sessionId: _sessionId, capacity: 3);
-        _fill(queue, 5); // Keeps 3, 4, 5.
+        _fill(queue, 5);
 
         expect(queue.acknowledge(4).map((p) => p.seq), [3, 4]);
         expect(queue.pending.map((p) => p.seq), [5]);

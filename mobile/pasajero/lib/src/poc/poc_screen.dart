@@ -5,16 +5,9 @@ import 'package:mibus_core/mibus_core.dart';
 
 import 'pasajero_poc_controller.dart';
 
-/// The passenger's proof of concept screen (Hito 1).
-///
-/// Shows the buses of line 105 in the selected direction with the age of
-/// their last position, the connection state, the reconnection count and
-/// an event log.
 class PocScreen extends StatefulWidget {
-  /// Creates the screen.
   const PocScreen({super.key, required this.controller});
 
-  /// The state and actions of the screen.
   final PasajeroPocController controller;
 
   @override
@@ -43,7 +36,6 @@ class _PocScreenState extends State<PocScreen> {
     );
   }
 
-  /// Refreshes the "hace N s" ages once per second while visible.
   void _startTicker() {
     _ticker ??= Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});

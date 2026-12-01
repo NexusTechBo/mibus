@@ -7,19 +7,7 @@ import 'live_feed.dart';
 import 'realtime_connection.dart';
 import 'reconnect_policy.dart';
 
-/// A [LiveFeed] over the SignalR tracking hub.
-///
-/// Reconnection is handled here, not by `signalr_netcore`, so it also
-/// covers a failed first connection and follows [ReconnectPolicy]. After
-/// every reconnection it calls `JoinLine` again for each joined line (the
-/// server forgets groups when a connection drops) and emits the returned
-/// snapshot.
 final class SignalRLiveFeed implements LiveFeed {
-  /// Creates a feed over [connection].
-  ///
-  /// [startTimeout] is a safety net on top of the connection's own timeout:
-  /// if a connection attempt does not finish in time, it counts as failed
-  /// and the retry policy goes on.
   SignalRLiveFeed({
     required this._connection,
     this._policy = const ReconnectPolicy(),
@@ -29,7 +17,6 @@ final class SignalRLiveFeed implements LiveFeed {
     _connection.onClose(_onClosed);
   }
 
-  /// Creates a feed connected anonymously to the backend at [baseUri].
   factory SignalRLiveFeed.forBackend(Uri baseUri) => SignalRLiveFeed(
     connection: SignalRRealtimeConnection.trackingHub(baseUri),
   );
@@ -37,7 +24,6 @@ final class SignalRLiveFeed implements LiveFeed {
   final RealtimeConnection _connection;
   final ReconnectPolicy _policy;
 
-  /// How long a connection attempt may take before it counts as failed.
   final Duration startTimeout;
 
   final _connectionFailures = StreamController<ConnectionFailure>.broadcast();
@@ -129,8 +115,6 @@ final class SignalRLiveFeed implements LiveFeed {
     try {
       await _connection.invoke('LeaveLine', [lineId, direction.wireName]);
     } on RealtimeException catch (error) {
-      // Not fatal: the server drops the group when the connection closes,
-      // and events of lines no longer joined are filtered out.
       _lastError = error;
     }
   }
@@ -163,12 +147,10 @@ final class SignalRLiveFeed implements LiveFeed {
         'Tiempo de espera agotado al conectar (${startTimeout.inSeconds} s)',
         error,
       );
-      // Drop the stuck attempt so the next one starts clean.
       unawaited(_connection.stop().catchError((Object _) {}));
     } catch (error) {
       failure = error;
     } finally {
-      // Never leave _starting set: a stuck flag would block every retry.
       _starting = false;
     }
     if (failure != null) {
@@ -177,7 +159,6 @@ final class SignalRLiveFeed implements LiveFeed {
       return;
     }
     if (!_wanted || _disposed) {
-      // disconnect() was called while connecting.
       await _connection.stop().catchError((Object _) {});
       _setStatus(LiveFeedStatus.disconnected);
       return;
@@ -195,8 +176,6 @@ final class SignalRLiveFeed implements LiveFeed {
       try {
         await _join(lineId, direction);
       } on Exception catch (error) {
-        // If the connection dropped, _onClosed schedules the retry and the
-        // next connection joins again.
         _lastError = error;
       }
     }
@@ -241,9 +220,6 @@ final class SignalRLiveFeed implements LiveFeed {
       _setStatus(LiveFeedStatus.disconnected);
       return;
     }
-    // Only an open connection starts a new retry cycle; the close of a
-    // failed or abandoned attempt is already handled by _tryStart and must
-    // not reset the backoff.
     if (_status != LiveFeedStatus.connected) return;
     _attempt = 0;
     _scheduleRetry(failure: error ?? 'el servidor cerró la conexión');

@@ -11,8 +11,6 @@ import 'fakes.dart';
 
 const _sessionId = '3f2b8c1e-9a4d-4e7f-b2c6-1d0e5a7f9b3c';
 
-/// Short delays without jitter, so retries are fast and exact: 20, 40, 80
-/// and then 80 ms.
 const _fastBackoff = BackoffPolicy(
   minDelay: Duration(milliseconds: 20),
   maxDelay: Duration(milliseconds: 80),
@@ -60,7 +58,6 @@ void main() {
     }
   }
 
-  /// Fails the next sends with [errors], in order, then confirms.
   void failWith(List<Exception> errors) {
     final pending = [...errors];
     transport.handler = (batch) => pending.isEmpty
@@ -344,8 +341,6 @@ void main() {
       const error = TransportException('500', statusCode: 500);
       failWith([error, error, error, error]);
 
-      // The first send starts synchronously inside trigger(); each
-      // nextSend() waits for one retry.
       sender.trigger();
       for (var i = 0; i < 4; i++) {
         await transport.nextSend();
@@ -366,7 +361,6 @@ void main() {
       sender.trigger();
       await pumpEventQueue();
 
-      // ConstantRandom gives 0.5, which means no jitter.
       expect(failures.single.$2, const Duration(seconds: 2));
     });
 
@@ -402,8 +396,6 @@ void main() {
             : FakeTransport.confirmAll(batch);
       };
 
-      // The first send starts synchronously inside trigger(); nextSend()
-      // waits for the retry after the timeout.
       sender.trigger();
       final retry = await transport.nextSend();
       await pumpEventQueue();
@@ -418,7 +410,6 @@ void main() {
       expect(retryIn, const Duration(milliseconds: 20));
       expect(retry.positions.map((p) => p.seq), [1, 2]);
       expect(queue.isEmpty, isTrue);
-      // The sender owns the timeout and resets the transport before retrying.
       expect(transport.resetCount, 1);
     });
 

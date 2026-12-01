@@ -6,9 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mibus_chofer/src/tracking/position_log.dart';
 import 'package:mibus_core/mibus_core.dart';
 
-/// A consumer that holds every chunk until the test releases it, so the
-/// [IOSink] stays busy flushing (the situation that makes a plain `IOSink`
-/// throw `StateError` on `writeln`).
 final class _SlowConsumer implements StreamConsumer<List<int>> {
   final List<int> bytes = [];
   final List<Completer<void>> _gates = [];
@@ -62,7 +59,6 @@ void main() {
       await pumpEventQueue();
       expect(consumer.pendingChunks, 1, reason: 'the flush must be stuck');
 
-      // A plain IOSink would throw StateError here.
       log.record(_position(2), outcome: PositionOutcome.notConfirmed);
       log.record(_position(3), outcome: PositionOutcome.rejected);
       final secondFlush = log.flush();

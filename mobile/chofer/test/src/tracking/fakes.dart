@@ -6,7 +6,6 @@ import 'package:mibus_chofer/src/tracking/position_log.dart';
 import 'package:mibus_chofer/src/tracking/position_transport.dart';
 import 'package:mibus_core/mibus_core.dart';
 
-/// A [Random] that always returns the same values.
 final class ConstantRandom implements Random {
   ConstantRandom({this.intValue = 0, this.doubleValue = 0.5});
 
@@ -23,10 +22,6 @@ final class ConstantRandom implements Random {
   bool nextBool() => intValue.isOdd;
 }
 
-/// A [PositionTransport] whose answers the test controls.
-///
-/// Every call to [send] is recorded in [batches] and answered by
-/// [handler]; by default it confirms the whole batch.
 final class FakeTransport implements PositionTransport {
   FakeTransport({this.name = 'Fake'});
 
@@ -42,7 +37,6 @@ final class FakeTransport implements PositionTransport {
 
   final StreamController<PositionBatch> _calls = StreamController.broadcast();
 
-  /// Confirms every position of [batch].
   static Future<PositionBatchResult> confirmAll(PositionBatch batch) async =>
       PositionBatchResult(
         accepted: batch.positions.length,
@@ -51,7 +45,6 @@ final class FakeTransport implements PositionTransport {
         lastSeq: batch.positions.last.seq,
       );
 
-  /// Completes with the next batch sent.
   Future<PositionBatch> nextSend({
     Duration timeout = const Duration(seconds: 2),
   }) => _calls.stream.first.timeout(timeout);
@@ -70,15 +63,12 @@ final class FakeTransport implements PositionTransport {
   Future<void> close() async => closeCount++;
 }
 
-/// A [GpsSource] fed by the test.
 final class FakeGps implements GpsSource {
   final List<Duration> requestedIntervals = [];
   StreamController<GpsFix>? _controller;
 
-  /// How many times the stream was (re)started.
   int get listenCount => requestedIntervals.length;
 
-  /// Whether someone is listening to the current stream.
   bool get hasListener => _controller?.hasListener ?? false;
 
   @override
@@ -96,7 +86,6 @@ final class FakeGps implements GpsSource {
   Future<void> end() => _controller!.close();
 }
 
-/// A [PositionLog] that keeps the rows in memory.
 final class RecordingLog implements PositionLog {
   RecordingLog({this.location = '/datos/poc.csv'});
 
@@ -127,7 +116,6 @@ final class RecordingLog implements PositionLog {
   Future<void> close() async => closed = true;
 }
 
-/// A clock the test moves by hand.
 final class FakeClock {
   FakeClock(this.current);
 
