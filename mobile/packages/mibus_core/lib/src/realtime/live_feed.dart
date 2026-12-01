@@ -21,6 +21,19 @@ enum LiveFeedStatus {
   final String label;
 }
 
+/// A failed connection attempt (or a lost connection) and the wait before
+/// the next attempt.
+final class ConnectionFailure {
+  /// Creates a failure.
+  const ConnectionFailure({required this.error, required this.retryIn});
+
+  /// Why the attempt failed or the connection closed.
+  final Object error;
+
+  /// How long until the next attempt.
+  final Duration retryIn;
+}
+
 /// The buses of a line and direction at the moment of joining it.
 ///
 /// Every snapshot replaces the previous one for the same line and
@@ -57,6 +70,10 @@ abstract interface class LiveFeed {
 
   /// The changes of [status].
   Stream<LiveFeedStatus> get statusChanges;
+
+  /// Every failed connection attempt or lost connection, with the delay of
+  /// the retry; nothing is emitted for a requested [disconnect].
+  Stream<ConnectionFailure> get connectionFailures;
 
   /// The current connection state.
   LiveFeedStatus get status;

@@ -31,6 +31,13 @@ final class _ManualFeed implements LiveFeed {
   @override
   Stream<LiveFeedStatus> get statusChanges => _status.stream;
 
+  final connectionFailureController =
+      StreamController<ConnectionFailure>.broadcast();
+
+  @override
+  Stream<ConnectionFailure> get connectionFailures =>
+      connectionFailureController.stream;
+
   @override
   LiveFeedStatus get status => LiveFeedStatus.connected;
 
@@ -127,6 +134,46 @@ void main() {
       await pumpEventQueue();
 
       expect(controller.buses.single, latest);
+    });
+  });
+
+  group('PasajeroPocController connection failures', () {
+    late _ManualFeed feed;
+    late PasajeroPocController controller;
+
+    setUp(() async {
+      feed = _ManualFeed();
+      controller = PasajeroPocController(feed: feed, now: () => _t0);
+      await controller.start();
+    });
+
+    tearDown(() => controller.dispose());
+
+    test('logs each failed attempt with its reason and retry delay', () async {
+      feed.connectionFailureController.add(
+        const ConnectionFailure(
+          error: RealtimeException(
+            'Tiempo de espera agotado al conectar (15 s)',
+          ),
+          retryIn: Duration(seconds: 5),
+        ),
+      );
+      await pumpEventQueue();
+
+      expect(
+        controller.log.first.message,
+        'Intento de conexión falló: Tiempo de espera agotado al conectar '
+        '(15 s) · reintento en 5 s',
+      );
+    });
+
+    test('describes an immediate retry', () {
+      expect(
+        connectionFailureText(
+          const ConnectionFailure(error: 'red caída', retryIn: Duration.zero),
+        ),
+        'Intento de conexión falló: red caída · reintento inmediato',
+      );
     });
   });
 }

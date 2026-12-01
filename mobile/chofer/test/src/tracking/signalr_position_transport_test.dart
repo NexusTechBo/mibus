@@ -1,9 +1,13 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mibus_chofer/src/tracking/position_transport.dart';
 import 'package:mibus_chofer/src/tracking/signalr_position_transport.dart';
 import 'package:mibus_core/mibus_core.dart';
+import 'package:signalr_netcore/iconnection.dart';
+import 'package:signalr_netcore/json_hub_protocol.dart';
+import 'package:signalr_netcore/signalr_client.dart';
 
 const _sessionId = '3f2b8c1e-9a4d-4e7f-b2c6-1d0e5a7f9b3c';
 
@@ -227,6 +231,32 @@ void main() {
       expect(failing.stopCalled, isTrue);
     });
   });
+
+  group('SignalRPositionTransport over SignalRRealtimeConnection', () {
+    test('reset followed by a send opens a new HubConnection', () async {
+      final hubs = <HubConnection>[];
+      final transport = SignalRPositionTransport(
+        connection: SignalRRealtimeConnection(
+          hubUri: Uri.parse('http://10.0.2.2:5080/hubs/tracking'),
+          hubFactory: () {
+            final hub = HubConnection(_HubTransport(), null, JsonHubProtocol());
+            hubs.add(hub);
+            return hub;
+          },
+        ),
+      );
+
+      expect((await transport.send(_batch)).lastSeq, 1842);
+      await transport.reset();
+      expect((await transport.send(_batch)).lastSeq, 1842);
+
+      expect(hubs, hasLength(2));
+      expect(identical(hubs[0], hubs[1]), isFalse);
+      expect(hubs[0].state, HubConnectionState.Disconnected);
+      expect(hubs[1].state, HubConnectionState.Connected);
+      await transport.close();
+    });
+  });
 }
 
 final class _FailingStopConnection extends _FakeConnection {
@@ -236,5 +266,45 @@ final class _FailingStopConnection extends _FakeConnection {
   Future<void> stop() async {
     stopCalled = true;
     throw const RealtimeException('No se pudo cerrar la conexión');
+  }
+}
+
+const _recordSeparator = '';
+
+/// The transport under a real `HubConnection`: completes the handshake and
+/// answers every `SendPositions` with a confirmation of seq 1842.
+final class _HubTransport extends IConnection {
+  bool _handshakeDone = false;
+
+  @override
+  Future<void> start({TransferFormat? transferFormat}) async {}
+
+  @override
+  Future<void> send(Object? data) async {
+    final String reply;
+    if (!_handshakeDone) {
+      _handshakeDone = true;
+      reply = '{}';
+    } else {
+      final message = jsonDecode((data! as String).split(_recordSeparator)[0]);
+      if (message is! Map || message['type'] != 1) return;
+      reply = jsonEncode({
+        'type': 3,
+        'invocationId': message['invocationId'],
+        'result': {
+          'accepted': 1,
+          'duplicates': 0,
+          'rejected': 0,
+          'lastSeq': 1842,
+        },
+      });
+    }
+    // Answer on a later turn, as a network would.
+    Timer.run(() => onreceive?.call('$reply$_recordSeparator'));
+  }
+
+  @override
+  Future<void>? stop({Exception? error}) async {
+    onclose?.call(error: error);
   }
 }

@@ -66,6 +66,13 @@ final class _OfflineFeed implements LiveFeed {
   @override
   Stream<LiveFeedStatus> get statusChanges => _status.stream;
 
+  final connectionFailureController =
+      StreamController<ConnectionFailure>.broadcast();
+
+  @override
+  Stream<ConnectionFailure> get connectionFailures =>
+      connectionFailureController.stream;
+
   @override
   LiveFeedStatus get status => LiveFeedStatus.disconnected;
 

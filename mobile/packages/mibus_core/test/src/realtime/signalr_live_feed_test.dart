@@ -567,4 +567,106 @@ void main() {
       ]);
     });
   });
+
+  group('SignalRLiveFeed stuck or stopped connections', () {
+    test('a start that never completes fails and is retried', () async {
+      final gate = Completer<void>();
+      connection.startGate = gate;
+      feed = SignalRLiveFeed(
+        connection: connection,
+        policy: const ReconnectPolicy(
+          initialDelays: [Duration(milliseconds: 10)],
+          steadyDelay: Duration(milliseconds: 10),
+        ),
+        startTimeout: const Duration(milliseconds: 20),
+      );
+      created = true;
+      final failures = <ConnectionFailure>[];
+      subscriptions = [feed.connectionFailures.listen(failures.add)];
+
+      await feed.connect();
+      // Broadcast events arrive on a later microtask.
+      await Future<void>.delayed(Duration.zero);
+
+      expect(failures.single.error, isA<RealtimeException>());
+      expect(
+        (failures.single.error as RealtimeException).message,
+        contains('Tiempo de espera agotado'),
+      );
+      expect(failures.single.retryIn, const Duration(milliseconds: 10));
+      expect(feed.status, LiveFeedStatus.connecting);
+
+      // The stuck attempt was abandoned; the retry gets a working start.
+      connection.startGate = null;
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(connection.startCount, 2);
+      expect(feed.status, LiveFeedStatus.connected);
+      gate.complete();
+    });
+
+    test('reconnectNow after a stuck attempt is not blocked forever', () async {
+      connection.startGate = Completer<void>();
+      feed = SignalRLiveFeed(
+        connection: connection,
+        policy: const ReconnectPolicy(
+          initialDelays: [],
+          steadyDelay: Duration(minutes: 5),
+        ),
+        startTimeout: const Duration(milliseconds: 20),
+      );
+      created = true;
+
+      await feed.connect();
+      expect(feed.status, LiveFeedStatus.connecting);
+
+      connection.startGate = null;
+      await feed.reconnectNow();
+
+      expect(feed.status, LiveFeedStatus.connected);
+    });
+
+    test('disconnect followed by reconnectNow connects again', () async {
+      createFeed();
+      await feed.joinLine(pocLine105Id, Direction.outbound);
+      await feed.connect();
+      expect(feed.status, LiveFeedStatus.connected);
+
+      await feed.disconnect();
+      expect(feed.status, LiveFeedStatus.disconnected);
+
+      await feed.reconnectNow();
+      await pumpEventQueue();
+
+      expect(feed.status, LiveFeedStatus.connected);
+      expect(connection.startCount, 2);
+      expect(connection.callsTo('JoinLine'), hasLength(2));
+      expect(snapshots, hasLength(2));
+    });
+
+    test('reports a lost connection with the delay of the retry', () async {
+      createFeed();
+      final failures = <ConnectionFailure>[];
+      subscriptions.add(feed.connectionFailures.listen(failures.add));
+      await feed.connect();
+
+      connection.drop('red caída');
+      await pumpEventQueue();
+
+      expect(failures.single.error, 'red caída');
+      expect(failures.single.retryIn, Duration.zero);
+    });
+
+    test('a requested disconnect reports no failure', () async {
+      createFeed();
+      final failures = <ConnectionFailure>[];
+      subscriptions.add(feed.connectionFailures.listen(failures.add));
+      await feed.connect();
+
+      await feed.disconnect();
+      await pumpEventQueue();
+
+      expect(failures, isEmpty);
+    });
+  });
 }

@@ -16,9 +16,14 @@ import 'reconnect_policy.dart';
 /// snapshot.
 final class SignalRLiveFeed implements LiveFeed {
   /// Creates a feed over [connection].
+  ///
+  /// [startTimeout] is a safety net on top of the connection's own timeout:
+  /// if a connection attempt does not finish in time, it counts as failed
+  /// and the retry policy goes on.
   SignalRLiveFeed({
     required this._connection,
     this._policy = const ReconnectPolicy(),
+    this.startTimeout = const Duration(seconds: 20),
   }) {
     _connection.on('BusMoved', _onBusMoved);
     _connection.onClose(_onClosed);
@@ -31,6 +36,11 @@ final class SignalRLiveFeed implements LiveFeed {
 
   final RealtimeConnection _connection;
   final ReconnectPolicy _policy;
+
+  /// How long a connection attempt may take before it counts as failed.
+  final Duration startTimeout;
+
+  final _connectionFailures = StreamController<ConnectionFailure>.broadcast();
 
   final _busMoved = StreamController<BusMoved>.broadcast();
   final _snapshots = StreamController<LineSnapshot>.broadcast();
@@ -56,6 +66,10 @@ final class SignalRLiveFeed implements LiveFeed {
 
   @override
   Stream<LiveFeedStatus> get statusChanges => _statusChanges.stream;
+
+  @override
+  Stream<ConnectionFailure> get connectionFailures =>
+      _connectionFailures.stream;
 
   @override
   LiveFeedStatus get status => _status;
@@ -130,6 +144,7 @@ final class SignalRLiveFeed implements LiveFeed {
       _busMoved.close(),
       _snapshots.close(),
       _statusChanges.close(),
+      _connectionFailures.close(),
     ]);
   }
 
@@ -140,15 +155,27 @@ final class SignalRLiveFeed implements LiveFeed {
     _setStatus(
       _everConnected ? LiveFeedStatus.reconnecting : LiveFeedStatus.connecting,
     );
+    Object? failure;
     try {
-      await _connection.start();
-    } on RealtimeException catch (error) {
+      await _connection.start().timeout(startTimeout);
+    } on TimeoutException catch (error) {
+      failure = RealtimeException(
+        'Tiempo de espera agotado al conectar (${startTimeout.inSeconds} s)',
+        error,
+      );
+      // Drop the stuck attempt so the next one starts clean.
+      unawaited(_connection.stop().catchError((Object _) {}));
+    } catch (error) {
+      failure = error;
+    } finally {
+      // Never leave _starting set: a stuck flag would block every retry.
       _starting = false;
-      _lastError = error;
-      _scheduleRetry();
+    }
+    if (failure != null) {
+      _lastError = failure;
+      _scheduleRetry(failure: failure);
       return;
     }
-    _starting = false;
     if (!_wanted || _disposed) {
       // disconnect() was called while connecting.
       await _connection.stop().catchError((Object _) {});
@@ -214,17 +241,26 @@ final class SignalRLiveFeed implements LiveFeed {
       _setStatus(LiveFeedStatus.disconnected);
       return;
     }
+    // Only an open connection starts a new retry cycle; the close of a
+    // failed or abandoned attempt is already handled by _tryStart and must
+    // not reset the backoff.
+    if (_status != LiveFeedStatus.connected) return;
     _attempt = 0;
-    _scheduleRetry();
+    _scheduleRetry(failure: error ?? 'el servidor cerró la conexión');
   }
 
-  void _scheduleRetry() {
+  void _scheduleRetry({Object? failure}) {
     if (!_wanted || _disposed) return;
     _setStatus(
       _everConnected ? LiveFeedStatus.reconnecting : LiveFeedStatus.connecting,
     );
     final delay = _policy.delayFor(_attempt);
     _attempt++;
+    if (failure != null && !_connectionFailures.isClosed) {
+      _connectionFailures.add(
+        ConnectionFailure(error: failure, retryIn: delay),
+      );
+    }
     _cancelRetry();
     _retryTimer = Timer(delay, () => unawaited(_tryStart()));
   }

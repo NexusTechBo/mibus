@@ -77,7 +77,8 @@ class PasajeroPocController extends ChangeNotifier {
     _subscriptions
       ..add(_feed.statusChanges.listen(_onStatus))
       ..add(_feed.snapshots.listen(_onSnapshot))
-      ..add(_feed.busMoved.listen(_onBusMoved));
+      ..add(_feed.busMoved.listen(_onBusMoved))
+      ..add(_feed.connectionFailures.listen(_onConnectionFailure));
     _addLog('Línea 105 · ${_direction.label}');
     await _feed.joinLine(lineId, _direction);
     await _feed.connect();
@@ -130,18 +131,19 @@ class PasajeroPocController extends ChangeNotifier {
   }
 
   void _onStatus(LiveFeedStatus status) {
-    final error = _feed.lastError;
+    // Failures are logged with their reason by _onConnectionFailure.
     final detail = switch (status) {
       LiveFeedStatus.connected when _feed.reconnectCount > 0 =>
         'Reconectado (${_feed.reconnectCount})',
-      LiveFeedStatus.reconnecting || LiveFeedStatus.connecting
-          when error != null =>
-        '${status.label}… ($error)',
       LiveFeedStatus.connecting ||
       LiveFeedStatus.reconnecting => '${status.label}…',
       _ => status.label,
     };
     _addLog(detail);
+  }
+
+  void _onConnectionFailure(ConnectionFailure failure) {
+    _addLog(connectionFailureText(failure));
   }
 
   void _onSnapshot(LineSnapshot snapshot) {
@@ -206,4 +208,16 @@ String formatAge(Duration age) {
   if (age.inSeconds < 60) return 'hace ${age.inSeconds} s';
   if (age.inMinutes < 60) return 'hace ${age.inMinutes} min';
   return 'hace ${age.inHours} h';
+}
+
+/// The log text of a failed connection attempt, e.g.
+/// `Intento de conexión falló: Tiempo de espera agotado · reintento en 5 s`.
+String connectionFailureText(ConnectionFailure failure) {
+  final error = failure.error;
+  final reason = error is RealtimeException ? error.message : '$error';
+  final seconds = failure.retryIn.inSeconds;
+  final retry = seconds == 0
+      ? 'reintento inmediato'
+      : 'reintento en $seconds s';
+  return 'Intento de conexión falló: $reason · $retry';
 }
