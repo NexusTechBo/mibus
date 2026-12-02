@@ -1,22 +1,26 @@
 # 03 · Modelo de datos (MVP)
 
-PostgreSQL + PostGIS. Geometrías en SRID 4326. Todas las tablas de negocio tienen `tenant_id` con RLS. Montos en centavos (`int`). Fechas `timestamptz` en UTC. Llaves `uuid` salvo `positions` (`bigint`).
+PostgreSQL + PostGIS. Geometrías en SRID 4326. Todas las tablas de negocio tienen `tenant_id` con RLS (`FORCE`). Montos en centavos (`int`). Fechas `timestamptz` en UTC (`date` para fechas sin hora). Llaves `uuid` **v7 generadas en el dominio** salvo `positions` (`bigint`). Nombres en **snake_case**; enums como `text` + `CHECK`; todas las tablas llevan `created_at` y `updated_at` (salvo `audit_logs`, solo `created_at`). Detalle del aislamiento en `02-arquitectura.md` → Multi-tenant.
+
+Tablas implementadas en el Hito 2a: `tenants`, `lines`, `users`, `owners`, `buses`, `drivers`, `audit_logs`.
 
 ## Organización
 | Tabla | Columnas clave |
 |---|---|
 | `tenants` | id, name, slug (único), status, created_at |
 | `lines` | id, tenant_id, code (p. ej. "105", único por tenant), name ("Cala Cala – La Cancha"), color, active |
-| `users` | id, tenant_id (null para PlatformAdmin), email (único), password_hash, totp_secret, role, status, last_login_at |
+| `users` | id, tenant_id (null **solo** para PlatformAdmin, con `CHECK`), email (minúsculas, único global), full_name, password_hash, must_change_password, totp_secret_enc (cifrado), totp_enabled_at, totp_last_step, role (`PlatformAdmin`/`TenantAdmin`/`TenantOperator`), status (`Active`/`Disabled`), failed_login_count, lockout_until, security_stamp, last_login_at |
 
 ## Flota
 | Tabla | Columnas clave |
 |---|---|
-| `owners` | id, tenant_id, full_name, ci, phone |
-| `buses` | id, tenant_id, line_id, owner_id, plate (único global), internal_number (único por línea), vehicle_type (`Micro`/`Minibus`/`Trufi`), capacity, status (`Active`/`Workshop`/`Retired`) |
-| `drivers` | id, tenant_id, full_name, ci, phone, license_number, license_category, license_expires_on, pin_hash, device_id, status (`Active`/`Suspended`) |
+| `owners` | id, tenant_id, full_name, ci (opcional, único por tenant cuando existe), phone |
+| `buses` | id, tenant_id, line_id, owner_id (**opcional**), plate (texto normalizado, único global entre buses no retirados), internal_number (texto corto, p. ej. "12" o "12A"; único por (tenant, línea) entre no retirados), vehicle_type (`Micro`/`Minibus`/`Trufi`), capacity (1–100), status (`Active`/`Workshop`/`Retired`). FKs compuestas `(tenant_id, line_id)` y `(tenant_id, owner_id)` |
+| `drivers` | id, tenant_id, full_name, ci (normalizado, único por tenant), phone, license_number, license_category (texto libre normalizado), license_expires_on (`date`), pin_hash, device_id (opaco; **un mismo celular puede estar vinculado a varios choferes**, índice no único), device_model, device_bound_at, status (`Active`/`Suspended`), failed_login_count, lockout_until, security_stamp, last_login_at |
 
-Los buses no se borran: pasan a `Retired` para conservar su historial.
+CI, placa, número interno y categoría de licencia se guardan como texto libre normalizado (mayúsculas, sin espacios ni guiones: `1234567-1B` → `12345671B`), sin validar el formato boliviano. El `device_id` es opaco (no se cambia de mayúsculas).
+
+Los buses no se borran: pasan a `Retired` para conservar su historial. Un bus retirado libera su placa y su número interno (índices únicos parciales `WHERE status <> 'Retired'`), por ejemplo si el vehículo se vende a otra central.
 
 ## Rutas y zonas
 | Tabla | Columnas clave |
@@ -48,7 +52,7 @@ Una tabla publicada no se modifica: se crea una nueva versión.
 | Tabla | Columnas clave |
 |---|---|
 | `push_tokens` | id, owner_type (`Installation`/`Driver`/`User`), owner_id, fcm_token, platform, updated_at |
-| `audit_logs` | id, tenant_id, user_id, action, entity, entity_id, data `jsonb`, created_at |
+| `audit_logs` | id, tenant_id (null en acciones de plataforma), actor_type, actor_id, action, entity, entity_id, data `jsonb`, created_at. Sin `UPDATE`/`DELETE` para los roles de ejecución |
 
 Se auditan: publicar tarifas o rutas, cambios de choferes y buses, cierres forzados de turno y gestión de usuarios.
 

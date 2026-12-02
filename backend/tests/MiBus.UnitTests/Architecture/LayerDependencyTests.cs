@@ -17,6 +17,8 @@ public sealed class LayerDependencyTests
     private static readonly string[] ForbiddenForApplication =
     [
         "MiBus.Infrastructure",
+        "Npgsql",
+        "Microsoft.EntityFrameworkCore.Relational",
     ];
 
     [Fact]
@@ -28,7 +30,7 @@ public sealed class LayerDependencyTests
     }
 
     [Fact]
-    public void Application_DoesNotReferenceInfrastructure()
+    public void Application_DoesNotReferenceInfrastructureOrProvider()
     {
         var offending = FindReferences(typeof(ApplicationAssemblyMarker).Assembly, ForbiddenForApplication);
 

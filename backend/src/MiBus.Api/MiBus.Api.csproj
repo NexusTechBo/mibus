@@ -14,4 +14,8 @@
     <ProjectReference Include="..\MiBus.Infrastructure\MiBus.Infrastructure.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="MiBus.UnitTests" />
+  </ItemGroup>
+
 </Project>

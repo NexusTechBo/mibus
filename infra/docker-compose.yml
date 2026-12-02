@@ -12,8 +12,10 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:?Definir POSTGRES_USER en infra/.env}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Definir POSTGRES_PASSWORD en infra/.env}
       POSTGRES_DB: ${POSTGRES_DB:-mibus}
-      # Lo lee postgres/init/01-roles.sh para crear el rol de la aplicación.
+      # Los lee postgres/init/01-roles.sh para crear los roles de la aplicación.
       MIBUS_APP_PASSWORD: ${MIBUS_APP_PASSWORD:?Definir MIBUS_APP_PASSWORD en infra/.env}
+      MIBUS_MIGRATOR_PASSWORD: ${MIBUS_MIGRATOR_PASSWORD:?Definir MIBUS_MIGRATOR_PASSWORD en infra/.env}
+      MIBUS_PLATFORM_PASSWORD: ${MIBUS_PLATFORM_PASSWORD:?Definir MIBUS_PLATFORM_PASSWORD en infra/.env}
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:

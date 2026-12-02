@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using MiBus.Api.Auth;
+using MiBus.Api.Tenancy;
 using MiBus.Api.Tracking;
 
 const string DevPanelCorsPolicy = "DevPanel";
@@ -14,6 +15,7 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 
 builder.Services.AddMiBusAuthentication(builder.Environment);
 builder.Services.AddTracking(builder.Environment);
+builder.Services.AddTenancyAndPersistence();
 
 if (builder.Environment.IsDevelopment())
 {
