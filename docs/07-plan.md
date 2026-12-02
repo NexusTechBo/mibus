@@ -17,7 +17,8 @@ Avanzar un hito por vez. Cada hito termina con pruebas pasando y `docs/` actuali
 - Probar reconexión, pérdida de señal y app en segundo plano en un Android real.
 - Decidir: cliente SignalR para Dart o WebSocket propio. Documentar la decisión en `02-arquitectura.md`.
 
-## Hito 2 · Backend base
+## Hito 2 · Backend base ✅
+> Cerrado en tres PRs: 2a persistencia y RLS, 2b autenticación y contratos, 2c CRUD, auditoría y seed. Decisiones en `02-arquitectura.md` (Multi-tenant, Autenticación, Contratos) y `03-modelo-datos.md`. Pendiente para el Hito 3: acceso de solo lectura para `/public/*` sin relajar RLS. Credenciales de desarrollo del seed en `02-arquitectura.md` → "Datos de desarrollo".
 - Dominio y `DbContext` con PostGIS; migraciones; filtro global por tenant + RLS.
 - Autenticación de panel (correo + contraseña + TOTP) y de chofer (CI + PIN + dispositivo).
 - CRUD de tenants, líneas, propietarios, buses, choferes, usuarios.

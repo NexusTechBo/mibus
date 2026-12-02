@@ -77,6 +77,7 @@ dotnet ef migrations add <Nombre> --project backend/src/MiBus.Infrastructure --s
 
 # Backend
 dotnet build backend/MiBus.slnx
+dotnet run --project backend/src/MiBus.Api -- seed     # datos de prueba (solo Development, idempotente); credenciales en docs/02 → Datos de desarrollo
 dotnet test backend/MiBus.slnx                        # requiere Docker (Testcontainers)
 dotnet format backend/MiBus.slnx --verify-no-changes
 dotnet run --project backend/src/MiBus.Api            # http://localhost:5080 (/health, /openapi/v1.json)

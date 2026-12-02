@@ -56,7 +56,7 @@ Una tabla publicada no se modifica: se crea una nueva versión.
 | `refresh_tokens` | id, family_id, subject_type (`User`/`Driver`), subject_id, tenant_id, token_hash (`bytea`, SHA-256, único), device_id, security_stamp, created_at, expires_at, absolute_expires_at, replaced_by_id, rotated_at, revoked_at. **Solo `mibus_platform`** (sin DELETE; UPDATE solo de rotación/revocación) |
 | `user_recovery_codes` | id, user_id (cascade), code_hash (SHA-256), used_at, created_at. **Solo `mibus_platform`** |
 
-Se auditan: publicar tarifas o rutas, cambios de choferes y buses, cierres forzados de turno y gestión de usuarios.
+Se auditan: publicar tarifas o rutas, cambios de choferes y buses, cierres forzados de turno y gestión de usuarios. Acciones implementadas en el Hito 2: `tenant.*`, `user.created|updated|role_changed|disabled|enabled|access_reset`, `driver.created|updated|suspended|reactivated|pin_reset|device_unlinked|device_bound`, `bus.created|updated|retired`, además de los eventos de login (bloqueos, MFA, replay de refresh). Las acciones de plataforma llevan `tenant_id` null y la central afectada en `entity_id`/`data`. `data` nunca contiene PIN, contraseñas, hashes ni el CI del chofer.
 
 ## Índices importantes
 - `GIST` en `routes.geom`, `zones.geom`, `positions.geom`.
