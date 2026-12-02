@@ -49,11 +49,14 @@ internal sealed partial class ApiExceptionHandler(
         DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.ObjectNotInPrerequisiteState } notDraft } =>
             NotADraft(notDraft),
         PostgresException { SqlState: PostgresErrorCodes.ObjectNotInPrerequisiteState } notDraft => NotADraft(notDraft),
-        DbUpdateException { InnerException: PostgresException { SqlState: DatabaseErrorCodes.ZoneOverlap } overlap } => Problem(
-            StatusCodes.Status422UnprocessableEntity,
-            ApiProblems.BusinessRule,
-            "Datos no aceptados",
-            overlap.MessageText),
+        DbUpdateException { InnerException: PostgresException { SqlState: DatabaseErrorCodes.ZoneOverlap } overlap } => ZoneOverlap(overlap),
+        PostgresException { SqlState: DatabaseErrorCodes.ZoneOverlap } overlap => ZoneOverlap(overlap),
+        DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.DeadlockDetected } }
+            or PostgresException { SqlState: PostgresErrorCodes.DeadlockDetected } => Problem(
+                StatusCodes.Status409Conflict,
+                ApiProblems.Conflict,
+                "No se puede completar la operación",
+                "Otra persona modificó este registro al mismo tiempo. Vuelva a cargarlo e intente de nuevo."),
         DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } unique } =>
             Duplicate(unique.ConstraintName),
         DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation } } => Problem(
@@ -63,6 +66,9 @@ internal sealed partial class ApiExceptionHandler(
             "El registro está relacionado con otros datos que no existen o que lo siguen usando."),
         _ => null,
     };
+
+    private static ProblemDetails ZoneOverlap(PostgresException exception) =>
+        Problem(StatusCodes.Status422UnprocessableEntity, ApiProblems.BusinessRule, "Datos no aceptados", exception.MessageText);
 
     private static ProblemDetails NotADraft(PostgresException exception) => Problem(
         StatusCodes.Status409Conflict,

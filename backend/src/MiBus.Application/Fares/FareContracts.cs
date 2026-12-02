@@ -82,14 +82,18 @@ public sealed class UpdateFareTableRequestValidator : AbstractValidator<UpdateFa
     {
         RuleFor(r => r.Categories)
             .NotNull().WithMessage("Envíe la configuración de las categorías.")
-            .Must(categories => categories is null || categories.Select(c => c.Category).Distinct().Count() == categories.Count)
+            .Must(categories => categories is null || categories.OfType<FareCategoryInput>().Select(c => c.Category).Distinct().Count() == categories.OfType<FareCategoryInput>().Count())
             .WithMessage("Cada categoría puede aparecer una sola vez.");
-        RuleForEach(r => r.Categories).SetValidator(new FareCategoryInputValidator());
+        RuleForEach(r => r.Categories)
+            .NotNull().WithMessage("Cada categoría debe tener su configuración.")
+            .SetValidator(new FareCategoryInputValidator());
         RuleFor(r => r.Rules)
             .NotNull().WithMessage("Envíe los montos de los tramos.")
             .Must(rules => rules is null || rules.Count <= FareTable.MaxRules)
             .WithMessage($"Una tarifa puede tener como máximo {FareTable.MaxRules} montos.");
-        RuleForEach(r => r.Rules).SetValidator(new FareRuleInputValidator());
+        RuleForEach(r => r.Rules)
+            .NotNull().WithMessage("Cada monto debe indicar su tramo y su categoría.")
+            .SetValidator(new FareRuleInputValidator());
         RuleFor(r => r)
             .Must(HaveNoRepeatedSegments)
             .OverridePropertyName("rules")

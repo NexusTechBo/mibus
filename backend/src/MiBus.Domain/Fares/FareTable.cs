@@ -107,14 +107,14 @@ public sealed class FareTable : Entity, ITenantOwned
         }
 
         _rules.AddRange(requested.Select(pair => FareRule.For(this, pair.Key.Segment, pair.Key.Category, pair.Value)));
-        EffectiveFrom = effectiveFrom;
+        EffectiveFrom = effectiveFrom?.ToUniversalTime();
     }
 
     public void PrepareForPublication(IReadOnlyDictionary<Guid, string> activeZoneNames, DateTimeOffset now)
     {
         EnsureDraft();
         ArgumentNullException.ThrowIfNull(activeZoneNames);
-        var effectiveFrom = EffectiveFrom ?? now;
+        var effectiveFrom = (EffectiveFrom ?? now).ToUniversalTime();
         if (effectiveFrom < now)
         {
             throw new DomainException(
@@ -195,7 +195,7 @@ public sealed class FareTable : Entity, ITenantOwned
 
         Status = FareTableStatus.Published;
         PublishedBy = publishedBy;
-        PublishedAt = publishedAt;
+        PublishedAt = publishedAt.ToUniversalTime();
     }
 
     public void Archive(DateTimeOffset now)

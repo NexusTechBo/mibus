@@ -251,6 +251,7 @@ public partial class ZonesAndFares : Migration
         migrationBuilder.EnableTenantRls("fare_rules");
         migrationBuilder.CreateZoneOverlapTrigger(DatabaseErrorCodes.ZoneOverlap, Zone.MaxOverlapM2);
         migrationBuilder.CreateFareImmutabilityTriggers();
+        migrationBuilder.ReplaceRouteLandmarksTrigger(lockRoute: true);
 
         migrationBuilder.EnablePublicRead(
             "fare_tables",
@@ -274,6 +275,8 @@ public partial class ZonesAndFares : Migration
 
     protected override void Down(MigrationBuilder migrationBuilder)
     {
+        migrationBuilder.DisablePublicRead("zones");
+
         migrationBuilder.DropTable(
             name: "fare_categories");
 
@@ -286,6 +289,7 @@ public partial class ZonesAndFares : Migration
         migrationBuilder.DropTable(
             name: "zones");
 
+        migrationBuilder.ReplaceRouteLandmarksTrigger(lockRoute: false);
         migrationBuilder.DropFareImmutabilityTriggers();
         migrationBuilder.DropZoneOverlapTrigger();
     }

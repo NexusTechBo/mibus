@@ -60,7 +60,9 @@ public sealed class CreateRouteRequestValidator : AbstractValidator<CreateRouteR
         RuleFor(r => r.Direction).IsInEnum().WithMessage("El sentido de la ruta no es válido.");
         RuleFor(r => r.Geometry).RouteGeometry();
         RuleFor(r => r.Landmarks).RouteLandmarks();
-        RuleForEach(r => r.Landmarks).SetValidator(new RouteLandmarkInputValidator());
+        RuleForEach(r => r.Landmarks)
+            .NotNull().WithMessage("Cada punto de referencia debe tener nombre y ubicación.")
+            .SetValidator(new RouteLandmarkInputValidator());
     }
 }
 
@@ -70,7 +72,9 @@ public sealed class UpdateRouteRequestValidator : AbstractValidator<UpdateRouteR
     {
         RuleFor(r => r.Geometry).RouteGeometry();
         RuleFor(r => r.Landmarks).RouteLandmarks();
-        RuleForEach(r => r.Landmarks).SetValidator(new RouteLandmarkInputValidator());
+        RuleForEach(r => r.Landmarks)
+            .NotNull().WithMessage("Cada punto de referencia debe tener nombre y ubicación.")
+            .SetValidator(new RouteLandmarkInputValidator());
     }
 }
 

@@ -257,10 +257,16 @@ internal static class RowLevelSecurityMigrationExtensions
                         RAISE EXCEPTION 'Un borrador de tarifas solo puede pasar a publicado.'
                             USING ERRCODE = 'object_not_in_prerequisite_state', TABLE = TG_TABLE_NAME;
                     END IF;
+                    IF TG_OP = 'UPDATE' AND NEW.status = 'Published'
+                       AND (NEW.effective_from IS NULL OR NEW.effective_from < now() - interval '1 minute') THEN
+                        RAISE EXCEPTION 'Una tarifa no se puede publicar con una vigencia pasada.'
+                            USING ERRCODE = 'object_not_in_prerequisite_state', TABLE = TG_TABLE_NAME;
+                    END IF;
                     RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
                 END IF;
 
                 IF TG_OP = 'UPDATE' AND OLD.status = 'Published' AND NEW.status = 'Archived'
+                   AND OLD.effective_from > now()
                    AND (to_jsonb(NEW) - 'status' - 'updated_at') = (to_jsonb(OLD) - 'status' - 'updated_at') THEN
                     RETURN NEW;
                 END IF;
@@ -282,7 +288,7 @@ internal static class RowLevelSecurityMigrationExtensions
                 table_status text;
             BEGIN
                 IF TG_OP IN ('UPDATE', 'DELETE') THEN
-                    SELECT t.status INTO table_status FROM fare_tables t WHERE t.id = OLD.fare_table_id;
+                    SELECT t.status INTO table_status FROM fare_tables t WHERE t.id = OLD.fare_table_id FOR SHARE;
                     IF table_status IS DISTINCT FROM 'Draft' AND (table_status IS NOT NULL OR TG_OP = 'UPDATE') THEN
                         RAISE EXCEPTION 'Las categorías y los montos de una tarifa que no es borrador no se pueden modificar ni eliminar.'
                             USING ERRCODE = 'object_not_in_prerequisite_state', TABLE = TG_TABLE_NAME;
@@ -290,7 +296,7 @@ internal static class RowLevelSecurityMigrationExtensions
                 END IF;
 
                 IF TG_OP IN ('INSERT', 'UPDATE') THEN
-                    SELECT t.status INTO table_status FROM fare_tables t WHERE t.id = NEW.fare_table_id;
+                    SELECT t.status INTO table_status FROM fare_tables t WHERE t.id = NEW.fare_table_id FOR SHARE;
                     IF table_status IS DISTINCT FROM 'Draft' THEN
                         RAISE EXCEPTION 'Solo se pueden agregar categorías o montos a una tarifa en borrador.'
                             USING ERRCODE = 'object_not_in_prerequisite_state', TABLE = TG_TABLE_NAME;
@@ -314,6 +320,38 @@ internal static class RowLevelSecurityMigrationExtensions
     {
         migrationBuilder.Sql("DROP FUNCTION IF EXISTS fare_details_protect_non_drafts();");
         migrationBuilder.Sql("DROP FUNCTION IF EXISTS fare_tables_protect_non_drafts();");
+    }
+
+    public static void ReplaceRouteLandmarksTrigger(this MigrationBuilder migrationBuilder, bool lockRoute)
+    {
+        var locking = lockRoute ? " FOR SHARE" : string.Empty;
+        migrationBuilder.Sql($$"""
+            CREATE OR REPLACE FUNCTION route_landmarks_protect_non_drafts() RETURNS trigger
+            LANGUAGE plpgsql
+            AS $$
+            DECLARE
+                route_status text;
+            BEGIN
+                IF TG_OP IN ('UPDATE', 'DELETE') THEN
+                    SELECT r.status INTO route_status FROM routes r WHERE r.id = OLD.route_id{{locking}};
+                    IF route_status IS DISTINCT FROM 'Draft' AND (route_status IS NOT NULL OR TG_OP = 'UPDATE') THEN
+                        RAISE EXCEPTION 'Los puntos de referencia de una ruta que no es borrador no se pueden modificar ni eliminar.'
+                            USING ERRCODE = 'object_not_in_prerequisite_state';
+                    END IF;
+                END IF;
+
+                IF TG_OP IN ('INSERT', 'UPDATE') THEN
+                    SELECT r.status INTO route_status FROM routes r WHERE r.id = NEW.route_id{{locking}};
+                    IF route_status IS DISTINCT FROM 'Draft' THEN
+                        RAISE EXCEPTION 'Solo se pueden agregar puntos de referencia a una ruta en borrador.'
+                            USING ERRCODE = 'object_not_in_prerequisite_state';
+                    END IF;
+                END IF;
+
+                RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+            END
+            $$;
+            """);
     }
 
     public static void CreateZoneOverlapTrigger(this MigrationBuilder migrationBuilder, string sqlState, int maxOverlapM2)

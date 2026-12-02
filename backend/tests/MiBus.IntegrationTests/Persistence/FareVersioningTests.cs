@@ -59,6 +59,9 @@ public sealed class FareVersioningTests(PostgresFixture database)
     [InlineData("Archived", "UPDATE fare_tables SET updated_at = now() WHERE id = @id")]
     [InlineData("Archived", "DELETE FROM fare_tables WHERE id = @id")]
     [InlineData("Draft", "UPDATE fare_tables SET status = 'Archived', published_at = now(), effective_from = now() WHERE id = @id")]
+    [InlineData("Draft", "UPDATE fare_tables SET status = 'Published', published_at = now(), effective_from = now() - interval '1 day' WHERE id = @id")]
+    [InlineData("Draft", "UPDATE fare_tables SET status = 'Published', published_at = now() WHERE id = @id")]
+    [InlineData("Published", "UPDATE fare_tables SET status = 'Archived' WHERE id = @id")]
     public async Task Trigger_RejectsChangesToNonDrafts_EvenAsTheAppRoleOfTheSameCentral(string status, string sql)
     {
         var line = await database.CreateLineAsync(_ct);
@@ -112,6 +115,42 @@ public sealed class FareVersioningTests(PostgresFixture database)
         insert.Parameters.AddWithValue("zone", foreignZone);
         var error = await Assert.ThrowsAsync<PostgresException>(() => insert.ExecuteNonQueryAsync(_ct));
         Assert.Contains(error.SqlState, new[] { "42501", NotDraft });
+    }
+
+    [Fact]
+    public async Task AddingARuleWhileTheTableIsBeingPublished_WaitsForThePublication_AndThenIsRejected()
+    {
+        var line = await database.CreateLineAsync(_ct);
+        var (first, second) = await TwoZonesAsync(line);
+        var table = await database.InsertFareTableAsync(line, "Draft", 1, null, _ct, new TestFareRule(first, first, "General", 300));
+        await using var publisher = await database.OpenAppConnectionAsync(line.TenantId, _ct);
+        await using var editor = await database.OpenAppConnectionAsync(line.TenantId, _ct);
+        await using var publication = await publisher.BeginTransactionAsync(_ct);
+        await using (var publish = new NpgsqlCommand(
+            "UPDATE fare_tables SET status = 'Published', published_at = now(), effective_from = now() WHERE id = @id", publisher, publication))
+        {
+            publish.Parameters.AddWithValue("id", table);
+            Assert.Equal(1, await publish.ExecuteNonQueryAsync(_ct));
+        }
+
+        var insert = new NpgsqlCommand("""
+            INSERT INTO fare_rules (id, tenant_id, fare_table_id, origin_zone_id, destination_zone_id, category, amount_cents, created_at, updated_at)
+            VALUES (gen_random_uuid(), @tenant, @table, @origin, @destination, 'General', 450, now(), now())
+            """, editor);
+        insert.Parameters.AddWithValue("tenant", line.TenantId);
+        insert.Parameters.AddWithValue("table", table);
+        insert.Parameters.AddWithValue("origin", first);
+        insert.Parameters.AddWithValue("destination", second);
+        var pending = insert.ExecuteNonQueryAsync(_ct);
+        await database.WaitUntilBlockedAsync(editor.ProcessID, _ct);
+        Assert.False(pending.IsCompleted);
+        await publication.CommitAsync(_ct);
+
+        var error = await Assert.ThrowsAsync<PostgresException>(() => pending);
+        await insert.DisposeAsync();
+
+        Assert.Equal(NotDraft, error.SqlState);
+        Assert.Equal(1L, await database.AdminScalarAsync<long>("SELECT count(*) FROM fare_rules WHERE fare_table_id = @id", table, _ct));
     }
 
     [Fact]

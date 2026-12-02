@@ -305,6 +305,32 @@ public sealed class FareRulesTests
         Assert.Equal(FareTableState.Superseded, later.ValidityOf(current.Id, FareTableStatus.Published).State);
     }
 
+    [Fact]
+    public void Schedule_AVersionStartingExactlyNow_IsCurrentNotScheduled()
+    {
+        var line = Guid.NewGuid();
+        var previous = new PublishedFare(Guid.NewGuid(), line, 1, Now.AddDays(-1));
+        var startingNow = new PublishedFare(Guid.NewGuid(), line, 2, Now);
+
+        var schedule = FareSchedule.Of([previous, startingNow], Now);
+
+        Assert.Equal(startingNow, schedule.CurrentOf(line));
+        Assert.Null(schedule.ScheduledOf(line));
+        Assert.Equal(new FareValidity(FareTableState.Superseded, Now), schedule.ValidityOf(previous.Id, FareTableStatus.Published));
+    }
+
+    [Fact]
+    public void Replace_AndPublish_StoreDatesInUtc()
+    {
+        var table = Draft(new DateTimeOffset(2026, 12, 10, 0, 0, 0, TimeSpan.FromHours(-4)));
+
+        table.PrepareForPublication(Names, Now);
+        table.Publish(Guid.NewGuid(), Now.ToOffset(TimeSpan.FromHours(-4)));
+
+        Assert.Equal((TimeSpan.Zero, new DateTimeOffset(2026, 12, 10, 4, 0, 0, TimeSpan.Zero)), (table.EffectiveFrom!.Value.Offset, table.EffectiveFrom.Value));
+        Assert.Equal(TimeSpan.Zero, table.PublishedAt!.Value.Offset);
+    }
+
     private static FareAmount Amount(Guid from, Guid to, PassengerCategory category, int? cents) =>
         new(FareSegment.Between(from, to), category, cents);
 

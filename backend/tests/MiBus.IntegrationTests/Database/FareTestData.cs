@@ -106,19 +106,20 @@ internal static class FareTestData
 
         if (status is "Published" or "Archived")
         {
-            await using var publish = database.Admin.CreateCommand("""
+            await using var connection = await database.Admin.OpenConnectionAsync(cancellationToken);
+            await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+            await using var publish = new NpgsqlCommand("""
+                SET LOCAL session_replication_role = replica;
                 UPDATE fare_tables SET status = 'Published', published_at = now(), published_by = @published_by,
                     effective_from = coalesce(effective_from, now())
-                WHERE id = @id
-                """);
+                WHERE id = @id;
+                UPDATE fare_tables SET status = 'Archived' WHERE id = @id AND @archive;
+                """, connection, transaction);
             publish.Parameters.AddWithValue("id", id);
+            publish.Parameters.AddWithValue("archive", status == "Archived");
             publish.Parameters.Add(new NpgsqlParameter("published_by", NpgsqlTypes.NpgsqlDbType.Uuid) { Value = (object?)publishedBy ?? DBNull.Value });
             await publish.ExecuteNonQueryAsync(cancellationToken);
-        }
-
-        if (status == "Archived")
-        {
-            await database.ExecuteAsync("UPDATE fare_tables SET status = 'Archived' WHERE id = @id", id, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
         }
 
         return id;

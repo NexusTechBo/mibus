@@ -124,6 +124,7 @@ public sealed class RouteAdministrationTests(PostgresFixture database)
             (new { lineId, direction = "Outbound", geometry = LineString(valid), landmarks = new[] { farLandmark } }, "landmarks[0].point"),
             (new { lineId, direction = "Outbound", geometry = LineString(valid), landmarks = outOfOrder }, "landmarks[1].point"),
             (new { lineId = Guid.NewGuid(), direction = "Outbound", geometry = LineString(valid) }, "lineId"),
+            (new { lineId, direction = "Outbound", geometry = LineString(valid), landmarks = new object?[] { null } }, "landmarks[0]"),
         };
 
         foreach (var (body, field) in cases)

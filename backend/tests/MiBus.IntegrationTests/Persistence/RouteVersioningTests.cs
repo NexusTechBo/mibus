@@ -102,6 +102,39 @@ public sealed class RouteVersioningTests(PostgresFixture database)
     }
 
     [Fact]
+    public async Task AddingALandmarkWhileTheRouteIsBeingPublished_WaitsForThePublication_AndThenIsRejected()
+    {
+        var line = await database.CreateLineAsync(_ct);
+        var route = await database.InsertRouteAsync(line, "Outbound", "Draft", 1, Wkt, _ct);
+        await using var publisher = await database.OpenAppConnectionAsync(line.TenantId, _ct);
+        await using var editor = await database.OpenAppConnectionAsync(line.TenantId, _ct);
+        await using var publication = await publisher.BeginTransactionAsync(_ct);
+        await using (var publish = new NpgsqlCommand(
+            "UPDATE routes SET status = 'Published', published_at = now() WHERE id = @id", publisher, publication))
+        {
+            publish.Parameters.AddWithValue("id", route);
+            Assert.Equal(1, await publish.ExecuteNonQueryAsync(_ct));
+        }
+
+        var insert = new NpgsqlCommand("""
+            INSERT INTO route_landmarks (id, tenant_id, route_id, name, geom, progress_m, created_at, updated_at)
+            VALUES (gen_random_uuid(), @tenant, @route, 'Tarde', ST_SetSRID(ST_MakePoint(-66.17, -17.40), 4326), 0, now(), now())
+            """, editor);
+        insert.Parameters.AddWithValue("tenant", line.TenantId);
+        insert.Parameters.AddWithValue("route", route);
+        var pending = insert.ExecuteNonQueryAsync(_ct);
+        await database.WaitUntilBlockedAsync(editor.ProcessID, _ct);
+        Assert.False(pending.IsCompleted);
+        await publication.CommitAsync(_ct);
+
+        var error = await Assert.ThrowsAsync<PostgresException>(() => pending);
+        await insert.DisposeAsync();
+
+        Assert.Equal(NotDraft, error.SqlState);
+        Assert.Equal(0L, await database.AdminScalarAsync<long>("SELECT count(*) FROM route_landmarks WHERE route_id = @id", route, _ct));
+    }
+
+    [Fact]
     public async Task AppRole_RouteOfAnotherCentral_IsInvisibleAndCannotBeChanged()
     {
         var mine = await database.CreateLineAsync(_ct);

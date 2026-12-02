@@ -45,11 +45,25 @@ public sealed class ApiExceptionHandlerTests
         var overlap = new PostgresException(
             "La zona se superpone con la zona «Cercado».", "ERROR", "ERROR", DatabaseErrorCodes.ZoneOverlap, tableName: "zones");
 
-        var problem = ApiExceptionHandler.ToProblem(new DbUpdateException("save", overlap));
+        foreach (var exception in new Exception[] { new DbUpdateException("save", overlap), overlap })
+        {
+            var problem = ApiExceptionHandler.ToProblem(exception);
 
-        Assert.NotNull(problem);
-        Assert.Equal((StatusCodes.Status422UnprocessableEntity, "business-rule"), (problem.Status, problem.Type));
-        Assert.Equal("La zona se superpone con la zona «Cercado».", problem.Detail);
+            Assert.NotNull(problem);
+            Assert.Equal((StatusCodes.Status422UnprocessableEntity, "business-rule"), (problem.Status, problem.Type));
+            Assert.Equal("La zona se superpone con la zona «Cercado».", problem.Detail);
+        }
+    }
+
+    [Fact]
+    public void Deadlock_IsAConflict()
+    {
+        var deadlock = new PostgresException("deadlock detected", "ERROR", "ERROR", PostgresErrorCodes.DeadlockDetected);
+
+        foreach (var exception in new Exception[] { new DbUpdateException("save", deadlock), deadlock })
+        {
+            Assert.Equal(StatusCodes.Status409Conflict, ApiExceptionHandler.ToProblem(exception)?.Status);
+        }
     }
 
     [Fact]

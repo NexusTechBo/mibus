@@ -144,6 +144,8 @@ public sealed class FareAdministrationTests(PostgresFixture database)
             (new { categories = new[] { general }, rules = new[] { Rule(Guid.NewGuid(), cercado, "General", 300) } }, "rules[0].originZoneId"),
             (new { categories = new[] { new { category = "General", calculation = "DiscountPercent", discountPercent = (int?)10 } }, rules = Array.Empty<object>() }, "categories[0].calculation"),
             (new { categories = new[] { new { category = "Senior", calculation = "DiscountPercent", discountPercent = (int?)101 } }, rules = Array.Empty<object>() }, "categories[0].discountPercent"),
+            (new { categories = new object?[] { general, null }, rules = Array.Empty<object>() }, "categories[1]"),
+            (new { categories = new[] { general }, rules = new object?[] { Rule(cercado, cercado, "General", 300), null } }, "rules[1]"),
         };
 
         foreach (var (body, field) in cases)
@@ -162,6 +164,25 @@ public sealed class FareAdministrationTests(PostgresFixture database)
         using var incomplete = await client.PostAsAsync($"/admin/fares/{draft.Id}/publish", admin, _ct);
         var problemDetail = (await incomplete.ExpectProblemAsync(HttpStatusCode.UnprocessableEntity, _ct)).GetProperty("detail").GetString();
         Assert.Contains("no tiene tarifa general", problemDetail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Fares_EffectiveFromWithAnOffset_IsStoredInUtc()
+    {
+        await using var api = new IdentityApiFactory(database);
+        using var client = api.CreateApiClient();
+        var (admin, lineId, cercado, quillacollo) = await SetUpAsync(api, client, withRouteThroughFirstZone: false);
+        using var created = await client.PostAsAsync("/admin/fares", admin, _ct, new { lineId });
+        var draft = await created.ExpectAsync<FareTableResponse>(HttpStatusCode.Created, _ct);
+        var laPazMidnight = new DateTimeOffset(2026, 12, 10, 0, 0, 0, TimeSpan.FromHours(-4));
+
+        using var saved = await client.PutAsAsync($"/admin/fares/{draft.Id}", admin, _ct, Matrix(cercado, quillacollo, 300, 450, laPazMidnight));
+        var table = await saved.ExpectAsync<FareTableResponse>(HttpStatusCode.OK, _ct);
+
+        Assert.Equal(new DateTimeOffset(2026, 12, 10, 4, 0, 0, TimeSpan.Zero), table.EffectiveFrom);
+        Assert.Equal(TimeSpan.Zero, table.EffectiveFrom!.Value.Offset);
+        Assert.Equal("2026-12-10 04:00:00", await database.AdminScalarAsync<string>(
+            "SELECT to_char(effective_from AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') FROM fare_tables WHERE id = @id", draft.Id, _ct));
     }
 
     [Fact]
