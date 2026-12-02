@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using FluentValidation;
 using MiBus.Api.Administration;
 using MiBus.Api.Auth;
+using MiBus.Api.Bootstrap;
 using MiBus.Api.Errors;
 using MiBus.Api.Identity;
 using MiBus.Api.OpenApi;
@@ -65,6 +66,12 @@ if (builder.Environment.IsDevelopment())
         .AllowAnyHeader()
         .AllowAnyMethod()
         .AllowCredentials()));
+}
+
+if (CreatePlatformAdminCommand.IsRequested(args))
+{
+    Environment.ExitCode = await CreatePlatformAdminCommand.RunAsync(builder, args, Console.Out, Console.Error);
+    return;
 }
 
 if (SeedCommand.IsRequested(args))

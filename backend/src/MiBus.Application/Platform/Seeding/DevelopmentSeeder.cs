@@ -1,6 +1,7 @@
 using System.Text;
 using MiBus.Application.Identity;
 using MiBus.Application.Persistence;
+using MiBus.Application.Platform.Bootstrap;
 using MiBus.Application.Tenancy;
 using MiBus.Domain.Fleet;
 using MiBus.Domain.Identity;
@@ -15,6 +16,7 @@ public sealed record SeedDriverCredentials(string FullName, string Ci, string Pi
 
 public sealed record DevelopmentSeedResult(
     bool TenantCreated,
+    bool PlatformAdminCreated,
     bool FleetCreated,
     IReadOnlyList<SeedUserCredentials> Users,
     IReadOnlyList<SeedDriverCredentials> Drivers);
@@ -22,6 +24,7 @@ public sealed record DevelopmentSeedResult(
 public sealed class DevelopmentSeeder(
     IPlatformDbContext platform,
     IAppDbContext central,
+    PlatformAdminBootstrapper platformAdmins,
     ITenantContext tenantContext,
     IPasswordHasher passwordHasher,
     ITotpService totp,
@@ -55,11 +58,18 @@ public sealed class DevelopmentSeeder(
             throw new InvalidOperationException($"El seed debe ejecutarse con la central {TenantId} como tenant actual.");
         }
 
+        var platformAdmin = await platformAdmins.EnsureWithKnownCredentialsAsync(
+            PlatformAdminEmail,
+            "Administración MiBus",
+            Password,
+            TotpSecret,
+            cancellationToken);
         var tenantCreated = await SeedTenantAndUsersAsync(cancellationToken);
         var fleetCreated = await SeedFleetAsync(cancellationToken);
         var secret = totp.ToBase32(TotpSecret);
         return new DevelopmentSeedResult(
             tenantCreated,
+            platformAdmin.Status == PlatformAdminBootstrapStatus.Created,
             fleetCreated,
             [
                 new(PlatformAdminEmail, Password, UserRole.PlatformAdmin, secret),
@@ -81,11 +91,6 @@ public sealed class DevelopmentSeeder(
         platform.Tenants.Add(tenant);
 
         var hash = passwordHasher.Hash(Password);
-        if (!await platform.Users.AnyAsync(u => u.Email == PlatformAdminEmail, cancellationToken))
-        {
-            AddUser(User.CreatePlatformAdmin(PlatformAdminEmail, "Administración MiBus", hash), withTotp: true);
-        }
-
         AddUser(User.CreateTenantUser(TenantAdminEmail, "Ana Rojas", UserRole.TenantAdmin, hash, TenantId), withTotp: true);
         AddUser(User.CreateTenantUser(TenantOperatorEmail, "Oscar Vargas", UserRole.TenantOperator, hash, TenantId), withTotp: false);
         await platform.SaveChangesAsync(cancellationToken);

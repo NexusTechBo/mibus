@@ -100,6 +100,7 @@ public sealed class DriverService(
             return null;
         }
 
+        var before = Details.Of(driver);
         driver.Update(
             request.FullName,
             request.Ci,
@@ -107,7 +108,10 @@ public sealed class DriverService(
             request.LicenseNumber,
             request.LicenseCategory,
             request.LicenseExpiresOn);
-        Audit(AuditActions.DriverUpdated, driver, Snapshot(driver));
+        if (Details.Of(driver) != before)
+        {
+            Audit(AuditActions.DriverUpdated, driver, Snapshot(driver));
+        }
 
         if (request.Status != driver.Status)
         {
@@ -168,6 +172,23 @@ public sealed class DriverService(
         licenseCategory = driver.LicenseCategory,
         licenseExpiresOn = driver.LicenseExpiresOn,
     };
+
+    private sealed record Details(
+        string FullName,
+        string Ci,
+        string Phone,
+        string LicenseNumber,
+        string LicenseCategory,
+        DateOnly LicenseExpiresOn)
+    {
+        public static Details Of(Driver driver) => new(
+            driver.FullName,
+            driver.Ci,
+            driver.Phone,
+            driver.LicenseNumber,
+            driver.LicenseCategory,
+            driver.LicenseExpiresOn);
+    }
 
     private static DriverDetailResponse ToDetail(Driver driver) => new(
         driver.Id,

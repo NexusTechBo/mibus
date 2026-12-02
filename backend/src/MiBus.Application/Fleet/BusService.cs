@@ -47,7 +47,7 @@ public sealed class BusService(IAppDbContext db, ICurrentUser currentUser)
             throw RequestErrors.Invalid(nameof(SaveBusRequest.Status), "No se puede registrar un bus dado de baja.");
         }
 
-        await EnsureReferencesAsync(request, cancellationToken);
+        await EnsureReferencesAsync(request, currentLineId: null, cancellationToken);
         var bus = Bus.Create(request.LineId, request.OwnerId, request.Plate, request.InternalNumber, request.VehicleType, request.Capacity);
         if (request.Status == BusStatus.Workshop)
         {
@@ -73,14 +73,19 @@ public sealed class BusService(IAppDbContext db, ICurrentUser currentUser)
             throw new ConflictException("El bus está dado de baja y no se puede modificar.");
         }
 
-        await EnsureReferencesAsync(request, cancellationToken);
+        await EnsureReferencesAsync(request, bus.LineId, cancellationToken);
+        var before = Snapshot(bus);
         bus.AssignLine(request.LineId);
         bus.AssignOwner(request.OwnerId);
         bus.UpdateDetails(request.Plate, request.InternalNumber, request.VehicleType, request.Capacity);
         ChangeStatus(bus, request.Status);
 
-        var action = bus.Status == BusStatus.Retired ? AuditActions.BusRetired : AuditActions.BusUpdated;
-        db.AuditLogs.Add(AuditTrail.ByUser(currentUser.UserId, action, AuditEntities.Bus, bus.Id, Snapshot(bus)));
+        var after = Snapshot(bus);
+        if (!after.Equals(before))
+        {
+            var action = bus.Status == BusStatus.Retired ? AuditActions.BusRetired : AuditActions.BusUpdated;
+            db.AuditLogs.Add(AuditTrail.ByUser(currentUser.UserId, action, AuditEntities.Bus, bus.Id, after));
+        }
         await db.SaveChangesAsync(cancellationToken);
         return await GetAsync(id, cancellationToken);
     }
@@ -105,11 +110,20 @@ public sealed class BusService(IAppDbContext db, ICurrentUser currentUser)
         }
     }
 
-    private async Task EnsureReferencesAsync(SaveBusRequest request, CancellationToken cancellationToken)
+    private async Task EnsureReferencesAsync(SaveBusRequest request, Guid? currentLineId, CancellationToken cancellationToken)
     {
-        if (!await db.Lines.AnyAsync(l => l.Id == request.LineId, cancellationToken))
+        var lineActive = await db.Lines
+            .Where(l => l.Id == request.LineId)
+            .Select(l => (bool?)l.Active)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (lineActive is null)
         {
             throw RequestErrors.Invalid(nameof(SaveBusRequest.LineId), "La línea seleccionada no existe.");
+        }
+
+        if (lineActive == false && request.LineId != currentLineId)
+        {
+            throw RequestErrors.Invalid(nameof(SaveBusRequest.LineId), "La línea seleccionada está inactiva.");
         }
 
         if (request.OwnerId is { } ownerId && !await db.Owners.AnyAsync(o => o.Id == ownerId, cancellationToken))

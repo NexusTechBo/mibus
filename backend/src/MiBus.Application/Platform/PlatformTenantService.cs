@@ -37,6 +37,7 @@ public sealed class PlatformTenantService(IPlatformDbContext db, IPasswordHasher
         var admins = await db.Users.AsNoTracking()
             .Where(u => u.TenantId == id && u.Role == UserRole.TenantAdmin)
             .OrderBy(u => u.FullName)
+            .ThenBy(u => u.Id)
             .Select(u => new TenantAdminSummary(u.Id, u.Email, u.FullName, u.Status, u.TotpEnabledAt != null))
             .ToListAsync(cancellationToken);
         return new TenantDetailResponse(tenant.Id, tenant.Name, tenant.Slug, tenant.Status, admins, tenant.CreatedAt, tenant.UpdatedAt);
@@ -65,9 +66,10 @@ public sealed class PlatformTenantService(IPlatformDbContext db, IPasswordHasher
             return null;
         }
 
-        if (!string.Equals(tenant.Name, request.Name.Trim(), StringComparison.Ordinal))
+        var previousName = tenant.Name;
+        tenant.Rename(request.Name);
+        if (!string.Equals(previousName, tenant.Name, StringComparison.Ordinal))
         {
-            tenant.Rename(request.Name);
             Audit(AuditActions.TenantUpdated, tenant, new { name = tenant.Name });
         }
 

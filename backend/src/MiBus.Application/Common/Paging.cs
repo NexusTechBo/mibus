@@ -10,17 +10,18 @@ public readonly record struct PageRequest(int Page, int PageSize)
 {
     public const int DefaultPageSize = 20;
     public const int MaxPageSize = 100;
+    public const int MaxPage = 10_000;
 
-    public int Skip => (Page - 1) * PageSize;
+    public int Skip => checked((Page - 1) * PageSize);
 
     public static PageRequest Create(int? page, int? pageSize)
     {
         var failures = new List<ValidationFailure>();
         var resolvedPage = page ?? 1;
         var resolvedSize = pageSize ?? DefaultPageSize;
-        if (resolvedPage < 1)
+        if (resolvedPage is < 1 or > MaxPage)
         {
-            failures.Add(new ValidationFailure("page", "La página debe ser 1 o mayor."));
+            failures.Add(new ValidationFailure("page", $"La página debe estar entre 1 y {MaxPage}."));
         }
 
         if (resolvedSize is < 1 or > MaxPageSize)

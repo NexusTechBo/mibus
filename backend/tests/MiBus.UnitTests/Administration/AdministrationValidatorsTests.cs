@@ -140,12 +140,18 @@ public sealed class AdministrationValidatorsTests
     [InlineData(0, 10, "page")]
     [InlineData(1, 0, "pageSize")]
     [InlineData(1, 101, "pageSize")]
+    [InlineData(PageRequest.MaxPage + 1, 10, "page")]
+    [InlineData(int.MaxValue, 100, "page")]
     public void PageRequest_RejectsOutOfRangeValues(int page, int pageSize, string property)
     {
         var error = Assert.Throws<ValidationException>(() => PageRequest.Create(page, pageSize));
 
         Assert.Equal(property, Assert.Single(error.Errors).PropertyName);
     }
+
+    [Fact]
+    public void PageRequest_LastAllowedPage_HasAnOffsetWithoutOverflow() =>
+        Assert.Equal((PageRequest.MaxPage - 1) * PageRequest.MaxPageSize, PageRequest.Create(PageRequest.MaxPage, PageRequest.MaxPageSize).Skip);
 
     [Fact]
     public void SearchTerm_IsTrimmedLoweredAndLimited()

@@ -1,4 +1,3 @@
-using MiBus.Application.Platform.Seeding;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -11,7 +10,6 @@ public static class PlatformServiceCollectionExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<PlatformTenantService>();
         services.AddScoped<TenantUserAccessService>();
-        services.AddScoped<DevelopmentSeeder>();
         return services;
     }
 }

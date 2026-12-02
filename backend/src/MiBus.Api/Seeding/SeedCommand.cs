@@ -1,5 +1,7 @@
+using MiBus.Api.Bootstrap;
 using MiBus.Application.Platform.Seeding;
 using MiBus.Application.Tenancy;
+using MiBus.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -21,6 +23,26 @@ internal static class SeedCommand
             return 2;
         }
 
+        var remote = CommandConnections.NonLocalHosts(
+            builder.Configuration,
+            "App",
+            "Platform",
+            PlatformBootstrapServiceCollectionExtensions.ConnectionName);
+        if (remote.Count > 0)
+        {
+            await error.WriteLineAsync(
+                $"El seed solo se ejecuta contra una base local; estas conexiones apuntan a otro host: {string.Join("; ", remote)}.");
+            return 3;
+        }
+
+        if (!CommandConnections.HasMigrator(builder.Configuration))
+        {
+            await error.WriteLineAsync("El seed crea el PlatformAdmin con el rol mibus_migrator. " + CommandConnections.MissingMigratorMessage);
+            return 2;
+        }
+
+        builder.Services.AddPlatformBootstrapPersistence();
+        builder.Services.AddScoped<DevelopmentSeeder>();
         builder.Services.AddScoped<ITenantContext>(_ => new SeedTenantContext());
         await using var app = builder.Build();
         await using var scope = app.Services.CreateAsyncScope();
@@ -43,6 +65,9 @@ internal static class SeedCommand
         await output.WriteLineAsync(result.TenantCreated
             ? $"Central '{DevelopmentSeeder.TenantName}' ({DevelopmentSeeder.TenantId}) y sus usuarios creados."
             : $"La central '{DevelopmentSeeder.TenantName}' ya existía: no se cambiaron la central ni los usuarios.");
+        await output.WriteLineAsync(result.PlatformAdminCreated
+            ? $"PlatformAdmin {DevelopmentSeeder.PlatformAdminEmail} creado con el rol mibus_migrator."
+            : $"El PlatformAdmin {DevelopmentSeeder.PlatformAdminEmail} ya existía: no se cambió.");
         await output.WriteLineAsync(result.FleetCreated
             ? "Línea 105, propietarios, buses y choferes creados."
             : "La línea 105 ya existía: no se cambió la flota.");

@@ -75,9 +75,10 @@ public sealed class TenantUserService(IAppDbContext db, IPasswordHasher password
             throw new ConflictException(LastAdminMessage);
         }
 
-        if (!string.Equals(user.FullName, request.FullName.Trim(), StringComparison.Ordinal))
+        var previousName = user.FullName;
+        user.Rename(request.FullName);
+        if (!string.Equals(previousName, user.FullName, StringComparison.Ordinal))
         {
-            user.Rename(request.FullName);
             Audit(AuditActions.UserUpdated, user, new { fullName = user.FullName });
         }
 
