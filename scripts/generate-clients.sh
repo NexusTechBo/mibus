@@ -28,8 +28,13 @@ warn() { printf 'AVISO: %s\n' "$*" >&2; }
 replace_preserving_readme() {
   local source="$1" target="$2"
   mkdir -p "$target"
-  find "$target" -mindepth 1 -maxdepth 1 ! -name README.md -exec rm -rf {} +
   cp -R "$source"/. "$target"/
+  local relative
+  while IFS= read -r -d '' file; do
+    relative="${file#"$target"/}"
+    [[ "$relative" == README.md || -e "$source/$relative" ]] || rm -f "$file"
+  done < <(find "$target" -type f -print0)
+  find "$target" -mindepth 1 -type d -empty -delete
 }
 
 frontend_ready() {
@@ -71,9 +76,11 @@ if dart_ready; then
   step "Generando el cliente Dart (swagger_parser)"
   readme_backup="$WORK/README.dart.md"
   [[ -f "$CORE_OUT/README.md" ]] && cp "$CORE_OUT/README.md" "$readme_backup"
+  mkdir -p "$CORE_OUT"
+  find "$CORE_OUT" -mindepth 1 -maxdepth 1 ! -name README.md -exec rm -rf {} +
   (cd "$CORE" && dart run swagger_parser)
   [[ -f "$readme_backup" ]] && cp "$readme_backup" "$CORE_OUT/README.md"
-  (cd "$CORE" && dart run build_runner build --delete-conflicting-outputs)
+  (cd "$CORE" && dart run build_runner build)
   dart format "$CORE_OUT"
   echo "Cliente Dart actualizado en mobile/packages/mibus_core/lib/api/."
 fi
