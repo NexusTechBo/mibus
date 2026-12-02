@@ -1,0 +1,7 @@
+swagger_parser:
+  schema_path: ../../../backend/openapi/v1.json
+  output_directory: lib/api
+  generation:
+    root_api_class_name: MiBusApi
+    http_client: retrofit
+    serializer: json_serializable
