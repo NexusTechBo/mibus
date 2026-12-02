@@ -151,15 +151,30 @@ Una vuelta (`Trip`) empieza al iniciar el turno o al cambiar de sentido y termin
 
 Roles: `PlatformAdmin`, `TenantAdmin`, `TenantOperator`, `Driver`. Autorización por políticas de ASP.NET Core; el panel solo oculta lo que el usuario no puede usar.
 
+### Implementación (Hito 2b)
+- **Sin ASP.NET Core Identity completo:** tablas propias (`users`, `drivers`, `refresh_tokens`, `user_recovery_codes`) y `PasswordHasher<T>` (PBKDF2) detrás de `IPasswordHasher`. El login y el refresh usan `PlatformDbContext` (`mibus_platform`) solo desde `Application/Identity/Login`.
+- **JWT HS256:** `iss=mibus-api`, audiencias separadas **`mibus-panel`** y **`mibus-driver`**, 15 min, `ClockSkew` 30 s. Claims `sub`, `tenant_id` (sin él en PlatformAdmin), `role`, `jti`; el chofer además `driver_id` y `device_id`. Nunca `bus_id`/`line_id`/`direction` (salen del turno en el Hito 4).
+- **Refresh tokens** opacos de 256 bits guardados como SHA-256, rotan en cada uso dentro de una familia; reutilizar uno ya rotado revoca toda la familia (auditado como `refresh_token.replay_detected`). Cada token guarda el `security_stamp`: cambiar contraseña/PIN, suspender o desvincular el celular rota el stamp e invalida las sesiones. Panel: 12 h deslizante, máximo 7 días. Chofer: 30 días deslizante (tope 365) y **gracia de 2 min** con el mismo `device_id` (si la respuesta se perdió por mala señal, reenviar el token recién rotado vuelve a rotar en vez de cerrar la sesión). La rotación es atómica (`ExecuteUpdate` condicional).
+- **Panel:** login en dos pasos. `POST /auth/login` devuelve `status` = `Authenticated` | `MfaRequired` | `MfaSetupRequired` | `PasswordChangeRequired` y un `challengeToken` (JWT de 5 min, audiencia `mibus-challenge`); luego `/auth/login/mfa`, `/auth/mfa/setup` + `/auth/mfa/confirm` o `/auth/password/initial`. Tokens en cookies httpOnly `__Host-mibus_at` y `__Secure-mibus_rt` (`Path=/auth`, `Secure`, `SameSite=Strict`); en métodos no seguros con cookie se exige un `Origin` permitido (403 `origin-not-allowed`). Cambiar la contraseña revoca todas las sesiones salvo la actual.
+- **TOTP obligatorio para todos los usuarios del panel** (`Otp.NET`): pasos de 30 s, ventana ±1, anti-replay con `users.totp_last_step` (también contra peticiones simultáneas). El secreto se guarda cifrado con AES-GCM (`Auth:TotpEncryptionKey`, prefijo `v1:`, el id del usuario como dato asociado). 10 códigos de recuperación de un solo uso (SHA-256), regenerables con un TOTP válido.
+- **Chofer:** `POST /driver/auth/login {ci, pin, deviceId, deviceModel?, tenantSlug?}`; tokens en el cuerpo (`Authorization: Bearer`). **Confianza en el primer uso:** el primer login correcto vincula el celular (auditado); otro celular → 403 `device-not-linked` hasta que la central lo desvincule. **Un mismo celular puede estar vinculado a varios choferes** (celular del bus). Si el CI valida en más de una central y no vino `tenantSlug` → 409 `tenant-selection-required` (la lista solo se revela tras un PIN correcto).
+- **Límite de intentos:** bloqueo por cuenta tras 5 fallos (contraseña, PIN o TOTP) durante 15 min; una contraseña correcta no reinicia el contador mientras falte el TOTP. Rate limiting por IP (~30/min) en los endpoints de login, moderado por el CGNAT de los operadores móviles. **En producción** necesita `ForwardedHeaders` detrás del balanceador (Hito 9).
+- **Políticas:** `Platform`, `TenantStaff`, `TenantAdmin`, `Panel` (cualquier rol de panel con audiencia `mibus-panel`) y `Driver` (audiencia `mibus-driver`). Un token de chofer contra el panel → 403.
+- **Errores** como ProblemDetails con `type` estable: `invalid-credentials`, `invalid-challenge`, `invalid-refresh-token`, `device-not-linked`, `driver-suspended`, `tenant-suspended`, `tenant-selection-required`, `origin-not-allowed`, `too-many-requests` (con `Retry-After`).
+- **Configuración:** `Auth:Jwt:SigningKey` (Base64, ≥32 bytes) y `Auth:TotpEncryptionKey` (Base64, 32 bytes), generadas con `openssl rand -base64 32`. Valores de desarrollo en `appsettings.Development.json`; fuera de Development el arranque falla si faltan o son cortas (salvo al generar el OpenAPI en build).
+- **Hub y PoC:** en Development, un token con forma de JWT va al esquema `Bearer` y cualquier otro a `PocDevice`; fuera de Development solo `Bearer`. Un JWT de chofer se autentica en el hub, pero `SendPositions` sigue usando los claims de la PoC hasta el Hito 4.
+
 ## Contratos (OpenAPI)
-- `Microsoft.AspNetCore.OpenApi` publica `/openapi/v1.json`.
-- `scripts/generate-clients.sh` genera:
-  - `frontend/src/app/api/` (TypeScript, con NSwag u openapi-generator)
-  - `mobile/packages/mibus_core/lib/api/` (Dart, openapi-generator `dart-dio`)
+- El documento **OpenAPI 3.0** se genera **en build** (`Microsoft.Extensions.ApiDescription.Server`) en `backend/openapi/v1.json`, que se commitea: el diff del contrato se revisa en cada PR. En Development también se sirve en `/openapi/v1.json`. Las referencias anulables se emiten como `anyOf: [$ref, {enum: [null]}]` (transformador propio) para que Dart genere `Tipo?` en lugar de clases envoltorio.
+- `bash scripts/generate-clients.sh` (Git Bash en Windows) compila el Api y regenera:
+  - `frontend/src/app/api/` con **`ng-openapi-gen`** (devDependency del frontend, config en `frontend/ng-openapi-gen.json`).
+  - `mobile/packages/mibus_core/lib/api/` con **`swagger_parser`** (Retrofit + `json_serializable` sobre `dio`, config en `mibus_core/swagger_parser.yaml`) y `build_runner`.
+  - Conserva los `README.md` de esas carpetas. El código generado queda exento de la regla "sin comentarios" y de los lints.
+- La CI (`contracts.yml`) ejecuta el script con `--require-all` y **falla si el contrato o los clientes no están al día**.
 - Los eventos de SignalR se documentan en `docs/02-arquitectura.md` y sus DTOs se definen en `Application/Tracking/Contracts`.
-- Los DTOs del hub (`PositionBatch`, `PositionDto`, `PositionBatchResult`, `BusMoved`) no pasan por OpenAPI: sus modelos en Dart (`mibus_core/lib/src/realtime/`) y TypeScript (`features/dev-tracking`) se escriben a mano. Hasta el Hito 2, `/openapi/v1.json` no tiene rutas.
+- Los DTOs del hub (`PositionBatch`, `PositionDto`, `PositionBatchResult`, `BusMoved`) no pasan por OpenAPI: sus modelos en Dart (`mibus_core/lib/src/realtime/`) y TypeScript (`features/dev-tracking`) se escriben a mano. 
 - Sin comentarios XML en el código (ver `CLAUDE.md`): los endpoints del Hito 2 se describen con `WithSummary`/`WithDescription` y, si hace falta, `[Description]` en los DTOs.
-- Cuando vuelvan endpoints con cuerpo, reactivar en `ConfigureHttpJsonOptions` `NumberHandling.Strict` y `RespectRequiredConstructorParameters` (sin `Strict`, OpenAPI describe los números como `integer|string` y los clientes generados salen mal).
+- `ConfigureHttpJsonOptions` usa `NumberHandling.Strict`, `RespectRequiredConstructorParameters` y `RespectNullableAnnotations` (sin `Strict`, OpenAPI describe los números como `integer|string` y los clientes generados salen mal).
 
 ## API principal del MVP
 | Consumidor | Endpoints |

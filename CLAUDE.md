@@ -31,8 +31,8 @@ mibus/
 ├─ frontend/       Panel web Angular (src/app/{core, shared, api, features}); Node en .nvmrc
 ├─ mobile/         Workspace de pub (un solo pubspec.lock): packages/mibus_core, pasajero/, chofer/
 ├─ infra/          docker-compose.yml (Postgres+PostGIS, Redis), .env.example, postgres/init/
-├─ scripts/        generate-clients.sh (OpenAPI → Angular y Dart) — se crea en el Hito 2
-├─ .github/        CI: workflows backend, frontend y mobile
+├─ scripts/        generate-clients.sh (OpenAPI → Angular con ng-openapi-gen y Dart con swagger_parser)
+├─ .github/        CI: workflows backend, frontend, mobile y contracts (clientes al día)
 └─ docs/           Decisiones del proyecto (leer antes de cada módulo)
 ```
 Versiones fijadas: .NET SDK 11.0.100 · Node 26 · Flutter 3.50.1 / Dart 3.14 · PostgreSQL 18 + PostGIS 3.6 · Redis 8.12.
@@ -58,8 +58,9 @@ Versiones fijadas: .NET SDK 11.0.100 · Node 26 · Flutter 3.50.1 / Dart 3.14 ·
 - **Pruebas:** unitarias en Domain/Application; integración con Testcontainers (Postgres+PostGIS real), no con mocks de base de datos. Backend con xUnit v3 (sin FluentAssertions ni librerías de mocks). La imagen de PostGIS debe ser la misma en `infra/docker-compose.yml` y en `PostgisImage.Name` de las pruebas de integración.
 - **Base de datos:** la aplicación se conecta como `mibus_app` (sin SUPERUSER ni BYPASSRLS), nunca como superusuario; si no, RLS no aplica.
 - **Versiones de paquetes .NET:** solo en `backend/Directory.Packages.props`. El build trata las advertencias como errores.
-- **Mobile:** Material desde `package:material_ui/material_ui.dart` (no `package:flutter/material.dart`). Dinero con `formatBs` de `mibus_core`.
-- **Comentarios:** por ahora el código va **sin comentarios ni documentación en métodos** (XML `///`, `///` de Dart, JSDoc, `//`), por preferencia del equipo para leerlo con claridad. Nombres claros en lugar de comentarios; las decisiones y el porqué van en `docs/`. Solo se permiten directivas funcionales (`#pragma`, `// ignore:`, `// eslint-disable`). Esta regla manda sobre las skills que recomiendan documentar.
+- **Mobile:** Material desde `package:material_ui/material_ui.dart` (no `package:flutter/material.dart`). Dinero con `formatBs` de `mibus_core`. Cliente de la API desde `package:mibus_core/api.dart`.
+- **Panel:** la API se consume con los servicios generados de `src/app/api/services/` (registrados con `provideApiClient()`), nunca armando URL a mano.
+- **Comentarios:** por ahora el código va **sin comentarios ni documentación en métodos** (XML `///`, `///` de Dart, JSDoc, `//`), por preferencia del equipo para leerlo con claridad. Nombres claros en lugar de comentarios; las decisiones y el porqué van en `docs/`. Solo se permiten directivas funcionales (`#pragma`, `// ignore:`, `// eslint-disable`). Esta regla manda sobre las skills que recomiendan documentar. El código **generado** (`frontend/src/app/api/`, `mobile/packages/mibus_core/lib/api/`) queda como lo produce el generador.
 
 ## Comandos
 Requisitos: Docker Desktop, .NET SDK 11.0.100, Node 26, Flutter 3.50.1.
@@ -100,8 +101,9 @@ cd mobile/chofer && flutter run --dart-define=MIBUS_DEVICE_TOKEN=poc-bus-1
 # Pruebas de campo: --profile y --dart-define=MIBUS_API_URL=https://<túnel>.trycloudflare.com
 # Panel de prueba del tiempo real: http://localhost:4200/dev/tracking
 
-# Contratos (desde el Hito 2)
-./scripts/generate-clients.sh
+# Contratos: tras cambiar un endpoint (Git Bash en Windows). backend/openapi/v1.json se genera en cada build y se commitea
+bash scripts/generate-clients.sh                      # regenera v1.json y los clientes de Angular y Dart; la CI usa --require-all
+# requiere antes 'npm ci' en frontend/ y 'flutter pub get' en mobile/; no correrlo dos veces en paralelo
 ```
 
 ## Cómo trabajar en este repo

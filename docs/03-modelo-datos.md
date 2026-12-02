@@ -2,7 +2,7 @@
 
 PostgreSQL + PostGIS. Geometrías en SRID 4326. Todas las tablas de negocio tienen `tenant_id` con RLS (`FORCE`). Montos en centavos (`int`). Fechas `timestamptz` en UTC (`date` para fechas sin hora). Llaves `uuid` **v7 generadas en el dominio** salvo `positions` (`bigint`). Nombres en **snake_case**; enums como `text` + `CHECK`; todas las tablas llevan `created_at` y `updated_at` (salvo `audit_logs`, solo `created_at`). Detalle del aislamiento en `02-arquitectura.md` → Multi-tenant.
 
-Tablas implementadas en el Hito 2a: `tenants`, `lines`, `users`, `owners`, `buses`, `drivers`, `audit_logs`.
+Tablas implementadas en el Hito 2: `tenants`, `lines`, `users`, `owners`, `buses`, `drivers`, `audit_logs` (2a) y `refresh_tokens`, `user_recovery_codes` (2b).
 
 ## Organización
 | Tabla | Columnas clave |
@@ -53,6 +53,8 @@ Una tabla publicada no se modifica: se crea una nueva versión.
 |---|---|
 | `push_tokens` | id, owner_type (`Installation`/`Driver`/`User`), owner_id, fcm_token, platform, updated_at |
 | `audit_logs` | id, tenant_id (null en acciones de plataforma), actor_type, actor_id, action, entity, entity_id, data `jsonb`, created_at. Sin `UPDATE`/`DELETE` para los roles de ejecución |
+| `refresh_tokens` | id, family_id, subject_type (`User`/`Driver`), subject_id, tenant_id, token_hash (`bytea`, SHA-256, único), device_id, security_stamp, created_at, expires_at, absolute_expires_at, replaced_by_id, rotated_at, revoked_at. **Solo `mibus_platform`** (sin DELETE; UPDATE solo de rotación/revocación) |
+| `user_recovery_codes` | id, user_id (cascade), code_hash (SHA-256), used_at, created_at. **Solo `mibus_platform`** |
 
 Se auditan: publicar tarifas o rutas, cambios de choferes y buses, cierres forzados de turno y gestión de usuarios.
 
