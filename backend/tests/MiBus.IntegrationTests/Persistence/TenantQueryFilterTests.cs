@@ -113,12 +113,17 @@ public sealed class TenantQueryFilterTests(PostgresFixture database) : IAsyncDis
         await using var scope = _services.CreateTenantScope(null);
         var model = scope.AppDb().Model;
 
-        foreach (var entityType in model.GetEntityTypes())
+        Type[] platformOnly = [typeof(MiBus.Domain.Identity.RefreshToken), typeof(MiBus.Domain.Identity.UserRecoveryCode)];
+        foreach (var entityType in model.GetEntityTypes().Where(e => !platformOnly.Contains(e.ClrType)))
         {
             Assert.Contains(
                 entityType.GetDeclaredQueryFilters(),
                 filter => filter.Key == MiBus.Infrastructure.Persistence.MiBusDbContext.TenantFilter);
         }
+
+        Assert.All(platformOnly, type => Assert.DoesNotContain(
+            typeof(MiBus.Application.Persistence.IAppDbContext).GetProperties(),
+            property => property.PropertyType.GenericTypeArguments.Contains(type)));
     }
 
     public ValueTask DisposeAsync() => _services.DisposeAsync();

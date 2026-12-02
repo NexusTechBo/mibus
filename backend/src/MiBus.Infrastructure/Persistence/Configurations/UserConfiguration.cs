@@ -24,6 +24,7 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.PasswordHash).HasMaxLength(User.PasswordHashMaxLength);
         builder.Property(u => u.TotpSecretEnc).HasMaxLength(User.TotpSecretMaxLength);
         builder.Property(u => u.SecurityStamp).HasMaxLength(SecurityStamp.MaxLength);
+        builder.Property(u => u.TotpLastStep).IsConcurrencyToken();
         builder.HasTextEnum(u => u.Role, "role");
         builder.HasTextEnum(u => u.Status, "status");
 

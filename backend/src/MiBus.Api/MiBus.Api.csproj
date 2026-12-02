@@ -3,10 +3,19 @@
   <PropertyGroup>
     <!-- Tokens de campo de la PoC (Poc:Devices:<índice>:Token) fuera del repositorio. -->
     <UserSecretsId>9c8f98a8-2fe0-4911-b8f1-992a8c7cdb30</UserSecretsId>
+    <OpenApiGenerateDocuments>true</OpenApiGenerateDocuments>
+    <OpenApiDocumentsDirectory>$(MSBuildProjectDirectory)/../../openapi</OpenApiDocumentsDirectory>
+    <OpenApiGenerateDocumentsOptions>--file-name v1 --openapi-version OpenApi3_0</OpenApiGenerateDocumentsOptions>
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="FluentValidation.DependencyInjectionExtensions" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <PackageReference Include="Microsoft.Extensions.ApiDescription.Server">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
   </ItemGroup>
 
   <ItemGroup>
@@ -16,6 +25,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="MiBus.UnitTests" />
+    <InternalsVisibleTo Include="MiBus.IntegrationTests" />
   </ItemGroup>
 
 </Project>

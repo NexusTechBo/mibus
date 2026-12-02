@@ -89,6 +89,7 @@ internal sealed class PocDeviceAuthenticationHandler(
             new(DriverClaims.LineId, device.LineId.ToString()),
             new(DriverClaims.Direction, device.Direction.ToString()),
             new(ClaimTypes.Role, DriverClaims.DriverRole),
+            new(AuthClaimTypes.Audience, AuthAudiences.Driver),
         ];
         var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, Scheme.Name));
         return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(principal, Scheme.Name)));

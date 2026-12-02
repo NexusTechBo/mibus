@@ -16,7 +16,7 @@ partial class MiBusDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261201210016_InitialSchema";
+    public override string LastMigrationId => "20261202022647_AuthTokens";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -326,6 +326,96 @@ partial class MiBusDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("owners");
             });
 
+        modelBuilder.Entity("MiBus.Domain.Identity.RefreshToken", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset>("AbsoluteExpiresAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("absolute_expires_at");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("DeviceId")
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)")
+                    .HasColumnName("device_id");
+
+                b.Property<DateTimeOffset>("ExpiresAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("expires_at");
+
+                b.Property<Guid>("FamilyId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("family_id");
+
+                b.Property<Guid?>("ReplacedById")
+                    .HasColumnType("uuid")
+                    .HasColumnName("replaced_by_id");
+
+                b.Property<DateTimeOffset?>("RevokedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("revoked_at");
+
+                b.Property<DateTimeOffset?>("RotatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("rotated_at");
+
+                b.Property<string>("SecurityStamp")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("security_stamp");
+
+                b.Property<Guid>("SubjectId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("subject_id");
+
+                b.Property<string>("SubjectType")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("subject_type");
+
+                b.Property<Guid?>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<byte[]>("TokenHash")
+                    .IsRequired()
+                    .HasColumnType("bytea")
+                    .HasColumnName("token_hash");
+
+                b.HasKey("Id")
+                    .HasName("pk_refresh_tokens");
+
+                b.HasIndex("FamilyId")
+                    .HasDatabaseName("ix_refresh_tokens_family_id");
+
+                b.HasIndex("TenantId")
+                    .HasDatabaseName("ix_refresh_tokens_tenant_id");
+
+                b.HasIndex("TokenHash")
+                    .IsUnique()
+                    .HasDatabaseName("ix_refresh_tokens_token_hash");
+
+                b.HasIndex("SubjectType", "SubjectId")
+                    .HasDatabaseName("ix_refresh_tokens_subject_type_subject_id");
+
+                b.ToTable("refresh_tokens", t =>
+                    {
+                        t.HasCheckConstraint("ck_refresh_tokens_expiry", "expires_at <= absolute_expires_at");
+
+                        t.HasCheckConstraint("ck_refresh_tokens_subject_type", "subject_type IN ('User', 'Driver')");
+
+                        t.HasCheckConstraint("ck_refresh_tokens_token_hash", "octet_length(token_hash) = 32");
+                    });
+            });
+
         modelBuilder.Entity("MiBus.Domain.Identity.User", b =>
             {
                 b.Property<Guid>("Id")
@@ -397,6 +487,7 @@ partial class MiBusDbContextModelSnapshot : ModelSnapshot
                     .HasColumnName("totp_enabled_at");
 
                 b.Property<long?>("TotpLastStep")
+                    .IsConcurrencyToken()
                     .HasColumnType("bigint")
                     .HasColumnName("totp_last_step");
 
@@ -428,6 +519,41 @@ partial class MiBusDbContextModelSnapshot : ModelSnapshot
                         t.HasCheckConstraint("ck_users_role", "role IN ('PlatformAdmin', 'TenantAdmin', 'TenantOperator')");
 
                         t.HasCheckConstraint("ck_users_status", "status IN ('Active', 'Disabled')");
+                    });
+            });
+
+        modelBuilder.Entity("MiBus.Domain.Identity.UserRecoveryCode", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<byte[]>("CodeHash")
+                    .IsRequired()
+                    .HasColumnType("bytea")
+                    .HasColumnName("code_hash");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<DateTimeOffset?>("UsedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("used_at");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_user_recovery_codes");
+
+                b.HasIndex("UserId")
+                    .HasDatabaseName("ix_user_recovery_codes_user_id");
+
+                b.ToTable("user_recovery_codes", t =>
+                    {
+                        t.HasCheckConstraint("ck_user_recovery_codes_code_hash", "octet_length(code_hash) = 32");
                     });
             });
 
@@ -583,6 +709,15 @@ partial class MiBusDbContextModelSnapshot : ModelSnapshot
                     .HasConstraintName("fk_owners_tenants_tenant_id");
             });
 
+        modelBuilder.Entity("MiBus.Domain.Identity.RefreshToken", b =>
+            {
+                b.HasOne("MiBus.Domain.Tenancy.Tenant", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .HasConstraintName("fk_refresh_tokens_tenants_tenant_id");
+            });
+
         modelBuilder.Entity("MiBus.Domain.Identity.User", b =>
             {
                 b.HasOne("MiBus.Domain.Tenancy.Tenant", null)
@@ -590,6 +725,16 @@ partial class MiBusDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("TenantId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .HasConstraintName("fk_users_tenants_tenant_id");
+            });
+
+        modelBuilder.Entity("MiBus.Domain.Identity.UserRecoveryCode", b =>
+            {
+                b.HasOne("MiBus.Domain.Identity.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_user_recovery_codes_users_user_id");
             });
 
         modelBuilder.Entity("MiBus.Domain.Tenancy.Line", b =>

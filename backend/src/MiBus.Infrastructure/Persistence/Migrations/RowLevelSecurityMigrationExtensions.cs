@@ -9,6 +9,16 @@ internal enum TenantTableAccess
     AppendOnly,
 }
 
+[Flags]
+internal enum PlatformTablePrivileges
+{
+    Select = 1,
+
+    Insert = 2,
+
+    Delete = 4,
+}
+
 internal static class RowLevelSecurityMigrationExtensions
 {
     private const string App = DatabaseRoles.App;
@@ -79,6 +89,41 @@ internal static class RowLevelSecurityMigrationExtensions
     {
         migrationBuilder.Sql($"CREATE POLICY platform_insert ON {table} FOR INSERT TO {Platform} WITH CHECK (true);");
         migrationBuilder.Sql($"GRANT INSERT ON {table} TO {Platform};");
+    }
+
+    public static void EnablePlatformOnlyRls(
+        this MigrationBuilder migrationBuilder,
+        string table,
+        PlatformTablePrivileges privileges,
+        params string[] updatableColumns)
+    {
+        if (!privileges.HasFlag(PlatformTablePrivileges.Select)
+            || updatableColumns.Any(column => ProtectedColumns.Contains(column, StringComparer.Ordinal)))
+        {
+            throw new ArgumentException(
+                $"Una tabla de plataforma necesita SELECT y nunca permite actualizar {string.Join(", ", ProtectedColumns)}.",
+                nameof(updatableColumns));
+        }
+
+        migrationBuilder.ForceRls(table);
+        migrationBuilder.Sql($"CREATE POLICY platform_all ON {table} TO {Platform} USING (true) WITH CHECK (true);");
+
+        var tablePrivileges = new List<string> { "SELECT" };
+        if (privileges.HasFlag(PlatformTablePrivileges.Insert))
+        {
+            tablePrivileges.Add("INSERT");
+        }
+
+        if (privileges.HasFlag(PlatformTablePrivileges.Delete))
+        {
+            tablePrivileges.Add("DELETE");
+        }
+
+        migrationBuilder.Sql($"GRANT {string.Join(", ", tablePrivileges)} ON {table} TO {Platform};");
+        if (updatableColumns.Length > 0)
+        {
+            migrationBuilder.Sql($"GRANT UPDATE ({string.Join(", ", updatableColumns)}) ON {table} TO {Platform};");
+        }
     }
 
     private static void ForceRls(this MigrationBuilder migrationBuilder, string table)

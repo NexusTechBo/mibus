@@ -1,21 +1,49 @@
 using System.Text.Json.Serialization;
+using FluentValidation;
 using MiBus.Api.Auth;
+using MiBus.Api.Identity;
 using MiBus.Api.Tenancy;
 using MiBus.Api.Tracking;
+using MiBus.Application.Identity.Login;
+using MiBus.Application.Identity.Login.Contracts;
+using MiBus.Infrastructure.Identity;
+using Microsoft.OpenApi;
 
 const string DevPanelCorsPolicy = "DevPanel";
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddOpenApi();
+builder.Services.AddOpenApi(options =>
+{
+    options.OpenApiVersion = OpenApiSpecVersion.OpenApi3_0;
+    options.AddDocumentTransformer((document, _, _) =>
+    {
+        document.Info.Title = "MiBus API";
+        document.Info.Version = "v1";
+        document.Servers = [];
+        return Task.CompletedTask;
+    });
+});
 builder.Services.AddHealthChecks();
 builder.Services.AddProblemDetails();
 builder.Services.ConfigureHttpJsonOptions(options =>
-    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+{
+    var serializer = options.SerializerOptions;
+    serializer.Converters.Add(new JsonStringEnumConverter());
+    serializer.NumberHandling = JsonNumberHandling.Strict;
+    serializer.RespectRequiredConstructorParameters = true;
+    serializer.RespectNullableAnnotations = true;
+});
+builder.Services.AddValidatorsFromAssemblyContaining<LoginRequestValidator>(
+    ServiceLifetime.Singleton,
+    filter: result => result.ValidatorType.Namespace == typeof(LoginRequestValidator).Namespace);
 
 builder.Services.AddMiBusAuthentication(builder.Environment);
+builder.Services.AddAuthRateLimiting();
 builder.Services.AddTracking(builder.Environment);
 builder.Services.AddTenancyAndPersistence();
+builder.Services.AddIdentityLogin();
+builder.Services.AddIdentityInfrastructure();
 
 if (builder.Environment.IsDevelopment())
 {
@@ -42,10 +70,14 @@ else
 }
 
 app.UseStatusCodePages();
+app.UseMiddleware<OriginCheckMiddleware>();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 app.MapHealthChecks("/health");
+app.MapAuthEndpoints();
+app.MapDriverAuthEndpoints();
 app.MapHub<TrackingHub>(TrackingHub.Path);
 
 if (app.Environment.IsDevelopment())
