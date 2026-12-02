@@ -7,6 +7,9 @@ public static class AuditTrail
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
+    public static AuditLog BySystem(string action, string entity, Guid entityId, object? data = null, Guid? tenantId = null) =>
+        AuditLog.Record(ActorType.System, null, action, entity, entityId, data is null ? null : JsonSerializer.Serialize(data, Json), tenantId);
+
     public static AuditLog ByUser(Guid actorId, string action, string entity, Guid entityId, object? data = null, Guid? tenantId = null) =>
         AuditLog.Record(ActorType.User, actorId, action, entity, entityId, data is null ? null : JsonSerializer.Serialize(data, Json), tenantId);
 }
@@ -17,6 +20,7 @@ public static class AuditEntities
     public const string User = "user";
     public const string Driver = "driver";
     public const string Bus = "bus";
+    public const string Route = "route";
 }
 
 public static class AuditActions
@@ -43,4 +47,7 @@ public static class AuditActions
     public const string BusCreated = "bus.created";
     public const string BusUpdated = "bus.updated";
     public const string BusRetired = "bus.retired";
+
+    public const string RoutePublished = "route.published";
+    public const string RouteArchived = "route.archived";
 }

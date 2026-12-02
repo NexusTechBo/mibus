@@ -5,6 +5,7 @@ using MiBus.Domain.Auditing;
 using MiBus.Domain.Common;
 using MiBus.Domain.Fleet;
 using MiBus.Domain.Identity;
+using MiBus.Domain.Routes;
 using MiBus.Domain.Tenancy;
 using MiBus.Infrastructure.Persistence.Configurations;
 using MiBus.Infrastructure.Persistence.Interceptors;
@@ -29,6 +30,10 @@ public sealed class MiBusDbContext(DbContextOptions<MiBusDbContext> options, ITe
 
     public DbSet<Driver> Drivers => Set<Driver>();
 
+    public DbSet<Route> Routes => Set<Route>();
+
+    public DbSet<RouteLandmark> RouteLandmarks => Set<RouteLandmark>();
+
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
     public Guid? CurrentTenantId => tenantContext.IsResolved ? tenantContext.TenantId : null;
@@ -48,6 +53,8 @@ public sealed class MiBusDbContext(DbContextOptions<MiBusDbContext> options, ITe
         modelBuilder.ApplyConfiguration(new AuditLogConfiguration());
         modelBuilder.ApplyConfiguration(new RefreshTokenConfiguration());
         modelBuilder.ApplyConfiguration(new UserRecoveryCodeConfiguration());
+        modelBuilder.ApplyConfiguration(new RouteConfiguration());
+        modelBuilder.ApplyConfiguration(new RouteLandmarkConfiguration());
 
         foreach (var entityType in modelBuilder.Model.GetEntityTypes().ToList())
         {

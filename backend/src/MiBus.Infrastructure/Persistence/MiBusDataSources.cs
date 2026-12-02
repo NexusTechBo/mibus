@@ -8,8 +8,10 @@ internal static class MiBusDataSources
 {
     public const string AppKey = "App";
     public const string PlatformKey = "Platform";
+    public const string PublicKey = "Public";
     public const string AppApplicationName = "mibus-app";
     public const string PlatformApplicationName = "mibus-platform";
+    public const string PublicApplicationName = "mibus-public";
     public const string BootstrapApplicationName = "mibus-bootstrap";
 
     public static NpgsqlDataSource Create(string? connectionString, string connectionName, string applicationName)

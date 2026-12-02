@@ -1,6 +1,7 @@
 using MiBus.Application.Fleet;
 using MiBus.Application.Identity.Users;
 using MiBus.Application.Organization;
+using MiBus.Application.Routes;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -16,6 +17,9 @@ public static class AdministrationServiceCollectionExtensions
         services.AddScoped<BusService>();
         services.AddScoped<DriverService>();
         services.AddScoped<TenantUserService>();
+        services.AddSingleton<RoutePlanner>();
+        services.AddSingleton<RouteWarnings>();
+        services.AddScoped<RouteService>();
         return services;
     }
 }

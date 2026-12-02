@@ -51,6 +51,8 @@
 | Turnos | ✓ | ✓ |
 | Buses, choferes, propietarios | ✓ | Ver |
 | Rutas y zonas | ✓ | — |
+
+Rutas (Hito 3a): solo TenantAdmin (`/admin/routes`); flujo borrador → publicar, "editar una publicada" crea un borrador copiado; los puntos de referencia se envían en el orden del recorrido; el backend solo acepta GeoJSON, así que el panel convierte GPX/KML en el navegador; se muestran las advertencias (`self-intersection`, `endpoints-apart`) antes de publicar. El monitoreo dibuja las rutas con el endpoint público.
 | Tarifas | ✓ | Ver |
 | Reportes | ✓ | ✓ |
 | Configuración y usuarios | ✓ | — |

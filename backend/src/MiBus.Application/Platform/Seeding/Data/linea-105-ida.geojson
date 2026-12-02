@@ -1,0 +1,103 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Línea 105 Cala Cala – La Cancha · ida (aproximada, solo desarrollo)",
+        "direction": "Outbound"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [-66.166, -17.366],
+          [-66.1645, -17.3672],
+          [-66.163, -17.3684],
+          [-66.1615, -17.3697],
+          [-66.16, -17.371],
+          [-66.159, -17.3725],
+          [-66.1585, -17.3745],
+          [-66.158, -17.3762],
+          [-66.1575, -17.378],
+          [-66.157, -17.3798],
+          [-66.1565, -17.3815],
+          [-66.1561, -17.3832],
+          [-66.1558, -17.385],
+          [-66.1556, -17.3866],
+          [-66.1555, -17.388],
+          [-66.1557, -17.3895],
+          [-66.156, -17.391],
+          [-66.1563, -17.3925],
+          [-66.1565, -17.3935],
+          [-66.1566, -17.395],
+          [-66.1567, -17.3965],
+          [-66.1568, -17.398],
+          [-66.157, -17.3995],
+          [-66.1572, -17.401],
+          [-66.1574, -17.4025],
+          [-66.1575, -17.4035]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Plaza Cala Cala"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-66.1661, -17.3663]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Av. América"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-66.1586, -17.3745]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "El Prado (Av. Ballivián)"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-66.1559, -17.385]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Plaza Colón"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-66.1551, -17.3881]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Plaza 14 de Septiembre"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-66.1572, -17.3936]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "La Cancha"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-66.1578, -17.4037]
+      }
+    }
+  ]
+}

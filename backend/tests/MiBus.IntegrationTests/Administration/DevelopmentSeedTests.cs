@@ -1,13 +1,18 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.RegularExpressions;
 using MiBus.Api.Bootstrap;
 using MiBus.Api.Identity;
 using MiBus.Api.Seeding;
 using MiBus.Api.Tenancy;
+using MiBus.Application;
 using MiBus.Application.Identity;
 using MiBus.Application.Identity.Login.Contracts;
 using MiBus.Application.Platform;
 using MiBus.Application.Platform.Seeding;
+using MiBus.Application.Public;
+using MiBus.Domain;
+using MiBus.Infrastructure.Geography;
 using MiBus.Infrastructure.Identity;
 using MiBus.IntegrationTests.Database;
 using MiBus.IntegrationTests.Identity;
@@ -61,6 +66,28 @@ public sealed partial class DevelopmentSeedTests(PostgresFixture database)
         var secret = Base32Encoding.ToBytes(TotpSecretPattern().Match(first.ToString()).Groups[1].Value);
         await using var api = new IdentityApiFactory(database);
         using var client = api.CreateApiClient();
+
+        Assert.Contains("Rutas de ida y vuelta de la línea 105 publicadas", first.ToString(), StringComparison.Ordinal);
+        Assert.Contains("ya tenía rutas", second.ToString(), StringComparison.Ordinal);
+        Assert.Equal("Inbound:1:Published:5,Outbound:1:Published:6", await database.AdminScalarAsync<string>(
+            "SELECT string_agg(direction || ':' || version || ':' || status || ':' || " +
+            "(SELECT count(*) FROM route_landmarks l WHERE l.route_id = r.id), ',' ORDER BY direction) FROM routes r WHERE line_id = @id",
+            DevelopmentSeeder.LineId,
+            _ct));
+        Assert.Equal(2L, await database.AdminScalarAsync<long>(
+            "SELECT count(*) FROM audit_logs WHERE action = 'route.published' AND actor_type = 'System' AND tenant_id = @id",
+            DevelopmentSeeder.TenantId,
+            _ct));
+
+        var nearby = await client.GetFromJsonAsync<List<PublicLineSummaryResponse>>("/public/lines?lat=-17.3935&lng=-66.1570", IdentitySeed.Json, _ct);
+        var line105 = Assert.Single(nearby!, l => l.Id == DevelopmentSeeder.LineId);
+        Assert.Equal(("105", DevelopmentSeeder.TenantName), (line105.Code, line105.CentralName));
+        Assert.Equal([Direction.Outbound, Direction.Inbound], line105.Directions.Select(d => d.Direction));
+        Assert.All(line105.Directions, d => Assert.InRange(d.DistanceM!.Value, 0, 150));
+        var detail = await client.GetFromJsonAsync<PublicLineDetailResponse>($"/public/lines/{DevelopmentSeeder.LineId}", IdentitySeed.Json, _ct);
+        Assert.Equal([6, 5], detail!.Routes.Select(r => r.Landmarks.Count));
+        Assert.Equal("Plaza Cala Cala", detail.Routes[0].Landmarks[0].Name);
+        Assert.Equal("La Cancha", detail.Routes[1].Landmarks[0].Name);
 
         var driver = await client.DriverLoginAsync("7000001", "111111", "seed-phone", _ct);
         Assert.Equal(DevelopmentSeeder.TenantId, driver.Driver.Tenant.Id);
@@ -177,9 +204,12 @@ public sealed partial class DevelopmentSeedTests(PostgresFixture database)
         {
             ["ConnectionStrings:App"] = database.AppConnectionString,
             ["ConnectionStrings:Platform"] = database.PlatformConnectionString,
+            ["ConnectionStrings:Public"] = database.PublicConnectionString,
             ["ConnectionStrings:Migrator"] = migratorConnectionString ?? database.MigratorConnectionString,
         });
         builder.Services.AddTenancyAndPersistence();
+        builder.Services.AddGeography();
+        builder.Services.AddCentralAdministration();
         builder.Services.AddIdentityInfrastructure();
         builder.Services.Configure<TotpEncryptionOptions>(options => options.TotpEncryptionKey = TestKeys.TotpEncryptionKey);
         builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();

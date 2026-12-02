@@ -39,7 +39,7 @@ public sealed class DatabaseCatalogTests(PostgresFixture database)
         }
 
         Assert.Superset(
-            new HashSet<string> { "tenants", "lines", "users", "owners", "buses", "drivers", "audit_logs" },
+            new HashSet<string> { "tenants", "lines", "users", "owners", "buses", "drivers", "audit_logs", "routes", "route_landmarks" },
             tables.ToHashSet());
     }
 
@@ -161,6 +161,7 @@ public sealed class DatabaseCatalogTests(PostgresFixture database)
     [Theory]
     [InlineData(DatabaseRoles.App)]
     [InlineData(DatabaseRoles.Platform)]
+    [InlineData(DatabaseRoles.Public)]
     public async Task RuntimeRoles_HaveNoPrivilegesOnTablesWithoutForcedRls(string role)
     {
         await using var command = database.Admin.CreateCommand("""
@@ -200,6 +201,7 @@ public sealed class DatabaseCatalogTests(PostgresFixture database)
     [InlineData(DatabaseRoles.App)]
     [InlineData(DatabaseRoles.Platform)]
     [InlineData(DatabaseRoles.Migrator)]
+    [InlineData(DatabaseRoles.Public)]
     public async Task RuntimeAndMigratorRoles_AreNotSuperusersAndDoNotBypassRls(string role)
     {
         await using var command = database.Admin.CreateCommand(
@@ -215,6 +217,7 @@ public sealed class DatabaseCatalogTests(PostgresFixture database)
     [Theory]
     [InlineData(DatabaseRoles.App)]
     [InlineData(DatabaseRoles.Platform)]
+    [InlineData(DatabaseRoles.Public)]
     public async Task RuntimeRoles_OwnNothingAndCannotCreate(string role)
     {
         await using var command = database.Admin.CreateCommand("""
@@ -237,11 +240,11 @@ public sealed class DatabaseCatalogTests(PostgresFixture database)
             SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
             WHERE n.nspname = 'public'
               AND c.relname IN ('tenants', 'lines', 'users', 'owners', 'buses', 'drivers', 'audit_logs',
-                                'refresh_tokens', 'user_recovery_codes')
+                                'refresh_tokens', 'user_recovery_codes', 'routes', 'route_landmarks')
               AND pg_get_userbyid(c.relowner) = 'mibus_migrator'
             """);
 
-        Assert.Equal(9L, await command.ExecuteScalarAsync(_ct));
+        Assert.Equal(11L, await command.ExecuteScalarAsync(_ct));
     }
 
     [Fact]

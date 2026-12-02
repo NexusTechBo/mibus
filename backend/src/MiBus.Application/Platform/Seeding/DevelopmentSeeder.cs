@@ -1,10 +1,13 @@
 using System.Text;
+using MiBus.Application.Auditing;
 using MiBus.Application.Identity;
 using MiBus.Application.Persistence;
 using MiBus.Application.Platform.Bootstrap;
+using MiBus.Application.Routes;
 using MiBus.Application.Tenancy;
 using MiBus.Domain.Fleet;
 using MiBus.Domain.Identity;
+using MiBus.Domain.Routes;
 using MiBus.Domain.Tenancy;
 using Microsoft.EntityFrameworkCore;
 
@@ -18,6 +21,7 @@ public sealed record DevelopmentSeedResult(
     bool TenantCreated,
     bool PlatformAdminCreated,
     bool FleetCreated,
+    bool RoutesCreated,
     IReadOnlyList<SeedUserCredentials> Users,
     IReadOnlyList<SeedDriverCredentials> Drivers);
 
@@ -29,6 +33,7 @@ public sealed class DevelopmentSeeder(
     IPasswordHasher passwordHasher,
     ITotpService totp,
     ITotpSecretProtector totpProtector,
+    RoutePlanner routePlanner,
     TimeProvider timeProvider)
 {
     public static readonly Guid TenantId = Guid.Parse("00000000-0000-0000-0000-000000000001");
@@ -42,6 +47,8 @@ public sealed class DevelopmentSeeder(
     public const string PlatformAdminEmail = "plataforma@mibus.dev";
     public const string TenantAdminEmail = "admin@central-prueba.dev";
     public const string TenantOperatorEmail = "operador@central-prueba.dev";
+
+    public static readonly string[] RouteResources = ["MiBus.Seeding.linea-105-ida.geojson", "MiBus.Seeding.linea-105-vuelta.geojson"];
 
     private static readonly byte[] TotpSecret = Encoding.ASCII.GetBytes("MiBus-dev-TOTP-2026!");
 
@@ -66,11 +73,13 @@ public sealed class DevelopmentSeeder(
             cancellationToken);
         var tenantCreated = await SeedTenantAndUsersAsync(cancellationToken);
         var fleetCreated = await SeedFleetAsync(cancellationToken);
+        var routesCreated = await SeedRoutesAsync(cancellationToken);
         var secret = totp.ToBase32(TotpSecret);
         return new DevelopmentSeedResult(
             tenantCreated,
             platformAdmin.Status == PlatformAdminBootstrapStatus.Created,
             fleetCreated,
+            routesCreated,
             [
                 new(PlatformAdminEmail, Password, UserRole.PlatformAdmin, secret),
                 new(TenantAdminEmail, Password, UserRole.TenantAdmin, secret),
@@ -141,6 +150,31 @@ public sealed class DevelopmentSeeder(
         }
 
         await central.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
+    private async Task<bool> SeedRoutesAsync(CancellationToken cancellationToken)
+    {
+        if (await central.Routes.AnyAsync(r => r.LineId == LineId, cancellationToken))
+        {
+            return false;
+        }
+
+        await using var transaction = await central.Database.BeginTransactionAsync(cancellationToken);
+        foreach (var resource in RouteResources)
+        {
+            var seed = SeedRouteFile.Load(resource);
+            var plan = routePlanner.Plan(seed.Geometry, seed.Landmarks);
+            var route = Route.CreateDraft(LineId, seed.Direction, 1, plan.Path, plan.Landmarks);
+            central.Routes.Add(route);
+            await central.SaveChangesAsync(cancellationToken);
+
+            route.Publish(publishedBy: null, timeProvider.GetUtcNow());
+            central.AuditLogs.Add(AuditTrail.BySystem(AuditActions.RoutePublished, AuditEntities.Route, route.Id, RouteService.Snapshot(route)));
+            await central.SaveChangesAsync(cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
         return true;
     }
 

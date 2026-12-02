@@ -1,6 +1,7 @@
 using System.Reflection;
 using MiBus.Application.Platform;
 using MiBus.Application.Platform.Bootstrap;
+using MiBus.Application.Public;
 using MiBus.Domain.Identity;
 using MiBus.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -29,6 +30,14 @@ public sealed class DataAccessRulesTests
     [
         typeof(PlatformBootstrapDbContext).FullName!,
         typeof(PlatformBootstrapServiceCollectionExtensions).FullName!,
+    ];
+
+    private static readonly string[] PublicNamespaces = ["MiBus.Application.Public"];
+
+    private static readonly string[] PublicInfrastructureTypes =
+    [
+        typeof(PublicDbContext).FullName!,
+        typeof(PersistenceServiceCollectionExtensions).FullName!,
     ];
 
     private static readonly string[] InterceptorNamespaces = ["MiBus.Infrastructure.Persistence.Interceptors"];
@@ -89,6 +98,14 @@ public sealed class DataAccessRulesTests
     }
 
     [Fact]
+    public void PublicDbContext_IsOnlyUsedByThePublicFeature()
+    {
+        var offending = FindPublicUsers(TypesIn(Api, Worker, ApplicationLayer, Infrastructure));
+
+        Assert.Empty(offending);
+    }
+
+    [Fact]
     public void Inspector_DetectsForbiddenUsages()
     {
         Assert.NotEmpty(FindRawSqlIn([typeof(RawSqlSample)], allowedNamespaces: []));
@@ -97,6 +114,9 @@ public sealed class DataAccessRulesTests
         Assert.NotEmpty(FindPlatformUsers(NestedTypes(typeof(LambdaSample))));
         Assert.NotEmpty(FindPlatformUsers([typeof(DirectContextSample)]));
         Assert.Empty(FindPlatformUsers([typeof(RawSqlSample), typeof(IgnoreFiltersSample)]));
+        Assert.NotEmpty(FindPublicUsers([typeof(PublicSample)]));
+        Assert.NotEmpty(FindPublicUsers([typeof(PublicFactorySample)]));
+        Assert.Empty(FindPublicUsers([typeof(ConstructorSample)]));
     }
 
     private static List<string> FindRawSql(Assembly[] assemblies, string[] allowedNamespaces) =>
@@ -107,6 +127,9 @@ public sealed class DataAccessRulesTests
 
     private static List<string> FindPlatformUsers(IEnumerable<Type> types) =>
         FindUsers(types, IsPlatformType, PlatformNamespaces, PlatformInfrastructureTypes);
+
+    private static List<string> FindPublicUsers(IEnumerable<Type> types) =>
+        FindUsers(types, IsPublicType, PublicNamespaces, PublicInfrastructureTypes);
 
     private static List<string> FindUsers(
         IEnumerable<Type> types,
@@ -163,6 +186,12 @@ public sealed class DataAccessRulesTests
         || (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IDbContextFactory<>)
             && type.GetGenericArguments()[0] == typeof(PlatformDbContext));
 
+    private static bool IsPublicType(Type type) =>
+        type == typeof(IPublicDbContext)
+        || type == typeof(PublicDbContext)
+        || (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IDbContextFactory<>)
+            && type.GetGenericArguments()[0] == typeof(PublicDbContext));
+
     private static bool IsBootstrapType(Type type) =>
         type == typeof(IPlatformBootstrapDbContext) || type == typeof(PlatformBootstrapDbContext);
 
@@ -194,6 +223,16 @@ public sealed class DataAccessRulesTests
     private sealed class LambdaSample
     {
         public static Delegate Endpoint() => (IPlatformDbContext platform) => platform.Users.Count();
+    }
+
+    private sealed class PublicSample
+    {
+        public static int Count(IPublicDbContext db) => db.Lines.Count();
+    }
+
+    private sealed class PublicFactorySample(IDbContextFactory<PublicDbContext> factory)
+    {
+        public override string ToString() => factory.ToString() ?? string.Empty;
     }
 
     private sealed class DirectContextSample

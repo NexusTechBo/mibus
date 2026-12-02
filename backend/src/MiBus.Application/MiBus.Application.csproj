@@ -13,4 +13,8 @@
     <InternalsVisibleTo Include="MiBus.UnitTests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Platform\Seeding\Data\*.geojson" LogicalName="MiBus.Seeding.%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>

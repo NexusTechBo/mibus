@@ -20,6 +20,7 @@ public sealed class PostgresFixture : IAsyncLifetime
     private const string AppPassword = "mibus_app_test";
     private const string MigratorPassword = "mibus_migrator_test";
     private const string PlatformPassword = "mibus_platform_test";
+    private const string PublicPassword = "mibus_public_test";
     private const string InitDirectory = "/docker-entrypoint-initdb.d/";
 
     private readonly PostgreSqlContainer _container = BuildContainer();
@@ -32,6 +33,8 @@ public sealed class PostgresFixture : IAsyncLifetime
     public string PlatformConnectionString => ConnectionStringFor(DatabaseRoles.Platform, PlatformPassword);
 
     public string MigratorConnectionString => ConnectionStringFor(DatabaseRoles.Migrator, MigratorPassword);
+
+    public string PublicConnectionString => ConnectionStringFor(DatabaseRoles.Public, PublicPassword);
 
     public NpgsqlDataSource Admin => _admin ?? throw new InvalidOperationException("El contenedor no se inició.");
 
@@ -67,6 +70,7 @@ public sealed class PostgresFixture : IAsyncLifetime
             {
                 ["ConnectionStrings:App"] = appConnectionString ?? AppConnectionString,
                 ["ConnectionStrings:Platform"] = PlatformConnectionString,
+                ["ConnectionStrings:Public"] = PublicConnectionString,
             })
             .Build();
 
@@ -100,6 +104,13 @@ public sealed class PostgresFixture : IAsyncLifetime
         return connection;
     }
 
+    public async Task<NpgsqlConnection> OpenPublicConnectionAsync(CancellationToken cancellationToken)
+    {
+        var connection = new NpgsqlConnection(PublicConnectionString);
+        await connection.OpenAsync(cancellationToken);
+        return connection;
+    }
+
     private static PostgreSqlContainer BuildContainer()
     {
         var builder = new PostgreSqlBuilder(PostgisImage.Name)
@@ -109,6 +120,7 @@ public sealed class PostgresFixture : IAsyncLifetime
             .WithEnvironment("MIBUS_APP_PASSWORD", AppPassword)
             .WithEnvironment("MIBUS_MIGRATOR_PASSWORD", MigratorPassword)
             .WithEnvironment("MIBUS_PLATFORM_PASSWORD", PlatformPassword)
+            .WithEnvironment("MIBUS_PUBLIC_PASSWORD", PublicPassword)
             .WithResourceMapping([], FilePath.Of(InitDirectory + "10_postgis.sh"), 0, 0, Unix.FileMode644);
 
         foreach (var script in FindInitScripts())

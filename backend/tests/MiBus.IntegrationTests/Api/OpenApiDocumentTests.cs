@@ -61,6 +61,49 @@ public sealed class OpenApiDocumentTests
         }
     }
 
+    [Fact]
+    public async Task CommittedDocument_DescribesGeoJsonWithConcreteTypesAndNoOneOf()
+    {
+        var committed = await File.ReadAllTextAsync(FindCommittedDocument(), TestContext.Current.CancellationToken);
+        using var document = JsonDocument.Parse(committed);
+        var schemas = document.RootElement.GetProperty("components").GetProperty("schemas");
+
+        Assert.DoesNotContain("\"oneOf\"", committed, StringComparison.Ordinal);
+        AssertGeometry(schemas, "LineStringGeometry", "GeoJsonLineStringType", "LineString", depth: 2);
+        AssertGeometry(schemas, "PointGeometry", "GeoJsonPointType", "Point", depth: 1);
+        Assert.Equal(
+            "#/components/schemas/LineStringGeometry",
+            schemas.GetProperty("PublicRouteResponse").GetProperty("properties").GetProperty("geometry").GetProperty("$ref").GetString());
+        Assert.Equal(
+            "#/components/schemas/LineStringGeometry",
+            schemas.GetProperty("RouteResponse").GetProperty("properties").GetProperty("geometry").GetProperty("$ref").GetString());
+        Assert.Equal(
+            "#/components/schemas/PointGeometry",
+            schemas.GetProperty("PublicLandmarkResponse").GetProperty("properties").GetProperty("point").GetProperty("$ref").GetString());
+        Assert.Equal(
+            "#/components/schemas/LineStringInput",
+            schemas.GetProperty("CreateRouteRequest").GetProperty("properties").GetProperty("geometry").GetProperty("$ref").GetString());
+        Assert.Equal(
+            ["LineString", "Feature"],
+            schemas.GetProperty("GeoJsonLineStringInputType").GetProperty("enum").EnumerateArray().Select(value => value.GetString()));
+    }
+
+    private static void AssertGeometry(JsonElement schemas, string name, string typeSchema, string typeValue, int depth)
+    {
+        var properties = schemas.GetProperty(name).GetProperty("properties");
+        Assert.Equal($"#/components/schemas/{typeSchema}", properties.GetProperty("type").GetProperty("$ref").GetString());
+        Assert.Equal([typeValue], schemas.GetProperty(typeSchema).GetProperty("enum").EnumerateArray().Select(value => value.GetString()));
+        var coordinates = properties.GetProperty("coordinates");
+        for (var level = 0; level < depth; level++)
+        {
+            Assert.Equal("array", coordinates.GetProperty("type").GetString());
+            coordinates = coordinates.GetProperty("items");
+        }
+
+        Assert.Equal("number", coordinates.GetProperty("type").GetString());
+        Assert.Equal(["coordinates", "type"], schemas.GetProperty(name).GetProperty("required").EnumerateArray().Select(value => value.GetString()!).Order(StringComparer.Ordinal));
+    }
+
     private static bool IsReferenceOrNull(JsonElement alternatives) =>
         alternatives.GetArrayLength() == 2
         && alternatives[0].TryGetProperty("$ref", out _)

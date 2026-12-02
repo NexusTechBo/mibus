@@ -71,6 +71,9 @@ internal static class SeedCommand
         await output.WriteLineAsync(result.FleetCreated
             ? "Línea 105, propietarios, buses y choferes creados."
             : "La línea 105 ya existía: no se cambió la flota.");
+        await output.WriteLineAsync(result.RoutesCreated
+            ? "Rutas de ida y vuelta de la línea 105 publicadas (trazado aproximado, solo para desarrollo)."
+            : "La línea 105 ya tenía rutas: no se cambiaron.");
         await output.WriteLineAsync();
         await output.WriteLineAsync("Credenciales de DESARROLLO (no usar fuera de una máquina local):");
         foreach (var user in result.Users)

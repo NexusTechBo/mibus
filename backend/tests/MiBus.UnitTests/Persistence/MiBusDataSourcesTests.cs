@@ -53,6 +53,18 @@ public sealed class MiBusDataSourcesTests
         Assert.Equal("Host=x", MiBusDbContextFactory.ResolveConnectionString(_ => "Host=x"));
     }
 
+    [Theory]
+    [InlineData(";No Reset On Close=true", "No Reset On Close")]
+    [InlineData(";Multiplexing=true", "Multiplexing")]
+    public void Create_PublicSourceWithUnsafePooling_Throws(string option, string expected)
+    {
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            MiBusDataSources.Create(Valid + option, MiBusDataSources.PublicKey, MiBusDataSources.PublicApplicationName));
+
+        Assert.Contains(expected, error.Message, StringComparison.Ordinal);
+        Assert.Contains("Public", error.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Create_ForcesTheApplicationName()
     {
@@ -64,5 +76,7 @@ public sealed class MiBusDataSourcesTests
         var settings = new NpgsqlConnectionStringBuilder(dataSource.ConnectionString);
         Assert.Equal("mibus-platform", settings.ApplicationName);
         Assert.False(settings.NoResetOnClose);
+        using var publicSource = MiBusDataSources.Create(Valid, MiBusDataSources.PublicKey, MiBusDataSources.PublicApplicationName);
+        Assert.Equal("mibus-public", new NpgsqlConnectionStringBuilder(publicSource.ConnectionString).ApplicationName);
     }
 }

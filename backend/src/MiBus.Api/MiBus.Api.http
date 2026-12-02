@@ -46,3 +46,40 @@ GET {{baseUrl}}/admin/buses/00000000-0000-0000-0000-000000000000
 
 ### Centrales (solo PlatformAdmin)
 GET {{baseUrl}}/platform/tenants?page=1&pageSize=20
+
+### Rutas de la línea 105 (TenantAdmin)
+GET {{baseUrl}}/admin/routes?lineId=00000000-0000-0000-0000-000000000105
+
+### Crear un borrador de ruta (GeoJSON LineString o Feature con LineString; posiciones [lng, lat])
+POST {{baseUrl}}/admin/routes
+Content-Type: application/json
+Origin: http://localhost:4200
+
+{
+  "lineId": "00000000-0000-0000-0000-000000000105",
+  "direction": "Outbound",
+  "geometry": {
+    "type": "LineString",
+    "coordinates": [[-66.1660, -17.3660], [-66.1630, -17.3684], [-66.1600, -17.3710], [-66.1585, -17.3745]]
+  },
+  "landmarks": [
+    { "name": "Plaza Cala Cala", "point": { "type": "Point", "coordinates": [-66.1661, -17.3663] } }
+  ]
+}
+
+### Crear un borrador nuevo copiando la ruta publicada (reemplazar el id)
+POST {{baseUrl}}/admin/routes/00000000-0000-0000-0000-000000000000/draft
+Origin: http://localhost:4200
+
+### Publicar un borrador (archiva la publicada anterior del mismo sentido)
+POST {{baseUrl}}/admin/routes/00000000-0000-0000-0000-000000000000/publish
+Origin: http://localhost:4200
+
+### Líneas cercanas (anónimo)
+GET {{baseUrl}}/public/lines?lat=-17.39&lng=-66.16&radiusM=800
+
+### Buscar líneas por código o nombre (anónimo)
+GET {{baseUrl}}/public/lines?q=105
+
+### Detalle público de la línea 105 (repetir con If-None-Match para obtener 304)
+GET {{baseUrl}}/public/lines/00000000-0000-0000-0000-000000000105

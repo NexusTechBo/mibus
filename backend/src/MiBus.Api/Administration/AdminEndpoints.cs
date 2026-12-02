@@ -3,6 +3,7 @@ using MiBus.Api.Fleet;
 using MiBus.Api.Identity;
 using MiBus.Api.Organization;
 using MiBus.Api.Platform;
+using MiBus.Api.Routes;
 using MiBus.Api.Validation;
 
 namespace MiBus.Api.Administration;
@@ -17,6 +18,7 @@ internal static class AdminEndpoints
         admin.MapBusEndpoints();
         admin.MapDriverEndpoints();
         admin.MapUserEndpoints();
+        admin.MapRouteEndpoints();
 
         app.MapGroup("/platform").RequireAuthorization(AuthPolicies.Platform).MapTenantEndpoints();
         return app;

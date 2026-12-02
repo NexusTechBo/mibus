@@ -1,9 +1,11 @@
 using MiBus.Domain.Auditing;
 using MiBus.Domain.Fleet;
 using MiBus.Domain.Identity;
+using MiBus.Domain.Routes;
 using MiBus.Domain.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 
 namespace MiBus.Application.Persistence;
 
@@ -21,7 +23,11 @@ public interface IAppDbContext
 
     DbSet<Driver> Drivers { get; }
 
+    DbSet<Route> Routes { get; }
+
     DbSet<AuditLog> AuditLogs { get; }
+
+    DatabaseFacade Database { get; }
 
     EntityEntry<TEntity> Entry<TEntity>(TEntity entity)
         where TEntity : class;

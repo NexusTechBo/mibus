@@ -46,6 +46,12 @@ internal sealed partial class ApiExceptionHandler(
             ApiProblems.Conflict,
             "No se puede completar la operación",
             "Otra persona modificó este registro al mismo tiempo. Vuelva a cargarlo e intente de nuevo."),
+        DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.ObjectNotInPrerequisiteState } }
+            or PostgresException { SqlState: PostgresErrorCodes.ObjectNotInPrerequisiteState } => Problem(
+                StatusCodes.Status409Conflict,
+                ApiProblems.Conflict,
+                "No se puede completar la operación",
+                "La ruta ya fue publicada o archivada y no es un borrador: no se puede modificar ni eliminar. Vuelva a cargarla."),
         DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } unique } =>
             Duplicate(unique.ConstraintName),
         DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation } } => Problem(
@@ -98,6 +104,9 @@ internal static class UniqueConstraints
         ["ix_users_email"] = ("email", "Ese correo ya está registrado."),
         ["ix_lines_tenant_id_code"] = ("code", "Ya existe una línea con ese código."),
         ["ix_tenants_slug"] = ("slug", "Ya existe una central con ese identificador."),
+        ["ix_routes_line_id_direction_draft"] = ("direction", "Ya existe un borrador de ruta para esta línea y sentido."),
+        ["ix_routes_line_id_direction_published"] = ("direction", "Otra persona publicó una ruta para esta línea y sentido al mismo tiempo."),
+        ["ix_routes_line_id_direction_version"] = ("direction", "Otra persona creó una versión de esta ruta al mismo tiempo. Vuelva a intentar."),
     };
 
     public static (string? Field, string Message) Describe(string? constraintName) =>
