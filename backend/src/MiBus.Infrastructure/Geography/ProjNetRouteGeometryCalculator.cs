@@ -2,21 +2,20 @@ using MiBus.Application.Geography;
 using NetTopologySuite.Geometries;
 using NetTopologySuite.LinearReferencing;
 using NetTopologySuite.Simplify;
-using ProjNet.CoordinateSystems;
 using ProjNet.CoordinateSystems.Transformations;
 
 namespace MiBus.Infrastructure.Geography;
 
 internal sealed class ProjNetRouteGeometryCalculator : IRouteGeometryCalculator
 {
-    public const int MetricSrid = 32719;
+    public const int MetricSrid = Utm19S.Srid;
     public const double DisplayToleranceM = 5;
     public const int DisplayDecimals = 6;
     public const double FloorSlackM = 0.01;
 
-    private static readonly GeometryFactory MetricFactory = new(new PrecisionModel(), MetricSrid);
-    private static readonly MathTransform ToUtm = CreateTransform(toUtm: true);
-    private static readonly MathTransform FromUtm = CreateTransform(toUtm: false);
+    private static readonly GeometryFactory MetricFactory = Utm19S.Factory;
+    private static readonly MathTransform ToUtm = Utm19S.ToUtm;
+    private static readonly MathTransform FromUtm = Utm19S.FromUtm;
 
     public RouteMeasurement Measure(LineString route)
     {
@@ -85,20 +84,5 @@ internal sealed class ProjNetRouteGeometryCalculator : IRouteGeometryCalculator
         return original.Factory.CreateLineString([.. coordinates]);
     }
 
-    private static Coordinate Project(Coordinate coordinate, MathTransform transform)
-    {
-        var (x, y) = transform.Transform(coordinate.X, coordinate.Y);
-        return new Coordinate(x, y);
-    }
-
-    private static MathTransform CreateTransform(bool toUtm)
-    {
-        var geographic = GeographicCoordinateSystem.WGS84;
-        var utm = ProjectedCoordinateSystem.WGS84_UTM(19, false);
-        var factory = new CoordinateTransformationFactory();
-        return (toUtm
-                ? factory.CreateFromCoordinateSystems(geographic, utm)
-                : factory.CreateFromCoordinateSystems(utm, geographic))
-            .MathTransform;
-    }
+    private static Coordinate Project(Coordinate coordinate, MathTransform transform) => Utm19S.Project(coordinate, transform);
 }

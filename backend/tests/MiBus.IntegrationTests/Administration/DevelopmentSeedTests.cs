@@ -89,6 +89,27 @@ public sealed partial class DevelopmentSeedTests(PostgresFixture database)
         Assert.Equal("Plaza Cala Cala", detail.Routes[0].Landmarks[0].Name);
         Assert.Equal("La Cancha", detail.Routes[1].Landmarks[0].Name);
 
+        Assert.Contains("Zonas Cochabamba (Cercado) y Quillacollo creadas", first.ToString(), StringComparison.Ordinal);
+        Assert.Contains("Tarifa de la línea 105 publicada y vigente", first.ToString(), StringComparison.Ordinal);
+        Assert.Contains("(zone-off-route)", first.ToString(), StringComparison.Ordinal);
+        Assert.Contains("Las zonas de desarrollo ya existían", second.ToString(), StringComparison.Ordinal);
+        Assert.Contains("ya tenía tarifas", second.ToString(), StringComparison.Ordinal);
+        Assert.Equal("1:Published:6", await database.AdminScalarAsync<string>(
+            "SELECT string_agg(version || ':' || status || ':' || (SELECT count(*) FROM fare_rules r WHERE r.fare_table_id = f.id), ',') " +
+            "FROM fare_tables f WHERE line_id = @id",
+            DevelopmentSeeder.LineId,
+            _ct));
+        Assert.Equal(2L, await database.AdminScalarAsync<long>("SELECT count(*) FROM zones WHERE tenant_id = @id", DevelopmentSeeder.TenantId, _ct));
+        var current = detail.Fares.Current!;
+        Assert.Null(detail.Fares.Scheduled);
+        Assert.Equal(
+            [("Cochabamba (Cercado)", "Cochabamba (Cercado)", 300, (int?)150, (int?)null), ("Cochabamba (Cercado)", "Quillacollo", 450, 230, null)],
+            current.Segments.Select(s => (s.OriginZone.Name, s.DestinationZone.Name, s.Amounts.General, s.Amounts.Student, s.Amounts.Senior)));
+        var quote = await client.GetFromJsonAsync<PublicFareQuoteResponse>(
+            $"/public/lines/{DevelopmentSeeder.LineId}/fare-quote?fromLat=-17.3935&fromLng=-66.1570", IdentitySeed.Json, _ct);
+        Assert.Equal(DevelopmentSeeder.CercadoZoneId, quote!.OriginZone!.Id);
+        Assert.Equal(2, quote.Segments.Count);
+
         var driver = await client.DriverLoginAsync("7000001", "111111", "seed-phone", _ct);
         Assert.Equal(DevelopmentSeeder.TenantId, driver.Driver.Tenant.Id);
 

@@ -12,6 +12,11 @@ public enum GeoJsonPointType
     Point,
 }
 
+public enum GeoJsonPolygonType
+{
+    Polygon,
+}
+
 public enum GeoJsonLineStringInputType
 {
     LineString,
@@ -24,6 +29,11 @@ public sealed record LineStringGeometry(GeoJsonLineStringType Type, IReadOnlyLis
 
 [Description("Geometría GeoJSON Point (RFC 7946). La posición es [lng, lat] en WGS 84 (EPSG:4326).")]
 public sealed record PointGeometry(GeoJsonPointType Type, double[] Coordinates);
+
+[Description(
+    "Geometría GeoJSON Polygon (RFC 7946) sin huecos: un solo anillo exterior cerrado (el primer y el último punto son iguales). " +
+    "Cada posición es [lng, lat] en WGS 84 (EPSG:4326).")]
+public sealed record PolygonGeometry(GeoJsonPolygonType Type, IReadOnlyList<IReadOnlyList<double[]>> Coordinates);
 
 [Description(
     "GeoJSON de una línea: un LineString (type = LineString, coordinates) o un Feature cuya geometry es un LineString " +

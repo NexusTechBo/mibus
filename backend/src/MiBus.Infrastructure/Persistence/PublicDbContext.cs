@@ -16,6 +16,12 @@ public sealed class PublicDbContext(DbContextOptions<PublicDbContext> options) :
 
     public IQueryable<PublicLandmarkRow> Landmarks => Set<PublicLandmarkRow>().AsNoTracking();
 
+    public IQueryable<PublicFareTableRow> FareTables => Set<PublicFareTableRow>().AsNoTracking();
+
+    public IQueryable<PublicFareCategoryRow> FareCategories => Set<PublicFareCategoryRow>().AsNoTracking();
+
+    public IQueryable<PublicFareRuleRow> FareRules => Set<PublicFareRuleRow>().AsNoTracking();
+
     public async Task<IReadOnlyList<NearbyRouteRow>> FindNearbyRoutesAsync(
         double latitude,
         double longitude,
@@ -29,6 +35,27 @@ public sealed class PublicDbContext(DbContextOptions<PublicDbContext> options) :
                 : NearbyRoutesOfLinesQuery(latitude, longitude, radiusM, [.. lineIds]))
             .AsNoTracking()
             .ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<ZoneHitRow>> FindZonesAtAsync(
+        double latitude,
+        double longitude,
+        IReadOnlyCollection<Guid> zoneIds,
+        CancellationToken cancellationToken) =>
+        zoneIds.Count == 0
+            ? []
+            : await Set<ZoneHitRow>()
+                .FromSql(ZonesAtQuery(latitude, longitude, [.. zoneIds]))
+                .AsNoTracking()
+                .ToListAsync(cancellationToken);
+
+    internal static FormattableString ZonesAtQuery(double latitude, double longitude, Guid[] zoneIds) => $"""
+        SELECT z.id AS zone_id,
+               ST_Distance(ST_Boundary(z.geom)::geography, ST_SetSRID(ST_MakePoint({longitude}, {latitude}), 4326)::geography) AS depth_m
+        FROM zones AS z
+        WHERE z.id = ANY ({zoneIds})
+          AND ST_Covers(z.geom, ST_SetSRID(ST_MakePoint({longitude}, {latitude}), 4326))
+        ORDER BY depth_m DESC, z.id
+        """;
 
     internal static FormattableString NearbyRoutesQuery(double latitude, double longitude, int radiusM, int maxLines) => $"""
         WITH candidate AS (
@@ -98,6 +125,34 @@ public sealed class PublicDbContext(DbContextOptions<PublicDbContext> options) :
             builder.ToTable(RouteLandmarkConfiguration.Table);
             builder.HasKey(l => l.Id);
             builder.Property(l => l.Geometry).HasColumnName("geom");
+        });
+
+        modelBuilder.Entity<PublicFareTableRow>(builder =>
+        {
+            builder.ToTable(FareTableConfiguration.Table);
+            builder.HasKey(t => t.Id);
+            builder.Property(t => t.Status).HasConversion<string>();
+        });
+
+        modelBuilder.Entity<PublicFareCategoryRow>(builder =>
+        {
+            builder.ToTable(FareCategoryConfiguration.Table);
+            builder.HasKey(c => c.Id);
+            builder.Property(c => c.Category).HasConversion<string>();
+            builder.Property(c => c.Calculation).HasConversion<string>();
+        });
+
+        modelBuilder.Entity<PublicFareRuleRow>(builder =>
+        {
+            builder.ToTable(FareRuleConfiguration.Table);
+            builder.HasKey(r => r.Id);
+            builder.Property(r => r.Category).HasConversion<string>();
+        });
+
+        modelBuilder.Entity<ZoneHitRow>(builder =>
+        {
+            builder.HasNoKey();
+            builder.ToTable((string?)null);
         });
 
         modelBuilder.Entity<NearbyRouteRow>(builder =>

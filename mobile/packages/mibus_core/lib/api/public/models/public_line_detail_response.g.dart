@@ -18,6 +18,7 @@ PublicLineDetailResponse _$PublicLineDetailResponseFromJson(
       'color',
       'centralName',
       'routes',
+      'fares',
     ],
     disallowNullValues: const [
       'id',
@@ -26,6 +27,7 @@ PublicLineDetailResponse _$PublicLineDetailResponseFromJson(
       'color',
       'centralName',
       'routes',
+      'fares',
     ],
   );
   return PublicLineDetailResponse(
@@ -37,6 +39,9 @@ PublicLineDetailResponse _$PublicLineDetailResponseFromJson(
     routes: (json['routes'] as List<dynamic>)
         .map((e) => PublicRouteResponse.fromJson(e as Map<String, dynamic>))
         .toList(),
+    fares: PublicLineFaresResponse.fromJson(
+      json['fares'] as Map<String, dynamic>,
+    ),
     additionalProperties:
         PublicLineDetailResponse._extras(json, 'additionalProperties') == null
         ? const {}
@@ -55,4 +60,5 @@ Map<String, dynamic> _$PublicLineDetailResponseToJson(
   'color': instance.color,
   'centralName': instance.centralName,
   'routes': instance.routes.map((e) => e.toJson()).toList(),
+  'fares': instance.fares.toJson(),
 };

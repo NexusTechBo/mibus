@@ -2,6 +2,7 @@
 
 import 'package:json_annotation/json_annotation.dart';
 
+import 'public_line_fares_response.dart';
 import 'public_route_response.dart';
 
 part 'public_line_detail_response.g.dart';
@@ -19,6 +20,9 @@ class PublicLineDetailResponse {
     required this.color,
     required this.centralName,
     required this.routes,
+
+    /// current: tarifa vigente (null si la línea aún no tiene). scheduled: tarifa programada que regirá desde su effectiveFrom.
+    required this.fares,
     this.additionalProperties = const {},
   });
 
@@ -43,6 +47,10 @@ class PublicLineDetailResponse {
   @JsonKey(required: true, disallowNullValue: true)
   final List<PublicRouteResponse> routes;
 
+  /// current: tarifa vigente (null si la línea aún no tiene). scheduled: tarifa programada que regirá desde su effectiveFrom.
+  @JsonKey(required: true, disallowNullValue: true)
+  final PublicLineFaresResponse fares;
+
   static const _knownKeys = <String>{
     "id",
     "code",
@@ -50,6 +58,7 @@ class PublicLineDetailResponse {
     "color",
     "centralName",
     "routes",
+    "fares",
   };
 
   @JsonKey(

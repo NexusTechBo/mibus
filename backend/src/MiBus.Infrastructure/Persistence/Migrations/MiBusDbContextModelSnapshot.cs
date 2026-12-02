@@ -17,7 +17,7 @@ partial class MiBusDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261202175606_RoutesAndPublicAccess";
+    public override string LastMigrationId => "20261202221137_ZonesAndFares";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -82,6 +82,234 @@ partial class MiBusDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("audit_logs", t =>
                     {
                         t.HasCheckConstraint("ck_audit_logs_actor_type", "actor_type IN ('User', 'Driver', 'System')");
+                    });
+            });
+
+        modelBuilder.Entity("MiBus.Domain.Fares.FareCategory", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<string>("Calculation")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("calculation");
+
+                b.Property<string>("Category")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("category");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<int?>("DiscountPercent")
+                    .HasColumnType("integer")
+                    .HasColumnName("discount_percent");
+
+                b.Property<Guid>("FareTableId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("fare_table_id");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.HasKey("Id")
+                    .HasName("pk_fare_categories");
+
+                b.HasIndex("FareTableId", "Category")
+                    .IsUnique()
+                    .HasDatabaseName("ix_fare_categories_fare_table_id_category");
+
+                b.HasIndex("TenantId", "FareTableId")
+                    .HasDatabaseName("ix_fare_categories_tenant_id_fare_table_id");
+
+                b.ToTable("fare_categories", t =>
+                    {
+                        t.HasCheckConstraint("ck_fare_categories_calculation", "calculation IN ('FixedAmount', 'DiscountPercent')");
+
+                        t.HasCheckConstraint("ck_fare_categories_category", "category IN ('General', 'Student', 'Senior')");
+
+                        t.HasCheckConstraint("ck_fare_categories_discount_percent", "discount_percent BETWEEN 1 AND 100");
+
+                        t.HasCheckConstraint("ck_fare_categories_fixed_amount", "calculation = 'DiscountPercent' OR discount_percent IS NULL");
+
+                        t.HasCheckConstraint("ck_fare_categories_general", "category <> 'General' OR calculation = 'FixedAmount'");
+                    });
+            });
+
+        modelBuilder.Entity("MiBus.Domain.Fares.FareRule", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<int?>("AmountCents")
+                    .HasColumnType("integer")
+                    .HasColumnName("amount_cents");
+
+                b.Property<string>("Category")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("category");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<Guid>("DestinationZoneId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("destination_zone_id");
+
+                b.Property<string>("DestinationZoneName")
+                    .HasMaxLength(120)
+                    .HasColumnType("character varying(120)")
+                    .HasColumnName("destination_zone_name");
+
+                b.Property<Guid>("FareTableId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("fare_table_id");
+
+                b.Property<Guid>("OriginZoneId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("origin_zone_id");
+
+                b.Property<string>("OriginZoneName")
+                    .HasMaxLength(120)
+                    .HasColumnType("character varying(120)")
+                    .HasColumnName("origin_zone_name");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.HasKey("Id")
+                    .HasName("pk_fare_rules");
+
+                b.HasIndex("DestinationZoneId")
+                    .HasDatabaseName("ix_fare_rules_destination_zone_id");
+
+                b.HasIndex("OriginZoneId")
+                    .HasDatabaseName("ix_fare_rules_origin_zone_id");
+
+                b.HasIndex("TenantId", "DestinationZoneId")
+                    .HasDatabaseName("ix_fare_rules_tenant_id_destination_zone_id");
+
+                b.HasIndex("TenantId", "FareTableId")
+                    .HasDatabaseName("ix_fare_rules_tenant_id_fare_table_id");
+
+                b.HasIndex("TenantId", "OriginZoneId")
+                    .HasDatabaseName("ix_fare_rules_tenant_id_origin_zone_id");
+
+                b.HasIndex("FareTableId", "OriginZoneId", "DestinationZoneId", "Category")
+                    .IsUnique()
+                    .HasDatabaseName("ix_fare_rules_segment_category");
+
+                b.ToTable("fare_rules", t =>
+                    {
+                        t.HasCheckConstraint("ck_fare_rules_amount_cents", "amount_cents >= 0");
+
+                        t.HasCheckConstraint("ck_fare_rules_category", "category IN ('General', 'Student', 'Senior')");
+
+                        t.HasCheckConstraint("ck_fare_rules_symmetric", "origin_zone_id <= destination_zone_id");
+
+                        t.HasCheckConstraint("ck_fare_rules_zone_names", "(origin_zone_name IS NULL) = (destination_zone_name IS NULL)");
+                    });
+            });
+
+        modelBuilder.Entity("MiBus.Domain.Fares.FareTable", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<DateTimeOffset?>("EffectiveFrom")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("effective_from");
+
+                b.Property<Guid>("LineId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("line_id");
+
+                b.Property<DateTimeOffset?>("PublishedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("published_at");
+
+                b.Property<Guid?>("PublishedBy")
+                    .HasColumnType("uuid")
+                    .HasColumnName("published_by");
+
+                b.Property<string>("Status")
+                    .IsConcurrencyToken()
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("status");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.Property<int>("Version")
+                    .HasColumnType("integer")
+                    .HasColumnName("version");
+
+                b.HasKey("Id")
+                    .HasName("pk_fare_tables");
+
+                b.HasAlternateKey("TenantId", "Id")
+                    .HasName("ak_fare_tables_tenant_id_id");
+
+                b.HasIndex("PublishedBy")
+                    .HasDatabaseName("ix_fare_tables_published_by");
+
+                b.HasIndex("LineId", "Version")
+                    .IsUnique()
+                    .HasDatabaseName("ix_fare_tables_line_id_version");
+
+                b.HasIndex("TenantId", "LineId")
+                    .HasDatabaseName("ix_fare_tables_tenant_id_line_id");
+
+                b.HasIndex(new[] { "LineId" }, "ix_fare_tables_line_id_draft")
+                    .IsUnique()
+                    .HasDatabaseName("ix_fare_tables_line_id_draft")
+                    .HasFilter("status = 'Draft'");
+
+                b.HasIndex(new[] { "LineId", "EffectiveFrom" }, "ix_fare_tables_line_id_effective_from_published")
+                    .HasDatabaseName("ix_fare_tables_line_id_effective_from_published")
+                    .HasFilter("status = 'Published'");
+
+                b.ToTable("fare_tables", t =>
+                    {
+                        t.HasCheckConstraint("ck_fare_tables_effective_from", "status = 'Draft' OR effective_from IS NOT NULL");
+
+                        t.HasCheckConstraint("ck_fare_tables_published_at", "(status = 'Draft') = (published_at IS NULL)");
+
+                        t.HasCheckConstraint("ck_fare_tables_status", "status IN ('Draft', 'Published', 'Archived')");
+
+                        t.HasCheckConstraint("ck_fare_tables_version", "version >= 1");
                     });
             });
 
@@ -814,6 +1042,60 @@ partial class MiBusDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("MiBus.Domain.Zones.Zone", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<Polygon>("Geometry")
+                    .IsRequired()
+                    .HasColumnType("geometry(Polygon,4326)")
+                    .HasColumnName("geom");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(120)
+                    .HasColumnType("character varying(120)")
+                    .HasColumnName("name");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("status");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.HasKey("Id")
+                    .HasName("pk_zones");
+
+                b.HasAlternateKey("TenantId", "Id")
+                    .HasName("ak_zones_tenant_id_id");
+
+                var index = b.HasIndex("Geometry")
+                    .HasDatabaseName("ix_zones_geom");
+
+                NpgsqlIndexBuilderExtensions.HasMethod(index, "gist");
+
+                b.ToTable("zones", t =>
+                    {
+                        t.HasCheckConstraint("ck_zones_geom_valid", "ST_IsValid(geom)");
+
+                        t.HasCheckConstraint("ck_zones_status", "status IN ('Active', 'Archived')");
+                    });
+            });
+
         modelBuilder.Entity("MiBus.Domain.Auditing.AuditLog", b =>
             {
                 b.HasOne("MiBus.Domain.Tenancy.Tenant", null)
@@ -821,6 +1103,82 @@ partial class MiBusDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("TenantId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .HasConstraintName("fk_audit_logs_tenants_tenant_id");
+            });
+
+        modelBuilder.Entity("MiBus.Domain.Fares.FareCategory", b =>
+            {
+                b.HasOne("MiBus.Domain.Tenancy.Tenant", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_fare_categories_tenants_tenant_id");
+
+                b.HasOne("MiBus.Domain.Fares.FareTable", null)
+                    .WithMany("Categories")
+                    .HasForeignKey("TenantId", "FareTableId")
+                    .HasPrincipalKey("TenantId", "Id")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_fare_categories_fare_tables_tenant_id_fare_table_id");
+            });
+
+        modelBuilder.Entity("MiBus.Domain.Fares.FareRule", b =>
+            {
+                b.HasOne("MiBus.Domain.Tenancy.Tenant", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_fare_rules_tenants_tenant_id");
+
+                b.HasOne("MiBus.Domain.Zones.Zone", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "DestinationZoneId")
+                    .HasPrincipalKey("TenantId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_fare_rules_zones_tenant_id_destination_zone_id");
+
+                b.HasOne("MiBus.Domain.Fares.FareTable", null)
+                    .WithMany("Rules")
+                    .HasForeignKey("TenantId", "FareTableId")
+                    .HasPrincipalKey("TenantId", "Id")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_fare_rules_fare_tables_tenant_id_fare_table_id");
+
+                b.HasOne("MiBus.Domain.Zones.Zone", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "OriginZoneId")
+                    .HasPrincipalKey("TenantId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_fare_rules_zones_tenant_id_origin_zone_id");
+            });
+
+        modelBuilder.Entity("MiBus.Domain.Fares.FareTable", b =>
+            {
+                b.HasOne("MiBus.Domain.Identity.User", null)
+                    .WithMany()
+                    .HasForeignKey("PublishedBy")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .HasConstraintName("fk_fare_tables_users_published_by");
+
+                b.HasOne("MiBus.Domain.Tenancy.Tenant", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_fare_tables_tenants_tenant_id");
+
+                b.HasOne("MiBus.Domain.Tenancy.Line", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "LineId")
+                    .HasPrincipalKey("TenantId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_fare_tables_lines_tenant_id_line_id");
             });
 
         modelBuilder.Entity("MiBus.Domain.Fleet.Bus", b =>
@@ -946,6 +1304,23 @@ partial class MiBusDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired()
                     .HasConstraintName("fk_lines_tenants_tenant_id");
+            });
+
+        modelBuilder.Entity("MiBus.Domain.Zones.Zone", b =>
+            {
+                b.HasOne("MiBus.Domain.Tenancy.Tenant", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_zones_tenants_tenant_id");
+            });
+
+        modelBuilder.Entity("MiBus.Domain.Fares.FareTable", b =>
+            {
+                b.Navigation("Categories");
+
+                b.Navigation("Rules");
             });
 
         modelBuilder.Entity("MiBus.Domain.Routes.Route", b =>

@@ -3,8 +3,9 @@
 import 'package:dio/dio.dart'
     show Dio, Options, ResponseType, CancelToken, RequestOptions;
 import 'package:retrofit/retrofit.dart'
-    show RestApi, Extras, CancelRequest, GET, ParseErrorLogger, Path;
+    show RestApi, Extras, CancelRequest, GET, ParseErrorLogger, Path, Query;
 
+import 'models/public_fare_quote_response.dart' show PublicFareQuoteResponse;
 import 'models/public_line_detail_response.dart' show PublicLineDetailResponse;
 import 'models/public_line_summary_response.dart'
     as models
@@ -83,13 +84,59 @@ abstract class PublicClient {
 
   /// Devuelve una línea con sus rutas publicadas
   ///
-  /// Anónimo. Rutas publicadas por sentido con la geometría simplificada para mostrar y sus puntos de referencia. 404 si la línea no existe, está inactiva o su central está suspendida. ETag débil y Cache-Control public, max-age=300.
+  /// Anónimo. Rutas publicadas por sentido con la geometría simplificada para mostrar y sus puntos de referencia, y tarifas (fares): la vigente y, si hay, la programada, con montos en centavos por tramo y categoría (null = por definir). 404 si la línea no existe, está inactiva o su central está suspendida. ETag débil y Cache-Control public, max-age=300.
   @GET('/public/lines/{id}')
   Future<PublicLineDetailResponse> getPublicLine({
     @Extras() Map<String, Object?> extra = const {},
     @CancelRequest() CancelToken? cancelToken,
     Options? options,
     @Path('id') required String id,
+  });
+  Future<PublicFareQuoteResponse> _quotePublicFareWithOptions({
+    Map<String, Object?> extra = const {},
+    CancelToken? cancelToken,
+    Options? options,
+    required String id,
+    num? fromLat,
+    num? fromLng,
+    num? toLat,
+    num? toLng,
+  }) async {
+    final _options = (options ?? Options()).copyWith(
+      method: "GET",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      headers: {...?options?.headers, 'Accept': "application/json"},
+    );
+    final response = await _transport.request<dynamic>(
+      "/public/lines/" + id.toString() + "/fare-quote",
+      options: _options,
+      queryParameters: <String, Object?>{
+        if (fromLat != null) "fromLat": fromLat,
+        if (fromLng != null) "fromLng": fromLng,
+        if (toLat != null) "toLat": toLat,
+        if (toLng != null) "toLng": toLng,
+      },
+      cancelToken: cancelToken,
+    );
+    return PublicFareQuoteResponse.fromJson(
+      response.data as Map<String, Object?>,
+    );
+  }
+
+  /// Sugiere el tramo y el pasaje según dónde sube y baja el pasajero
+  ///
+  /// Anónimo. fromLat y fromLng obligatorios; toLat y toLng opcionales (juntos). Usa la tarifa vigente: devuelve las zonas que contienen cada punto (null si está fuera de toda zona) y el tramo con sus montos; sin destino, los tramos posibles desde la zona de origen. Es una sugerencia: en la frontera entre zonas puede no ser exacta. 404 si la línea no es pública. Cache-Control public, max-age=60.
+  @GET('/public/lines/{id}/fare-quote')
+  Future<PublicFareQuoteResponse> quotePublicFare({
+    @Extras() Map<String, Object?> extra = const {},
+    @CancelRequest() CancelToken? cancelToken,
+    Options? options,
+    @Path('id') required String id,
+    @Query('fromLat') num? fromLat,
+    @Query('fromLng') num? fromLng,
+    @Query('toLat') num? toLat,
+    @Query('toLng') num? toLng,
   });
 }
 
@@ -115,6 +162,40 @@ class _PublicClientWithOptions extends _PublicClient {
             cancelToken: cancelToken,
             options: options,
             id: id,
+          );
+  }
+
+  @override
+  Future<PublicFareQuoteResponse> quotePublicFare({
+    Map<String, Object?> extra = const {},
+    CancelToken? cancelToken,
+    Options? options,
+    required String id,
+    num? fromLat,
+    num? fromLng,
+    num? toLat,
+    num? toLng,
+  }) {
+    return options == null
+        ? super.quotePublicFare(
+            extra: extra,
+            cancelToken: cancelToken,
+            options: options,
+            id: id,
+            fromLat: fromLat,
+            fromLng: fromLng,
+            toLat: toLat,
+            toLng: toLng,
+          )
+        : _quotePublicFareWithOptions(
+            extra: extra,
+            cancelToken: cancelToken,
+            options: options,
+            id: id,
+            fromLat: fromLat,
+            fromLng: fromLng,
+            toLat: toLat,
+            toLng: toLng,
           );
   }
 }

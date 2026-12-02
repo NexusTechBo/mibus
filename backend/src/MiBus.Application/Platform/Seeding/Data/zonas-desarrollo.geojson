@@ -1,0 +1,35 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "00000000-0000-0000-0000-0000000a0001",
+        "name": "Cochabamba (Cercado)",
+        "note": "Límite aproximado, solo para desarrollo"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [-66.2150, -17.3600], [-66.1900, -17.3350], [-66.1200, -17.3350], [-66.0900, -17.3700],
+          [-66.1000, -17.4300], [-66.1400, -17.4500], [-66.2000, -17.4400], [-66.2150, -17.3600]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "00000000-0000-0000-0000-0000000a0002",
+        "name": "Quillacollo",
+        "note": "Límite aproximado, solo para desarrollo"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [-66.3200, -17.3800], [-66.2900, -17.3650], [-66.2500, -17.3700], [-66.2450, -17.4000],
+          [-66.2600, -17.4300], [-66.3100, -17.4250], [-66.3200, -17.3800]
+        ]]
+      }
+    }
+  ]
+}

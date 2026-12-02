@@ -1,4 +1,3 @@
-using System.Text.Json;
 using FluentValidation;
 
 namespace MiBus.Api.Validation;
@@ -22,7 +21,7 @@ internal sealed class ValidationFilter<T>(IValidator<T> validator) : IEndpointFi
         }
 
         var errors = result.Errors
-            .GroupBy(error => JsonNamingPolicy.CamelCase.ConvertName(error.PropertyName), StringComparer.Ordinal)
+            .GroupBy(error => ProblemFields.Name(error.PropertyName), StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.Select(error => error.ErrorMessage).Distinct().ToArray(), StringComparer.Ordinal);
         return TypedResults.ValidationProblem(errors, title: Title);
     }

@@ -13,6 +13,7 @@ public static class GeographyServiceCollectionExtensions
             .Validate(area => area.IsValid, $"{ServiceAreaOptions.Section} debe definir un rectángulo válido (mínimos menores que máximos).")
             .ValidateOnStart();
         services.TryAddSingleton<IRouteGeometryCalculator, ProjNetRouteGeometryCalculator>();
+        services.TryAddSingleton<IZoneGeometryCalculator, ProjNetZoneGeometryCalculator>();
         return services;
     }
 }

@@ -245,6 +245,119 @@ internal static class RowLevelSecurityMigrationExtensions
         migrationBuilder.Sql("DROP FUNCTION IF EXISTS routes_protect_non_drafts();");
     }
 
+    public static void CreateFareImmutabilityTriggers(this MigrationBuilder migrationBuilder)
+    {
+        migrationBuilder.Sql("""
+            CREATE FUNCTION fare_tables_protect_non_drafts() RETURNS trigger
+            LANGUAGE plpgsql
+            AS $$
+            BEGIN
+                IF OLD.status = 'Draft' THEN
+                    IF TG_OP = 'UPDATE' AND NEW.status NOT IN ('Draft', 'Published') THEN
+                        RAISE EXCEPTION 'Un borrador de tarifas solo puede pasar a publicado.'
+                            USING ERRCODE = 'object_not_in_prerequisite_state', TABLE = TG_TABLE_NAME;
+                    END IF;
+                    RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+                END IF;
+
+                IF TG_OP = 'UPDATE' AND OLD.status = 'Published' AND NEW.status = 'Archived'
+                   AND (to_jsonb(NEW) - 'status' - 'updated_at') = (to_jsonb(OLD) - 'status' - 'updated_at') THEN
+                    RETURN NEW;
+                END IF;
+
+                RAISE EXCEPTION 'La tarifa % no es un borrador: no se puede modificar ni eliminar.', OLD.id
+                    USING ERRCODE = 'object_not_in_prerequisite_state', TABLE = TG_TABLE_NAME;
+            END
+            $$;
+            """);
+        migrationBuilder.Sql("""
+            CREATE TRIGGER fare_tables_protect_non_drafts BEFORE UPDATE OR DELETE ON fare_tables
+            FOR EACH ROW EXECUTE FUNCTION fare_tables_protect_non_drafts();
+            """);
+        migrationBuilder.Sql("""
+            CREATE FUNCTION fare_details_protect_non_drafts() RETURNS trigger
+            LANGUAGE plpgsql
+            AS $$
+            DECLARE
+                table_status text;
+            BEGIN
+                IF TG_OP IN ('UPDATE', 'DELETE') THEN
+                    SELECT t.status INTO table_status FROM fare_tables t WHERE t.id = OLD.fare_table_id;
+                    IF table_status IS DISTINCT FROM 'Draft' AND (table_status IS NOT NULL OR TG_OP = 'UPDATE') THEN
+                        RAISE EXCEPTION 'Las categorías y los montos de una tarifa que no es borrador no se pueden modificar ni eliminar.'
+                            USING ERRCODE = 'object_not_in_prerequisite_state', TABLE = TG_TABLE_NAME;
+                    END IF;
+                END IF;
+
+                IF TG_OP IN ('INSERT', 'UPDATE') THEN
+                    SELECT t.status INTO table_status FROM fare_tables t WHERE t.id = NEW.fare_table_id;
+                    IF table_status IS DISTINCT FROM 'Draft' THEN
+                        RAISE EXCEPTION 'Solo se pueden agregar categorías o montos a una tarifa en borrador.'
+                            USING ERRCODE = 'object_not_in_prerequisite_state', TABLE = TG_TABLE_NAME;
+                    END IF;
+                END IF;
+
+                RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+            END
+            $$;
+            """);
+        foreach (var table in new[] { "fare_categories", "fare_rules" })
+        {
+            migrationBuilder.Sql($"""
+                CREATE TRIGGER {table}_protect_non_drafts BEFORE INSERT OR UPDATE OR DELETE ON {table}
+                FOR EACH ROW EXECUTE FUNCTION fare_details_protect_non_drafts();
+                """);
+        }
+    }
+
+    public static void DropFareImmutabilityTriggers(this MigrationBuilder migrationBuilder)
+    {
+        migrationBuilder.Sql("DROP FUNCTION IF EXISTS fare_details_protect_non_drafts();");
+        migrationBuilder.Sql("DROP FUNCTION IF EXISTS fare_tables_protect_non_drafts();");
+    }
+
+    public static void CreateZoneOverlapTrigger(this MigrationBuilder migrationBuilder, string sqlState, int maxOverlapM2)
+    {
+        migrationBuilder.Sql($$"""
+            CREATE FUNCTION zones_prevent_overlap() RETURNS trigger
+            LANGUAGE plpgsql
+            AS $$
+            DECLARE
+                overlapping text;
+            BEGIN
+                IF NEW.status <> 'Active' THEN
+                    RETURN NEW;
+                END IF;
+
+                PERFORM pg_advisory_xact_lock(hashtextextended('zones:' || NEW.tenant_id::text, 0));
+                SELECT z.name INTO overlapping
+                FROM zones z
+                WHERE z.tenant_id = NEW.tenant_id
+                  AND z.status = 'Active'
+                  AND z.id <> NEW.id
+                  AND ST_Intersects(z.geom, NEW.geom)
+                  AND ST_Area(ST_Transform(ST_Intersection(z.geom, NEW.geom), 32719)) > {{maxOverlapM2}}
+                ORDER BY z.name
+                LIMIT 1;
+
+                IF overlapping IS NOT NULL THEN
+                    RAISE EXCEPTION 'La zona se superpone con la zona «%». Ajuste el límite para que no se crucen (se tolera hasta {{maxOverlapM2}} m² en el borde).', overlapping
+                        USING ERRCODE = '{{sqlState}}', TABLE = TG_TABLE_NAME;
+                END IF;
+
+                RETURN NEW;
+            END
+            $$;
+            """);
+        migrationBuilder.Sql("""
+            CREATE TRIGGER zones_prevent_overlap BEFORE INSERT OR UPDATE ON zones
+            FOR EACH ROW EXECUTE FUNCTION zones_prevent_overlap();
+            """);
+    }
+
+    public static void DropZoneOverlapTrigger(this MigrationBuilder migrationBuilder) =>
+        migrationBuilder.Sql("DROP FUNCTION IF EXISTS zones_prevent_overlap();");
+
     private static void ForceRls(this MigrationBuilder migrationBuilder, string table)
     {
         migrationBuilder.Sql($"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY;");

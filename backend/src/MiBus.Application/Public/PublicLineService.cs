@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MiBus.Application.Public;
 
-public sealed class PublicLineService(IPublicDbContext db)
+public sealed class PublicLineService(IPublicDbContext db, PublicFareService fares)
 {
     public const int MaxResults = 50;
     public const int DefaultRadiusM = 800;
@@ -68,8 +68,14 @@ public sealed class PublicLineService(IPublicDbContext db)
                     r.Version,
                     r.LengthM,
                     GeoJsonGeometry.FromLineString(r.DisplayGeometry),
-                    [.. landmarks[r.Id]]))]);
+                    [.. landmarks[r.Id]]))],
+            await fares.FaresOfAsync(id, cancellationToken));
     }
+
+    public async Task<PublicFareQuoteResponse?> QuoteAsync(Guid id, PublicFareQuoteQuery query, CancellationToken cancellationToken) =>
+        await Lines(term: null).AnyAsync(l => l.Id == id, cancellationToken)
+            ? await fares.QuoteAsync(id, query, cancellationToken)
+            : null;
 
     private async Task<IReadOnlyList<PublicLineSummaryResponse>> FindNearbyAsync(
         double latitude,
