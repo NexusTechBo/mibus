@@ -25,7 +25,8 @@ internal sealed class IdentityApiFactory(
     PostgresFixture database,
     string environment = "Development",
     int loginPermitsPerMinute = 10_000,
-    IReadOnlyDictionary<string, string>? settings = null) : WebApplicationFactory<Program>
+    IReadOnlyDictionary<string, string>? settings = null,
+    Action<IServiceCollection>? configureServices = null) : WebApplicationFactory<Program>
 {
     public const string PanelOrigin = "http://localhost:4200";
 
@@ -58,6 +59,7 @@ internal sealed class IdentityApiFactory(
         {
             services.AddSingleton<TimeProvider>(Clock);
             services.AddSingleton<IStartupFilter>(new LoopbackStartupFilter());
+            configureServices?.Invoke(services);
         });
     }
 

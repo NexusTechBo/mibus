@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using MiBus.IntegrationTests.Identity;
+using Npgsql;
 
 namespace MiBus.IntegrationTests.Database;
 
@@ -32,7 +33,8 @@ internal static class RouteTestData
         Guid? tenantId = null,
         string tenantStatus = "Active",
         bool lineActive = true,
-        string code = "105")
+        string code = "105",
+        string? name = null)
     {
         var line = new TestLine(tenantId ?? Guid.CreateVersion7(), Guid.CreateVersion7());
         var suffix = TestData.Unique();
@@ -47,7 +49,7 @@ internal static class RouteTestData
 
         sql.Append("""
             INSERT INTO lines (id, tenant_id, code, name, color, active, created_at, updated_at)
-            VALUES (@line, @tenant, @code, 'Línea ' || @suffix, '#1E88E5', @active, now(), now());
+            VALUES (@line, @tenant, @code, coalesce(@name, 'Línea ' || @suffix), '#1E88E5', @active, now(), now());
             """);
         await using var command = database.Admin.CreateCommand(sql.ToString());
         command.Parameters.AddWithValue("tenant", line.TenantId);
@@ -56,6 +58,7 @@ internal static class RouteTestData
         command.Parameters.AddWithValue("tenant_status", tenantStatus);
         command.Parameters.AddWithValue("active", lineActive);
         command.Parameters.AddWithValue("code", code + suffix[..3]);
+        command.Parameters.Add(new NpgsqlParameter("name", NpgsqlTypes.NpgsqlDbType.Text) { Value = (object?)name ?? DBNull.Value });
         await command.ExecuteNonQueryAsync(cancellationToken);
         return line;
     }

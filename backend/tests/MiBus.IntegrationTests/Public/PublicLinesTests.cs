@@ -68,6 +68,73 @@ public sealed partial class PublicLinesTests(PostgresFixture database)
         Assert.Equal(await database.AdminScalarAsync<string>("SELECT name FROM tenants WHERE id = @id", line.TenantId, _ct), item.CentralName);
     }
 
+    [Fact]
+    public async Task Nearby_WithMoreThan100RoutesAround_KeepsBothDirectionsAndFindsSearchedLinesBeyondTheCut()
+    {
+        var longitude = -66.46 + (Random.Shared.NextDouble() * 0.02);
+        var latitude = -17.67 + (Random.Shared.NextDouble() * 0.02);
+        var tenant = await database.CreateLineAsync(_ct);
+        var fillers = new List<Guid>();
+        for (var index = 0; index < 60; index++)
+        {
+            var line = await database.CreateLineAsync(_ct, tenantId: tenant.TenantId, code: "N" + index);
+            await database.InsertRouteAsync(line, "Outbound", "Published", 1, NorthwardWkt(longitude, latitude, 100 + (10 * index)), _ct);
+            await database.InsertRouteAsync(line, "Inbound", "Published", 1, NorthwardWkt(longitude, latitude, 800 + (10 * index)), _ct);
+            fillers.Add(line.LineId);
+        }
+
+        var target = await database.CreateLineAsync(_ct, tenantId: tenant.TenantId, code: "Z");
+        await database.InsertRouteAsync(target, "Outbound", "Published", 1, NorthwardWkt(longitude, latitude, 1500), _ct);
+        await database.InsertRouteAsync(target, "Inbound", "Published", 1, NorthwardWkt(longitude, latitude, 1600), _ct);
+        var targetCode = await database.AdminScalarAsync<string>("SELECT code FROM lines WHERE id = @id", target.LineId, _ct);
+        await using var api = new IdentityApiFactory(database);
+        using var client = api.CreateApiClient();
+        var query = Inv($"/public/lines?lat={latitude + (500 / RouteTestData.MetersPerDegreeLatitude)}&lng={longitude}&radiusM=2000");
+
+        var nearest = await GetAsync<List<PublicLineSummaryResponse>>(client, query);
+        var searched = await GetAsync<List<PublicLineSummaryResponse>>(client, query + "&q=" + targetCode);
+
+        var returnedFillers = nearest.Where(l => fillers.Contains(l.Id)).ToList();
+        Assert.Equal(PublicLineService.MaxResults, nearest.Count);
+        Assert.Equal(fillers.Take(PublicLineService.MaxResults).Order(), returnedFillers.Select(l => l.Id).Order());
+        Assert.All(returnedFillers, l => Assert.Equal([Direction.Outbound, Direction.Inbound], l.Directions.Select(d => d.Direction)));
+        Assert.DoesNotContain(target.LineId, nearest.Select(l => l.Id));
+        var found = Assert.Single(searched);
+        Assert.Equal(target.LineId, found.Id);
+        Assert.Equal([Direction.Outbound, Direction.Inbound], found.Directions.Select(d => d.Direction));
+        Assert.InRange(found.Directions[0].DistanceM!.Value, 1490, 1510);
+        Assert.InRange(found.Directions[1].DistanceM!.Value, 1590, 1610);
+    }
+
+    [Theory]
+    [InlineData("%")]
+    [InlineData("_")]
+    [InlineData("\\")]
+    [InlineData("'")]
+    [InlineData("\"")]
+    [InlineData("%_")]
+    public async Task Search_WithLikeWildcardsOrQuotes_MatchesThemLiterally(string term)
+    {
+        var line = await database.CreateLineAsync(_ct, name: $"Ruta 50%_\\'\" {TestData.Unique(5)}");
+        var plain = await database.CreateLineAsync(_ct, name: $"Ruta sin símbolos {TestData.Unique(5)}");
+        var (longitude, latitude) = IsolatedOrigin();
+        await database.InsertRouteAsync(line, "Outbound", "Published", 1, NorthwardWkt(longitude, latitude, 0), _ct);
+        await database.InsertRouteAsync(plain, "Outbound", "Published", 1, NorthwardWkt(longitude, latitude, 0), _ct);
+        await using var api = new IdentityApiFactory(database);
+        using var client = api.CreateApiClient();
+
+        var byText = await GetAsync<List<PublicLineSummaryResponse>>(client, "/public/lines?q=" + Uri.EscapeDataString(term));
+        var nearby = await GetAsync<List<PublicLineSummaryResponse>>(
+            client, Inv($"/public/lines?lat={latitude}&lng={longitude}&radiusM=200&q=") + Uri.EscapeDataString(term));
+
+        foreach (var results in new[] { byText, nearby })
+        {
+            Assert.Contains(results, l => l.Id == line.LineId);
+            Assert.DoesNotContain(results, l => l.Id == plain.LineId);
+            Assert.All(results, l => Assert.Contains(term, l.Name, StringComparison.Ordinal));
+        }
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("?lat=-17.4")]
@@ -223,7 +290,7 @@ public sealed partial class PublicLinesTests(PostgresFixture database)
     {
         var (longitude, latitude) = IsolatedOrigin();
         await PublishedLineAsync(longitude, latitude, eastM: 0);
-        var query = PublicDbContext.NearbyRoutesQuery(latitude, longitude, 800, PublicLineService.CandidateRoutes);
+        var query = PublicDbContext.NearbyRoutesQuery(latitude, longitude, 800, PublicLineService.MaxResults);
         var arguments = query.GetArguments();
         var placeholders = Enumerable.Range(1, arguments.Length).Select(index => (object)$"${index}").ToArray();
         await using var connection = await database.OpenPublicConnectionAsync(_ct);

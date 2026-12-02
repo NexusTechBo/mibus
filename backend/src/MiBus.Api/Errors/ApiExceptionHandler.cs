@@ -46,6 +46,12 @@ internal sealed partial class ApiExceptionHandler(
             ApiProblems.Conflict,
             "No se puede completar la operación",
             "Otra persona modificó este registro al mismo tiempo. Vuelva a cargarlo e intente de nuevo."),
+        DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.ObjectNotInPrerequisiteState } }
+            or PostgresException { SqlState: PostgresErrorCodes.ObjectNotInPrerequisiteState } => Problem(
+                StatusCodes.Status409Conflict,
+                ApiProblems.Conflict,
+                "No se puede completar la operación",
+                "La ruta ya fue publicada o archivada y no es un borrador: no se puede modificar ni eliminar. Vuelva a cargarla."),
         DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } unique } =>
             Duplicate(unique.ConstraintName),
         DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation } } => Problem(

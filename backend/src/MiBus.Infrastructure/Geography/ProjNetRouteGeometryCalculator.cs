@@ -12,6 +12,7 @@ internal sealed class ProjNetRouteGeometryCalculator : IRouteGeometryCalculator
     public const int MetricSrid = 32719;
     public const double DisplayToleranceM = 5;
     public const int DisplayDecimals = 6;
+    public const double FloorSlackM = 0.01;
 
     private static readonly GeometryFactory MetricFactory = new(new PrecisionModel(), MetricSrid);
     private static readonly MathTransform ToUtm = CreateTransform(toUtm: true);
@@ -38,12 +39,15 @@ internal sealed class ProjNetRouteGeometryCalculator : IRouteGeometryCalculator
         var metric = ToMetric(route);
         var indexed = new LengthIndexedLine(metric);
         var locations = new List<RoutePointLocation>(points.Count);
+        var floor = 0d;
         foreach (var point in points)
         {
             var coordinate = Project(point.Coordinate, ToUtm);
-            var index = indexed.Project(coordinate);
+            var nearest = indexed.ExtractPoint(indexed.Project(coordinate)).Distance(coordinate);
+            var index = Math.Clamp(indexed.IndexOfAfter(coordinate, floor > 0 ? floor - FloorSlackM : -1), floor, metric.Length);
             var distance = indexed.ExtractPoint(index).Distance(coordinate);
-            locations.Add(new RoutePointLocation((int)Math.Round(Math.Clamp(index, 0, metric.Length)), distance));
+            locations.Add(new RoutePointLocation((int)Math.Round(index), distance, nearest));
+            floor = index;
         }
 
         return locations;

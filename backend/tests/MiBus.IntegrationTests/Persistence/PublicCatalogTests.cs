@@ -29,7 +29,7 @@ public sealed class PublicCatalogTests(PostgresFixture database)
     {
         ["lines"] = "active,code,color,id,name,tenant_id",
         ["route_landmarks"] = "geom,id,name,progress_m,route_id",
-        ["routes"] = "direction,display_geom,id,length_m,line_id,published_at,version",
+        ["routes"] = "direction,display_geom,id,length_m,line_id,published_at,status,version",
         ["spatial_ref_sys"] = "auth_name,auth_srid,proj4text,srid,srtext",
         ["tenants"] = "id,name",
     };
@@ -143,6 +143,39 @@ public sealed class PublicCatalogTests(PostgresFixture database)
             """);
 
         Assert.Equal(PublicReadTables, await ReadStringsAsync(command));
+    }
+
+    [Fact]
+    public async Task PublicRole_HasAConnectionLimitAStatementTimeoutAndNoTemporaryTables()
+    {
+        await using var command = database.Admin.CreateCommand("""
+            SELECT r.rolname || '|' || r.rolconnlimit || '|' || coalesce(array_to_string(r.rolconfig, ','), '') || '|'
+                   || has_database_privilege(r.rolname, current_database(), 'TEMPORARY')
+            FROM pg_roles r
+            WHERE r.rolname LIKE 'mibus\_%'
+            ORDER BY r.rolname
+            """);
+
+        Assert.Equal(
+            [
+                "mibus_admin|-1||true",
+                "mibus_app|-1||true",
+                "mibus_migrator|-1||true",
+                "mibus_platform|-1||true",
+                "mibus_public|50|statement_timeout=2s|false",
+            ],
+            await ReadStringsAsync(command));
+    }
+
+    [Fact]
+    public async Task PublicRole_CannotCreateTemporaryTables()
+    {
+        await using var connection = await database.OpenPublicConnectionAsync(_ct);
+        await using var command = new NpgsqlCommand("CREATE TEMP TABLE intruder (id int)", connection);
+
+        var error = await Assert.ThrowsAsync<PostgresException>(() => command.ExecuteNonQueryAsync(_ct));
+
+        Assert.Equal("42501", error.SqlState);
     }
 
     [Theory]

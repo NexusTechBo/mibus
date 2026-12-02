@@ -1,5 +1,6 @@
 using MiBus.Application.Common;
 using MiBus.Application.Geography;
+using MiBus.Domain.Routes;
 using Microsoft.EntityFrameworkCore;
 
 namespace MiBus.Application.Public;
@@ -9,7 +10,6 @@ public sealed class PublicLineService(IPublicDbContext db)
     public const int MaxResults = 50;
     public const int DefaultRadiusM = 800;
     public const int MaxRadiusM = 2000;
-    public const int CandidateRoutes = MaxResults * 2;
 
     public async Task<IReadOnlyList<PublicLineSummaryResponse>> FindAsync(FindPublicLinesQuery query, CancellationToken cancellationToken)
     {
@@ -27,7 +27,7 @@ public sealed class PublicLineService(IPublicDbContext db)
             .ToListAsync(cancellationToken);
         var ids = lines.Select(l => l.Id).ToList();
         var directions = (await db.Routes
-                .Where(r => ids.Contains(r.LineId))
+                .Where(r => r.Status == RouteStatus.Published && ids.Contains(r.LineId))
                 .Select(r => new { r.LineId, r.Direction })
                 .ToListAsync(cancellationToken))
             .ToLookup(r => r.LineId, r => new PublicLineDirectionResponse(r.Direction, null));
@@ -43,7 +43,7 @@ public sealed class PublicLineService(IPublicDbContext db)
         }
 
         var routes = await db.Routes
-            .Where(r => r.LineId == id)
+            .Where(r => r.LineId == id && r.Status == RouteStatus.Published)
             .Select(r => new { r.Id, r.Direction, r.Version, r.LengthM, r.DisplayGeometry })
             .ToListAsync(cancellationToken);
         var routeIds = routes.Select(r => r.Id).ToList();
@@ -78,7 +78,22 @@ public sealed class PublicLineService(IPublicDbContext db)
         string? term,
         CancellationToken cancellationToken)
     {
-        var nearby = await db.FindNearbyRoutesAsync(latitude, longitude, radiusM, CandidateRoutes, cancellationToken);
+        List<Guid>? matchingLines = null;
+        if (term is not null)
+        {
+            matchingLines = await Lines(term)
+                .OrderBy(l => l.Code)
+                .ThenBy(l => l.Id)
+                .Select(l => l.Id)
+                .Take(MaxResults)
+                .ToListAsync(cancellationToken);
+            if (matchingLines.Count == 0)
+            {
+                return [];
+            }
+        }
+
+        var nearby = await db.FindNearbyRoutesAsync(latitude, longitude, radiusM, MaxResults, matchingLines, cancellationToken);
         var byLine = nearby
             .GroupBy(r => r.LineId)
             .ToDictionary(
@@ -96,7 +111,7 @@ public sealed class PublicLineService(IPublicDbContext db)
         }
 
         var ids = byLine.Keys.ToList();
-        var lines = await Lines(term).Where(l => ids.Contains(l.Id)).ToListAsync(cancellationToken);
+        var lines = await Lines(term: null).Where(l => ids.Contains(l.Id)).ToListAsync(cancellationToken);
         return [.. lines
             .Select(line => line.ToSummary(byLine[line.Id]))
             .OrderBy(line => line.Directions.Min(d => d.DistanceM))

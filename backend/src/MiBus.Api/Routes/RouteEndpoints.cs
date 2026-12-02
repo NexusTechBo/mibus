@@ -5,12 +5,14 @@ using MiBus.Application.Routes;
 using MiBus.Domain;
 using MiBus.Domain.Routes;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Mvc;
 
 namespace MiBus.Api.Routes;
 
 internal static class RouteEndpoints
 {
     public const string Tag = "Routes";
+    public const long MaxBodyBytes = 1024 * 1024;
 
     public static RouteGroupBuilder MapRouteEndpoints(this RouteGroupBuilder admin)
     {
@@ -37,7 +39,9 @@ internal static class RouteEndpoints
                 "Solo TenantAdmin. geometry es GeoJSON (LineString o Feature con LineString) con posiciones [lng, lat]. " +
                 "2 a 5000 puntos dentro del área de servicio, saltos de hasta 1 km entre puntos y longitud entre 500 m y 100 km. " +
                 "Cada punto de referencia debe estar a 150 m o menos de la ruta. 409 si la línea ya tiene un borrador en ese sentido.")
-            .WriteEndpoint<CreateRouteRequest>();
+            .WriteEndpoint<CreateRouteRequest>()
+            .WithMetadata(new RequestSizeLimitAttribute(MaxBodyBytes))
+            .ProducesProblem(StatusCodes.Status413PayloadTooLarge);
 
         group.MapPost("/{id:guid}/draft", CreateDraftFromAsync)
             .WithName("CreateRouteDraftFrom")
@@ -49,7 +53,9 @@ internal static class RouteEndpoints
             .WithName("UpdateRoute")
             .WithSummary("Reemplaza la geometría y los puntos de referencia de un borrador")
             .WithDescription("Solo TenantAdmin. Solo los borradores se modifican (409 conflict si la ruta está publicada o archivada).")
-            .WriteEndpoint<UpdateRouteRequest>();
+            .WriteEndpoint<UpdateRouteRequest>()
+            .WithMetadata(new RequestSizeLimitAttribute(MaxBodyBytes))
+            .ProducesProblem(StatusCodes.Status413PayloadTooLarge);
 
         group.MapDelete("/{id:guid}", DeleteAsync)
             .WithName("DeleteRoute")

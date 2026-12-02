@@ -149,6 +149,17 @@ internal static class RowLevelSecurityMigrationExtensions
         }
     }
 
+    public static void RequirePublicRole(this MigrationBuilder migrationBuilder) =>
+        migrationBuilder.Sql($"""
+            DO $$
+            BEGIN
+                IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{Public}') THEN
+                    RAISE EXCEPTION 'Cree el rol {Public} antes de migrar (ver docs/02-arquitectura.md → Multi-tenant)';
+                END IF;
+            END
+            $$;
+            """);
+
     public static void EnablePublicRead(this MigrationBuilder migrationBuilder, string table, string predicate, params string[] columns)
     {
         if (string.IsNullOrWhiteSpace(predicate) || columns.Length == 0)

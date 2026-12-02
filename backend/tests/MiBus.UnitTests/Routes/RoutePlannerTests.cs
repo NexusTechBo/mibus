@@ -179,9 +179,9 @@ public sealed class RoutePlannerTests
     {
         List<RouteLandmarkInput> landmarks =
         [
-            Landmark("Final", Offset(60, 1000)),
-            Landmark("Medio", Offset(-140, 500)),
             Landmark("Inicio", Offset(0, -30)),
+            Landmark("Medio", Offset(-140, 500)),
+            Landmark("Final", Offset(60, 1000)),
         ];
 
         var plan = _planner.Plan(Input(North(1000)), landmarks);
@@ -191,6 +191,43 @@ public sealed class RoutePlannerTests
         Assert.Equal(0, route.Landmarks[0].ProgressM);
         Assert.InRange(route.Landmarks[1].ProgressM, 495, 505);
         Assert.Equal(plan.Path.LengthM, route.Landmarks[2].ProgressM);
+    }
+
+    [Fact]
+    public void Plan_LandmarksOutOfRouteOrder_AreRejectedWithAHint()
+    {
+        List<RouteLandmarkInput> landmarks = [Landmark("Final", Offset(0, 1000)), Landmark("Inicio", Offset(0, 0))];
+
+        var error = Assert.Throws<ValidationException>(() => _planner.Plan(Input(North(1000)), landmarks));
+
+        var failure = Assert.Single(error.Errors);
+        Assert.Equal("landmarks[1].point", failure.PropertyName);
+        Assert.Contains("en el orden del recorrido", failure.ErrorMessage, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Plan_RacketRoute_LandmarksOnTheSharedStem_GetTheProgressOfTheirPass()
+    {
+        List<double[]> racket =
+        [
+            Offset(0, 0), Offset(0, 250), Offset(0, 500), Offset(300, 500), Offset(300, 800), Offset(0, 800),
+            Offset(0, 500), Offset(0, 250), Offset(0, 0),
+        ];
+        List<RouteLandmarkInput> landmarks =
+        [
+            Landmark("Mercado (ida)", Offset(20, 250)),
+            Landmark("Plaza del lazo", Offset(300, 650)),
+            Landmark("Mercado (vuelta)", Offset(-20, 250)),
+            Landmark("Terminal", Offset(0, 10)),
+        ];
+
+        var plan = _planner.Plan(Input(racket), landmarks);
+
+        Assert.InRange(plan.Path.LengthM, 2180, 2220);
+        Assert.InRange(plan.Landmarks[0].ProgressM, 240, 260);
+        Assert.InRange(plan.Landmarks[1].ProgressM, 940, 970);
+        Assert.InRange(plan.Landmarks[2].ProgressM, 1930, 1960);
+        Assert.InRange(plan.Landmarks[3].ProgressM, 2170, 2220);
     }
 
     [Fact]

@@ -4,6 +4,7 @@ using MiBus.Api.Administration;
 using MiBus.Api.Auth;
 using MiBus.Api.Bootstrap;
 using MiBus.Api.Errors;
+using MiBus.Api.Http;
 using MiBus.Api.Identity;
 using MiBus.Api.OpenApi;
 using MiBus.Api.Public;
@@ -101,6 +102,7 @@ app.UseExceptionHandler();
 app.UsePublicCompression();
 
 app.UseStatusCodePages();
+app.UseMiddleware<RequestSizeLimitMiddleware>();
 app.UseMiddleware<OriginCheckMiddleware>();
 app.UseAuthentication();
 app.UseAuthorization();

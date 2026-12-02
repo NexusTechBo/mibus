@@ -6,7 +6,9 @@
 #   - mibus_platform: código de plataforma (login, gestión de tenants). Solo tiene
 #                     las políticas y grants que la migración le da explícitamente.
 #   - mibus_public:   endpoints públicos (/public/*). Solo SELECT de columnas
-#                     públicas y políticas FOR SELECT que la migración le da.
+#                     públicas y políticas FOR SELECT que la migración le da;
+#                     máximo 50 conexiones, statement_timeout de 2 s y sin TEMP
+#                     (TEMP se quita a PUBLIC y se devuelve a los demás roles).
 #
 # Se ejecuta solo en el primer arranque (volumen vacío), como POSTGRES_USER.
 # Es un .sh y no un .sql porque necesita leer las contraseñas del entorno.
@@ -22,7 +24,8 @@ psql -v ON_ERROR_STOP=1 \
   --dbname "$POSTGRES_DB" \
   --set app_password="$MIBUS_APP_PASSWORD" \
   --set migrator_password="$MIBUS_MIGRATOR_PASSWORD" \
-  --set platform_password="$MIBUS_PLATFORM_PASSWORD"   --set public_password="$MIBUS_PUBLIC_PASSWORD" \
+  --set platform_password="$MIBUS_PLATFORM_PASSWORD" \
+  --set public_password="$MIBUS_PUBLIC_PASSWORD" \
   --set db_name="$POSTGRES_DB" <<'SQL'
 CREATE ROLE mibus_app
   LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE
@@ -38,9 +41,14 @@ CREATE ROLE mibus_platform
 
 CREATE ROLE mibus_public
   LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE
+  CONNECTION LIMIT 50
   PASSWORD :'public_password';
+ALTER ROLE mibus_public SET statement_timeout = '2s';
 
 GRANT CONNECT ON DATABASE :"db_name" TO mibus_app, mibus_migrator, mibus_platform, mibus_public;
 GRANT USAGE ON SCHEMA public TO mibus_app, mibus_platform, mibus_public;
 GRANT USAGE, CREATE ON SCHEMA public TO mibus_migrator;
+
+REVOKE TEMPORARY ON DATABASE :"db_name" FROM PUBLIC;
+GRANT TEMPORARY ON DATABASE :"db_name" TO mibus_app, mibus_migrator, mibus_platform;
 SQL

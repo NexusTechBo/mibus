@@ -15,4 +15,4 @@ public sealed record RouteMeasurement(int LengthM, LineString DisplayGeometry, R
 
 public readonly record struct RouteSegment(int FromIndex, double LengthM);
 
-public readonly record struct RoutePointLocation(int ProgressM, double DistanceM);
+public readonly record struct RoutePointLocation(int ProgressM, double DistanceM, double NearestDistanceM);

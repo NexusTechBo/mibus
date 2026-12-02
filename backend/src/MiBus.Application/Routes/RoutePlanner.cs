@@ -141,6 +141,15 @@ public sealed class RoutePlanner(IRouteGeometryCalculator calculator, IOptions<S
         for (var index = 0; index < landmarks.Count; index++)
         {
             var location = locations[index];
+            if (location.DistanceM > MaxLandmarkDistanceM && location.NearestDistanceM <= MaxLandmarkDistanceM)
+            {
+                failures.Add(new ValidationFailure(
+                    $"landmarks[{index}].point",
+                    $"El punto de referencia «{landmarks[index].Name?.Trim()}» queda antes que el punto anterior en el recorrido; " +
+                    "envíe los puntos de referencia en el orden del recorrido."));
+                continue;
+            }
+
             if (location.DistanceM > MaxLandmarkDistanceM)
             {
                 failures.Add(new ValidationFailure(

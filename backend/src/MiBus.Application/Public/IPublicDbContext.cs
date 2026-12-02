@@ -1,4 +1,5 @@
 using MiBus.Domain;
+using MiBus.Domain.Routes;
 using NetTopologySuite.Geometries;
 
 namespace MiBus.Application.Public;
@@ -17,7 +18,8 @@ public interface IPublicDbContext
         double latitude,
         double longitude,
         int radiusM,
-        int candidateLimit,
+        int maxLines,
+        IReadOnlyCollection<Guid>? lineIds,
         CancellationToken cancellationToken);
 }
 
@@ -64,6 +66,8 @@ public sealed class PublicRouteRow
     public Direction Direction { get; private set; }
 
     public int Version { get; private set; }
+
+    public RouteStatus Status { get; private set; }
 
     public int LengthM { get; private set; }
 

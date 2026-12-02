@@ -10,6 +10,8 @@ public partial class RoutesAndPublicAccess : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)
     {
+        migrationBuilder.RequirePublicRole();
+
         migrationBuilder.CreateTable(
             name: "routes",
             columns: table => new
@@ -151,7 +153,7 @@ public partial class RoutesAndPublicAccess : Migration
         migrationBuilder.EnablePublicRead(
             "routes",
             "status = 'Published' AND EXISTS (SELECT 1 FROM lines l WHERE l.id = routes.line_id)",
-            "id", "line_id", "direction", "version", "length_m", "display_geom", "published_at");
+            "id", "line_id", "direction", "version", "status", "length_m", "display_geom", "published_at");
         migrationBuilder.EnablePublicRead(
             "route_landmarks",
             "EXISTS (SELECT 1 FROM routes r WHERE r.id = route_landmarks.route_id)",

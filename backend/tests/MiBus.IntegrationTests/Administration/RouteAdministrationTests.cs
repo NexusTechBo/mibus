@@ -31,8 +31,8 @@ public sealed class RouteAdministrationTests(PostgresFixture database)
         };
         var landmarks = new[]
         {
-            Landmark("Final", first[^1][0], first[^1][1]),
             Landmark("Inicio", first[0][0] + RouteTestData.OffsetLongitude(Latitude, 40), first[0][1]),
+            Landmark("Final", first[^1][0], first[^1][1]),
         };
 
         using var created = await client.PostAsAsync("/admin/routes", admin, _ct, new { lineId, direction = "Outbound", geometry = feature, landmarks });
@@ -112,6 +112,7 @@ public sealed class RouteAdministrationTests(PostgresFixture database)
         double[][] jump = [valid[0], [Longitude, Latitude + (1500 / RouteTestData.MetersPerDegreeLatitude)]];
         var shortRoute = RouteTestData.NorthwardLine(Longitude, Latitude, 300);
         var farLandmark = Landmark("Lejos", Longitude + RouteTestData.OffsetLongitude(Latitude, 300), Latitude);
+        var outOfOrder = new[] { Landmark("Final", valid[^1][0], valid[^1][1]), Landmark("Inicio", valid[0][0], valid[0][1]) };
 
         var cases = new (object Body, string Field)[]
         {
@@ -121,6 +122,7 @@ public sealed class RouteAdministrationTests(PostgresFixture database)
             (new { lineId, direction = "Outbound", geometry = LineString([valid[0], valid[0]]) }, "geometry"),
             (new { lineId, direction = "Outbound", geometry = new { type = "Feature" } }, "geometry"),
             (new { lineId, direction = "Outbound", geometry = LineString(valid), landmarks = new[] { farLandmark } }, "landmarks[0].point"),
+            (new { lineId, direction = "Outbound", geometry = LineString(valid), landmarks = outOfOrder }, "landmarks[1].point"),
             (new { lineId = Guid.NewGuid(), direction = "Outbound", geometry = LineString(valid) }, "lineId"),
         };
 
