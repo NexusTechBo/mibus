@@ -23,6 +23,8 @@ internal static class RowLevelSecurityMigrationExtensions
 {
     private const string App = DatabaseRoles.App;
     private const string Platform = DatabaseRoles.Platform;
+    private const string Migrator = DatabaseRoles.Migrator;
+    private const string PlatformAdminRow = "role = 'PlatformAdmin' AND tenant_id IS NULL";
     private const string TenantMatches = $"tenant_id = {DatabaseRoles.TenantFunction}()";
     private static readonly string[] ProtectedColumns = ["id", "tenant_id", "role", "email"];
 
@@ -85,10 +87,30 @@ internal static class RowLevelSecurityMigrationExtensions
         migrationBuilder.Sql($"GRANT UPDATE ({string.Join(", ", updatableColumns)}) ON {table} TO {Platform};");
     }
 
-    public static void GrantPlatformInsert(this MigrationBuilder migrationBuilder, string table)
+    public static void GrantPlatformInsert(this MigrationBuilder migrationBuilder, string table, string withCheck = "true")
     {
-        migrationBuilder.Sql($"CREATE POLICY platform_insert ON {table} FOR INSERT TO {Platform} WITH CHECK (true);");
+        migrationBuilder.Sql($"CREATE POLICY platform_insert ON {table} FOR INSERT TO {Platform} WITH CHECK ({withCheck});");
         migrationBuilder.Sql($"GRANT INSERT ON {table} TO {Platform};");
+    }
+
+    public static void RevokePlatformInsert(this MigrationBuilder migrationBuilder, string table)
+    {
+        migrationBuilder.Sql($"REVOKE INSERT ON {table} FROM {Platform};");
+        migrationBuilder.Sql($"DROP POLICY platform_insert ON {table};");
+    }
+
+    public static void EnablePlatformAdminBootstrap(this MigrationBuilder migrationBuilder)
+    {
+        migrationBuilder.Sql(
+            $"CREATE POLICY migrator_platform_admin_select ON users FOR SELECT TO {Migrator} USING ({PlatformAdminRow});");
+        migrationBuilder.Sql(
+            $"CREATE POLICY migrator_platform_admin_insert ON users FOR INSERT TO {Migrator} WITH CHECK ({PlatformAdminRow});");
+    }
+
+    public static void DisablePlatformAdminBootstrap(this MigrationBuilder migrationBuilder)
+    {
+        migrationBuilder.Sql("DROP POLICY migrator_platform_admin_insert ON users;");
+        migrationBuilder.Sql("DROP POLICY migrator_platform_admin_select ON users;");
     }
 
     public static void EnablePlatformOnlyRls(

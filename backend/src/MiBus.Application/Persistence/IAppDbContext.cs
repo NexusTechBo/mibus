@@ -3,6 +3,7 @@ using MiBus.Domain.Fleet;
 using MiBus.Domain.Identity;
 using MiBus.Domain.Tenancy;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 
 namespace MiBus.Application.Persistence;
 
@@ -21,6 +22,9 @@ public interface IAppDbContext
     DbSet<Driver> Drivers { get; }
 
     DbSet<AuditLog> AuditLogs { get; }
+
+    EntityEntry<TEntity> Entry<TEntity>(TEntity entity)
+        where TEntity : class;
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

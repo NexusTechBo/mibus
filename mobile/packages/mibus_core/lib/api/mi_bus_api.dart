@@ -2,7 +2,17 @@
 
 import 'package:dio/dio.dart' as transport;
 
-import 'exports.dart' as clients show AuthClient, DriverAuthClient;
+import 'exports.dart'
+    as clients
+    show
+        AuthClient,
+        BusesClient,
+        DriverAuthClient,
+        DriversClient,
+        LinesClient,
+        OwnersClient,
+        PlatformTenantsClient,
+        UsersClient;
 
 export 'exports.dart';
 
@@ -20,7 +30,14 @@ final class MiBusApi {
   final transport.Dio _client;
 
   late final clients.AuthClient auth = clients.AuthClient(_client);
+  late final clients.BusesClient buses = clients.BusesClient(_client);
   late final clients.DriverAuthClient driverAuth = clients.DriverAuthClient(
     _client,
   );
+  late final clients.DriversClient drivers = clients.DriversClient(_client);
+  late final clients.LinesClient lines = clients.LinesClient(_client);
+  late final clients.OwnersClient owners = clients.OwnersClient(_client);
+  late final clients.PlatformTenantsClient platformTenants =
+      clients.PlatformTenantsClient(_client);
+  late final clients.UsersClient users = clients.UsersClient(_client);
 }

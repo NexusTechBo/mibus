@@ -1,5 +1,6 @@
 using System.Reflection;
 using MiBus.Application.Platform;
+using MiBus.Application.Platform.Bootstrap;
 using MiBus.Domain.Identity;
 using MiBus.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -20,6 +21,14 @@ public sealed class DataAccessRulesTests
     [
         typeof(PlatformDbContext).FullName!,
         typeof(PersistenceServiceCollectionExtensions).FullName!,
+    ];
+
+    private static readonly string[] BootstrapNamespaces = ["MiBus.Application.Platform.Bootstrap"];
+
+    private static readonly string[] BootstrapInfrastructureTypes =
+    [
+        typeof(PlatformBootstrapDbContext).FullName!,
+        typeof(PlatformBootstrapServiceCollectionExtensions).FullName!,
     ];
 
     private static readonly string[] InterceptorNamespaces = ["MiBus.Infrastructure.Persistence.Interceptors"];
@@ -68,6 +77,18 @@ public sealed class DataAccessRulesTests
     }
 
     [Fact]
+    public void PlatformBootstrapDbContext_IsOnlyUsedByThePlatformAdminBootstrap()
+    {
+        var offending = FindUsers(
+            TypesIn(Api, Worker, ApplicationLayer, Infrastructure),
+            IsBootstrapType,
+            BootstrapNamespaces,
+            BootstrapInfrastructureTypes);
+
+        Assert.Empty(offending);
+    }
+
+    [Fact]
     public void Inspector_DetectsForbiddenUsages()
     {
         Assert.NotEmpty(FindRawSqlIn([typeof(RawSqlSample)], allowedNamespaces: []));
@@ -84,23 +105,30 @@ public sealed class DataAccessRulesTests
     private static List<string> FindRawSqlIn(IEnumerable<Type> types, string[] allowedNamespaces) =>
         FindCallers(types, IsRawSql, type => IsInNamespace(type, allowedNamespaces));
 
-    private static List<string> FindPlatformUsers(IEnumerable<Type> types)
+    private static List<string> FindPlatformUsers(IEnumerable<Type> types) =>
+        FindUsers(types, IsPlatformType, PlatformNamespaces, PlatformInfrastructureTypes);
+
+    private static List<string> FindUsers(
+        IEnumerable<Type> types,
+        Func<Type, bool> isRestricted,
+        string[] allowedNamespaces,
+        string[] allowedInfrastructureTypes)
     {
         var offending = new List<string>();
         foreach (var type in types)
         {
             var owner = IlInspector.OwnerOf(type);
-            if (IsInNamespace(owner, PlatformNamespaces) || PlatformInfrastructureTypes.Contains(owner.FullName))
+            if (IsInNamespace(owner, allowedNamespaces) || allowedInfrastructureTypes.Contains(owner.FullName))
             {
                 continue;
             }
 
             var usesInSignatures =
                 type.GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static)
-                    .Any(field => IlInspector.Mentions(field.FieldType, IsPlatformType))
+                    .Any(field => IlInspector.Mentions(field.FieldType, isRestricted))
                 || IlInspector.MethodsOf(type).Any(method =>
-                    IlInspector.Mentions(method, IsPlatformType)
-                    || IlInspector.ReferencedMembers(method).Any(member => IlInspector.Mentions(member, IsPlatformType)));
+                    IlInspector.Mentions(method, isRestricted)
+                    || IlInspector.ReferencedMembers(method).Any(member => IlInspector.Mentions(member, isRestricted)));
 
             if (usesInSignatures)
             {
@@ -134,6 +162,9 @@ public sealed class DataAccessRulesTests
         || type == typeof(PlatformDbContext)
         || (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IDbContextFactory<>)
             && type.GetGenericArguments()[0] == typeof(PlatformDbContext));
+
+    private static bool IsBootstrapType(Type type) =>
+        type == typeof(IPlatformBootstrapDbContext) || type == typeof(PlatformBootstrapDbContext);
 
     private static bool IsInNamespace(Type type, string[] namespaces) =>
         namespaces.Any(allowed => type.Namespace == allowed

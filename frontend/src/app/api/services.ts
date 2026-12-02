@@ -3,3 +3,9 @@
 
 export { AuthService } from './services/auth.service';
 export { DriverAuthService } from './services/driver-auth.service';
+export { LinesService } from './services/lines.service';
+export { OwnersService } from './services/owners.service';
+export { BusesService } from './services/buses.service';
+export { DriversService } from './services/drivers.service';
+export { UsersService } from './services/users.service';
+export { PlatformTenantsService } from './services/platform-tenants.service';

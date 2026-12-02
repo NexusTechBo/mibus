@@ -55,6 +55,8 @@
 | Reportes | ✓ | ✓ |
 | Configuración y usuarios | ✓ | — |
 
+Reglas de usuarios (Hito 2c): la contraseña temporal y el PIN de un chofer se muestran **una sola vez**; no se puede deshabilitar ni degradar al último `TenantAdmin` activo ni a uno mismo; "Restablecer acceso" genera una contraseña temporal, borra el TOTP y obliga a configurarlo de nuevo en el siguiente login.
+
 ## Flujos clave
 1. **Alta de una central:** PlatformAdmin crea el tenant → el admin entra y activa 2FA → crea la línea → importa o dibuja rutas y zonas → carga tarifas → registra propietarios, buses y choferes → los choferes reciben su PIN. Implementar como asistente paso a paso.
 2. **Operación diaria:** monitoreo abierto → atender alertas → ajustar turnos.

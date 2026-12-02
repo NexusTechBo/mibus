@@ -1,0 +1,46 @@
+using System.Text.Json;
+using MiBus.Domain.Auditing;
+
+namespace MiBus.Application.Auditing;
+
+public static class AuditTrail
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    public static AuditLog ByUser(Guid actorId, string action, string entity, Guid entityId, object? data = null, Guid? tenantId = null) =>
+        AuditLog.Record(ActorType.User, actorId, action, entity, entityId, data is null ? null : JsonSerializer.Serialize(data, Json), tenantId);
+}
+
+public static class AuditEntities
+{
+    public const string Tenant = "tenant";
+    public const string User = "user";
+    public const string Driver = "driver";
+    public const string Bus = "bus";
+}
+
+public static class AuditActions
+{
+    public const string TenantCreated = "tenant.created";
+    public const string TenantUpdated = "tenant.updated";
+    public const string TenantSuspended = "tenant.suspended";
+    public const string TenantReactivated = "tenant.reactivated";
+
+    public const string UserCreated = "user.created";
+    public const string UserUpdated = "user.updated";
+    public const string UserRoleChanged = "user.role_changed";
+    public const string UserDisabled = "user.disabled";
+    public const string UserEnabled = "user.enabled";
+    public const string UserAccessReset = "user.access_reset";
+
+    public const string DriverCreated = "driver.created";
+    public const string DriverUpdated = "driver.updated";
+    public const string DriverSuspended = "driver.suspended";
+    public const string DriverReactivated = "driver.reactivated";
+    public const string DriverPinReset = "driver.pin_reset";
+    public const string DriverDeviceUnlinked = "driver.device_unlinked";
+
+    public const string BusCreated = "bus.created";
+    public const string BusUpdated = "bus.updated";
+    public const string BusRetired = "bus.retired";
+}
