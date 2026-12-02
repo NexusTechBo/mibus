@@ -1,12 +1,19 @@
 using System.Text.Json.Serialization;
 using FluentValidation;
+using MiBus.Api.Administration;
 using MiBus.Api.Auth;
+using MiBus.Api.Errors;
 using MiBus.Api.Identity;
 using MiBus.Api.OpenApi;
+using MiBus.Api.Seeding;
 using MiBus.Api.Tenancy;
 using MiBus.Api.Tracking;
+using MiBus.Application;
+using MiBus.Application.Identity;
 using MiBus.Application.Identity.Login;
 using MiBus.Application.Identity.Login.Contracts;
+using MiBus.Application.Platform;
+using MiBus.Application.Tracking;
 using MiBus.Infrastructure.Identity;
 using Microsoft.OpenApi;
 
@@ -28,6 +35,7 @@ builder.Services.AddOpenApi(options =>
 });
 builder.Services.AddHealthChecks();
 builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
     var serializer = options.SerializerOptions;
@@ -38,7 +46,7 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 });
 builder.Services.AddValidatorsFromAssemblyContaining<LoginRequestValidator>(
     ServiceLifetime.Singleton,
-    filter: result => result.ValidatorType.Namespace == typeof(LoginRequestValidator).Namespace);
+    filter: result => result.ValidatorType.Namespace != typeof(PositionBatchValidator).Namespace);
 
 builder.Services.AddMiBusAuthentication(builder.Environment);
 builder.Services.AddAuthRateLimiting();
@@ -46,6 +54,9 @@ builder.Services.AddTracking(builder.Environment);
 builder.Services.AddTenancyAndPersistence();
 builder.Services.AddIdentityLogin();
 builder.Services.AddIdentityInfrastructure();
+builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();
+builder.Services.AddCentralAdministration();
+builder.Services.AddPlatformAdministration();
 
 if (builder.Environment.IsDevelopment())
 {
@@ -54,6 +65,12 @@ if (builder.Environment.IsDevelopment())
         .AllowAnyHeader()
         .AllowAnyMethod()
         .AllowCredentials()));
+}
+
+if (SeedCommand.IsRequested(args))
+{
+    Environment.ExitCode = await SeedCommand.RunAsync(builder, Console.Out, Console.Error);
+    return;
 }
 
 var app = builder.Build();
@@ -66,10 +83,8 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
     app.UseCors(DevPanelCorsPolicy);
 }
-else
-{
-    app.UseExceptionHandler();
-}
+
+app.UseExceptionHandler();
 
 app.UseStatusCodePages();
 app.UseMiddleware<OriginCheckMiddleware>();
@@ -80,6 +95,7 @@ app.UseRateLimiter();
 app.MapHealthChecks("/health");
 app.MapAuthEndpoints();
 app.MapDriverAuthEndpoints();
+app.MapAdministrationEndpoints();
 app.MapHub<TrackingHub>(TrackingHub.Path);
 
 if (app.Environment.IsDevelopment())

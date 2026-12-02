@@ -11,3 +11,38 @@ GET {{baseUrl}}/poc/stats
 
 ### Registro de posiciones en CSV (solo Development)
 GET {{baseUrl}}/poc/positions.csv
+
+### Iniciar sesión con el TenantAdmin del seed (paso 1; el paso 2 es POST /auth/login/mfa con el TOTP)
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@central-prueba.dev",
+  "password": "mibus-dev-2026"
+}
+
+### Buses de la línea 105 (requiere la cookie de sesión del panel)
+GET {{baseUrl}}/admin/buses?lineId=00000000-0000-0000-0000-000000000105&page=1&pageSize=20
+
+### Registrar un chofer (TenantAdmin; devuelve el PIN una sola vez)
+POST {{baseUrl}}/admin/drivers
+Content-Type: application/json
+Origin: http://localhost:4200
+
+{
+  "fullName": "Juan Quispe",
+  "ci": "7000003",
+  "phone": "70000003",
+  "licenseNumber": "LIC-7000003",
+  "licenseCategory": "C",
+  "licenseExpiresOn": "2028-12-31"
+}
+
+### Choferes con licencia vencida o por vencer en 30 días
+GET {{baseUrl}}/admin/drivers?licenseExpiresWithinDays=30
+
+### Bus inexistente o de otra central (404)
+GET {{baseUrl}}/admin/buses/00000000-0000-0000-0000-000000000000
+
+### Centrales (solo PlatformAdmin)
+GET {{baseUrl}}/platform/tenants?page=1&pageSize=20

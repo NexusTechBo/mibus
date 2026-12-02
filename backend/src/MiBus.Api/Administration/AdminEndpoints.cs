@@ -1,0 +1,42 @@
+using MiBus.Api.Auth;
+using MiBus.Api.Fleet;
+using MiBus.Api.Identity;
+using MiBus.Api.Organization;
+using MiBus.Api.Platform;
+using MiBus.Api.Validation;
+
+namespace MiBus.Api.Administration;
+
+internal static class AdminEndpoints
+{
+    public static IEndpointRouteBuilder MapAdministrationEndpoints(this IEndpointRouteBuilder app)
+    {
+        var admin = app.MapGroup("/admin").RequireAuthorization(AuthPolicies.TenantStaff);
+        admin.MapLineEndpoints();
+        admin.MapOwnerEndpoints();
+        admin.MapBusEndpoints();
+        admin.MapDriverEndpoints();
+        admin.MapUserEndpoints();
+
+        app.MapGroup("/platform").RequireAuthorization(AuthPolicies.Platform).MapTenantEndpoints();
+        return app;
+    }
+
+    public static RouteHandlerBuilder ReadEndpoint(this RouteHandlerBuilder builder) =>
+        builder
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
+
+    public static RouteHandlerBuilder WriteEndpoint(this RouteHandlerBuilder builder, string policy = AuthPolicies.TenantAdmin) =>
+        builder
+            .RequireAuthorization(policy)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
+    public static RouteHandlerBuilder WriteEndpoint<TRequest>(this RouteHandlerBuilder builder, string policy = AuthPolicies.TenantAdmin)
+        where TRequest : class =>
+        builder.WriteEndpoint(policy).WithRequestValidation<TRequest>();
+}

@@ -91,6 +91,12 @@ internal static class RowLevelSecurityMigrationExtensions
         migrationBuilder.Sql($"GRANT INSERT ON {table} TO {Platform};");
     }
 
+    public static void RevokePlatformInsert(this MigrationBuilder migrationBuilder, string table)
+    {
+        migrationBuilder.Sql($"REVOKE INSERT ON {table} FROM {Platform};");
+        migrationBuilder.Sql($"DROP POLICY platform_insert ON {table};");
+    }
+
     public static void EnablePlatformOnlyRls(
         this MigrationBuilder migrationBuilder,
         string table,

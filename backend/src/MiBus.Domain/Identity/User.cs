@@ -43,10 +43,17 @@ public sealed class User : Entity, ITenantScoped
     public static User CreatePlatformAdmin(string email, string fullName, string passwordHash) =>
         Create(email, fullName, UserRole.PlatformAdmin, passwordHash);
 
-    public static User CreateTenantUser(string email, string fullName, UserRole role, string passwordHash)
+    public static User CreateTenantUser(string email, string fullName, UserRole role, string passwordHash, Guid? tenantId = null)
     {
         EnsureTenantRole(role);
-        return Create(email, fullName, role, passwordHash);
+        if (tenantId == Guid.Empty)
+        {
+            throw new ArgumentException("La central no puede estar vacía.", nameof(tenantId));
+        }
+
+        var user = Create(email, fullName, role, passwordHash);
+        user.TenantId = tenantId;
+        return user;
     }
 
     public void Rename(string fullName) =>
@@ -71,6 +78,18 @@ public sealed class User : Entity, ITenantScoped
     {
         PasswordHash = RequiredHash(passwordHash);
         MustChangePassword = mustChangePassword;
+        RotateSecurityStamp();
+    }
+
+    public void ResetAccess(string temporaryPasswordHash)
+    {
+        PasswordHash = RequiredHash(temporaryPasswordHash);
+        MustChangePassword = true;
+        TotpSecretEnc = null;
+        TotpEnabledAt = null;
+        TotpLastStep = null;
+        FailedLoginCount = 0;
+        LockoutUntil = null;
         RotateSecurityStamp();
     }
 
