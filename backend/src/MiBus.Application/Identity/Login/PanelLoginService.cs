@@ -43,25 +43,29 @@ public sealed class PanelLoginService(
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        var verified = string.IsNullOrWhiteSpace(request.RecoveryCode)
-            ? accounts.TryAcceptTotp(user!, request.Code ?? string.Empty, out _)
-            : await accounts.TryUseRecoveryCodeAsync(user!, request.RecoveryCode, cancellationToken);
+        var verification = string.IsNullOrWhiteSpace(request.RecoveryCode)
+            ? accounts.VerifyTotp(user!, request.Code ?? string.Empty, out _)
+            : await accounts.TryUseRecoveryCodeAsync(user!, request.RecoveryCode, cancellationToken)
+                ? TotpVerification.Accepted
+                : TotpVerification.Rejected;
 
-        if (!verified)
+        if (verification == TotpVerification.Unavailable)
         {
-            await transaction.RollbackAsync(cancellationToken);
-            await accounts.RegisterFailureAsync(user!, cancellationToken);
-            return AuthError.InvalidCredentials;
+            return AuthError.MfaUnavailable;
         }
 
-        if (!string.IsNullOrWhiteSpace(request.RecoveryCode))
+        if (verification == TotpVerification.Accepted && !string.IsNullOrWhiteSpace(request.RecoveryCode))
         {
             audit.ByUser(user!, AuthAuditActions.UserRecoveryCodeUsed);
         }
 
-        var session = accounts.StartSession(user!, tenant);
-        if (!await accounts.TrySaveAsync(cancellationToken))
+        var session = verification == TotpVerification.Accepted
+            ? await accounts.StartSessionAsync(user!, tenant, cancellationToken)
+            : null;
+        if (session is null || !await accounts.TrySaveAsync(cancellationToken))
         {
+            await transaction.RollbackAsync(cancellationToken);
+            await accounts.RegisterFailureAsync(user!, cancellationToken);
             return AuthError.InvalidCredentials;
         }
 
@@ -99,19 +103,24 @@ public sealed class PanelLoginService(
             return AuthError.InvalidChallenge;
         }
 
-        if (!accounts.TryAcceptTotp(user, request.Code, out var step))
+        switch (accounts.VerifyTotp(user, request.Code, out var step))
         {
-            await accounts.RegisterFailureAsync(user, cancellationToken);
-            return AuthError.InvalidCredentials;
+            case TotpVerification.Unavailable:
+                return AuthError.MfaUnavailable;
+            case TotpVerification.Rejected:
+                await accounts.RegisterFailureAsync(user, cancellationToken);
+                return AuthError.InvalidCredentials;
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         user.CompleteTotpEnrollment(step, accounts.Now);
         var recoveryCodes = await accounts.ReplaceRecoveryCodesAsync(user.Id, cancellationToken);
         audit.ByUser(user, AuthAuditActions.UserMfaEnrolled);
-        var session = accounts.StartSession(user, tenant);
-        if (!await accounts.TrySaveAsync(cancellationToken))
+        var session = await accounts.StartSessionAsync(user, tenant, cancellationToken);
+        if (session is null || !await accounts.TrySaveAsync(cancellationToken))
         {
+            await transaction.RollbackAsync(cancellationToken);
+            await accounts.RegisterFailureAsync(user, cancellationToken);
             return AuthError.InvalidCredentials;
         }
 

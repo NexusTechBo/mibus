@@ -65,7 +65,7 @@ export class DriverAuthService extends BaseService {
   /**
    * Renueva la sesión del chofer.
    *
-   * Rota el refresh token (30 días deslizantes). Reenviar el token recién rotado desde el mismo celular dentro de 2 minutos vuelve a rotar; cualquier otra reutilización revoca la sesión.
+   * Rota el refresh token (30 días deslizantes). Si otra solicitud lo rotó hace menos de 5 segundos responde 409 refresh-conflict sin revocar la sesión. Reenviar el token rotado desde el mismo celular entre 5 segundos y 2 minutos después vuelve a rotar; cualquier otra reutilización revoca la sesión.
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
    * To access only the response body, use `driverRefresh()` instead.
@@ -80,7 +80,7 @@ export class DriverAuthService extends BaseService {
   /**
    * Renueva la sesión del chofer.
    *
-   * Rota el refresh token (30 días deslizantes). Reenviar el token recién rotado desde el mismo celular dentro de 2 minutos vuelve a rotar; cualquier otra reutilización revoca la sesión.
+   * Rota el refresh token (30 días deslizantes). Si otra solicitud lo rotó hace menos de 5 segundos responde 409 refresh-conflict sin revocar la sesión. Reenviar el token rotado desde el mismo celular entre 5 segundos y 2 minutos después vuelve a rotar; cualquier otra reutilización revoca la sesión.
    *
    * This method provides access only to the response body.
    * To access the full response (for headers, for example), `driverRefresh$Response()` instead.

@@ -13,17 +13,29 @@ internal static partial class AuthenticationSetup
         "Auth:TotpEncryptionKey debe ser una clave de 256 bits (32 bytes) codificada en Base64. " +
         "Genere una con: openssl rand -base64 32";
 
+    private const string AllowedOriginsMessage =
+        "Configure Auth:AllowedOrigins con los orígenes del panel (por ejemplo https://panel.mibus.bo): " +
+        "sin ellos se rechazarían todas las solicitudes con cookie.";
+
     public static IServiceCollection AddMiBusAuthentication(this IServiceCollection services, IHostEnvironment environment)
     {
         var allowPocDevices = environment.IsDevelopment();
 
         var jwt = services.AddOptions<JwtOptions>().BindConfiguration(JwtOptions.Section);
         var totp = services.AddOptions<TotpEncryptionOptions>().BindConfiguration(AuthSecurityOptions.Section);
-        services.AddOptions<AuthSecurityOptions>().BindConfiguration(AuthSecurityOptions.Section);
+        var security = services.AddOptions<AuthSecurityOptions>().BindConfiguration(AuthSecurityOptions.Section);
         if (!BuildTimeOpenApi.IsGeneratingDocument)
         {
             jwt.Validate(options => options.HasValidSigningKey(), JwtOptions.InvalidKeyMessage).ValidateOnStart();
             totp.Validate(options => TotpEncryptionOptions.TryDecodeKey(options.TotpEncryptionKey, out _), TotpKeyMessage).ValidateOnStart();
+            if (!environment.IsDevelopment())
+            {
+                jwt.Validate(options => !DevelopmentAuthKeys.IsDevelopmentKey(options.SigningKey), DevelopmentKeyMessage("Auth:Jwt:SigningKey"));
+                totp.Validate(
+                    options => !DevelopmentAuthKeys.IsDevelopmentKey(options.TotpEncryptionKey),
+                    DevelopmentKeyMessage("Auth:TotpEncryptionKey"));
+                security.Validate(options => options.HasAllowedOrigins(), AllowedOriginsMessage).ValidateOnStart();
+            }
         }
 
         services.AddSingleton<IAuthTokenIssuer, JwtTokenIssuer>();
@@ -69,6 +81,9 @@ internal static partial class AuthenticationSetup
 
         return services;
     }
+
+    private static string DevelopmentKeyMessage(string key) =>
+        $"{key} tiene la clave de desarrollo de appsettings.Development.json; genere una propia con: openssl rand -base64 32";
 
     internal static string SelectScheme(HttpContext context, bool allowPocDevices)
     {

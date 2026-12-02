@@ -56,4 +56,18 @@ internal sealed class AuthSecurityOptions
     public string[] AllowedOrigins { get; set; } = [];
 
     public int LoginPermitsPerMinute { get; set; } = 30;
+
+    public int RefreshPermitsPerMinute { get; set; } = 600;
+
+    public bool HasAllowedOrigins() => AllowedOrigins.Any(origin => !string.IsNullOrWhiteSpace(origin));
+}
+
+internal static class DevelopmentAuthKeys
+{
+    public const string JwtSigningKey = "dEijkZ9+XCZMMGclp14/ashaLRymU2CrAY/nmGtM874=";
+    public const string TotpEncryptionKey = "67WbYbb9rp9sqI3dId+/aFZdQGrAG+NCAUJaLq5TtFc=";
+
+    public static bool IsDevelopmentKey(string? value) =>
+        string.Equals(value?.Trim(), JwtSigningKey, StringComparison.Ordinal)
+        || string.Equals(value?.Trim(), TotpEncryptionKey, StringComparison.Ordinal);
 }

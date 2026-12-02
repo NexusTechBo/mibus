@@ -32,7 +32,8 @@ internal static class AuthEndpoints
                 "Con un challengeToken de propósito Mfa y un código de 6 dígitos o un código de recuperación, " +
                 "crea la sesión: deja las cookies httpOnly de acceso y de renovación.")
             .AnonymousLoginStep<MfaLoginRequest>()
-            .ProducesProblem(StatusCodes.Status403Forbidden);
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
         group.MapPost("/mfa/setup", SetupMfaAsync)
             .WithName("SetupMfa")
@@ -48,7 +49,8 @@ internal static class AuthEndpoints
                 "Valida el primer código TOTP, activa la verificación en dos pasos, devuelve 10 códigos de recuperación " +
                 "(se muestran una sola vez) y deja las cookies de sesión.")
             .AnonymousLoginStep<MfaConfirmRequest>()
-            .ProducesProblem(StatusCodes.Status403Forbidden);
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
         group.MapPost("/password/initial", SetInitialPasswordAsync)
             .WithName("SetInitialPassword")
@@ -62,9 +64,15 @@ internal static class AuthEndpoints
         group.MapPost("/refresh", RefreshAsync)
             .WithName("RefreshSession")
             .WithSummary("Renueva la sesión del panel")
-            .WithDescription("Usa la cookie de renovación, la rota y deja cookies nuevas. Si no es válida, borra las cookies.")
+            .WithDescription(
+                "Usa la cookie de renovación, la rota y deja cookies nuevas. Si no es válida, borra las cookies. " +
+                "Si otra solicitud acaba de renovar la misma sesión responde 409 refresh-conflict sin cerrar la sesión: " +
+                "el cliente debe reintentar con las cookies que ya recibió.")
             .AllowAnonymous()
-            .ProducesProblem(StatusCodes.Status401Unauthorized);
+            .RequireRateLimiting(AuthRateLimiting.RefreshPolicy)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         group.MapPost("/logout", LogoutAsync)
             .WithName("Logout")
@@ -97,16 +105,19 @@ internal static class AuthEndpoints
             .WithRequestValidation<RegenerateRecoveryCodesRequest>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
-            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
         return app;
     }
 
-    internal static RouteHandlerBuilder AnonymousLoginStep<TRequest>(this RouteHandlerBuilder builder)
+    internal static RouteHandlerBuilder AnonymousLoginStep<TRequest>(
+        this RouteHandlerBuilder builder,
+        string rateLimitPolicy = AuthRateLimiting.Policy)
         where TRequest : class =>
         builder
             .AllowAnonymous()
-            .RequireRateLimiting(AuthRateLimiting.Policy)
+            .RequireRateLimiting(rateLimitPolicy)
             .WithRequestValidation<TRequest>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
@@ -179,7 +190,11 @@ internal static class AuthEndpoints
         var result = await service.RefreshAsync(AuthCookies.ReadRefreshToken(request), cancellationToken);
         if (result.Error is { } error)
         {
-            AuthCookies.Clear(response);
+            if (error.Code != AuthErrorCode.RefreshConflict)
+            {
+                AuthCookies.Clear(response);
+            }
+
             return AuthProblems.For(error);
         }
 

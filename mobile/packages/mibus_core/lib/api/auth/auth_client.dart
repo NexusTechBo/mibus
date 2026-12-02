@@ -249,7 +249,7 @@ abstract class AuthClient {
 
   /// Renueva la sesión del panel
   ///
-  /// Usa la cookie de renovación, la rota y deja cookies nuevas. Si no es válida, borra las cookies.
+  /// Usa la cookie de renovación, la rota y deja cookies nuevas. Si no es válida, borra las cookies. Si otra solicitud acaba de renovar la misma sesión responde 409 refresh-conflict sin cerrar la sesión: el cliente debe reintentar con las cookies que ya recibió.
   @POST('/auth/refresh')
   Future<void> refreshSession({
     @Extras() Map<String, Object?> extra = const {},

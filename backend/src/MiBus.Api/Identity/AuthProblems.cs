@@ -21,6 +21,8 @@ internal static class AuthProblems
     public const string DriverSuspended = "driver-suspended";
     public const string DeviceNotLinked = "device-not-linked";
     public const string TenantSelectionRequired = "tenant-selection-required";
+    public const string RefreshConflict = "refresh-conflict";
+    public const string MfaUnavailable = "mfa-unavailable";
 
     public static ProblemHttpResult For(AuthError error) => error.Code switch
     {
@@ -39,6 +41,16 @@ internal static class AuthProblems
             DeviceNotLinked,
             "Celular no vinculado",
             "Su cuenta está vinculada a otro celular. Pida a la central que lo desvincule."),
+        AuthErrorCode.RefreshConflict => Problem(
+            StatusCodes.Status409Conflict,
+            RefreshConflict,
+            "La sesión se acaba de renovar",
+            "Otra solicitud renovó esta sesión hace un momento. Reintente con el token más reciente."),
+        AuthErrorCode.MfaUnavailable => Problem(
+            StatusCodes.Status503ServiceUnavailable,
+            MfaUnavailable,
+            "Verificación no disponible",
+            "No se pudo verificar el código en este momento. Comuníquese con el administrador."),
         AuthErrorCode.TenantSelectionRequired => TypedResults.Problem(
             statusCode: StatusCodes.Status409Conflict,
             type: TenantSelectionRequired,

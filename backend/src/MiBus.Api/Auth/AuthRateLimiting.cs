@@ -9,6 +9,7 @@ namespace MiBus.Api.Auth;
 internal static class AuthRateLimiting
 {
     public const string Policy = "auth";
+    public const string RefreshPolicy = "auth-refresh";
     public const string ProblemType = "too-many-requests";
 
     public static IServiceCollection AddAuthRateLimiting(this IServiceCollection services) =>
@@ -16,21 +17,24 @@ internal static class AuthRateLimiting
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             options.OnRejected = WriteRejectionAsync;
-            options.AddPolicy(Policy, context =>
-            {
-                var permits = Math.Max(1, context.RequestServices.GetRequiredService<IOptionsMonitor<AuthSecurityOptions>>()
-                    .CurrentValue.LoginPermitsPerMinute);
-                var partition = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-                return RateLimitPartition.GetTokenBucketLimiter(partition, _ => new TokenBucketRateLimiterOptions
-                {
-                    TokenLimit = permits,
-                    TokensPerPeriod = permits,
-                    ReplenishmentPeriod = TimeSpan.FromMinutes(1),
-                    QueueLimit = 0,
-                    AutoReplenishment = true,
-                });
-            });
+            options.AddPolicy(Policy, context => PerIp(context, security => security.LoginPermitsPerMinute));
+            options.AddPolicy(RefreshPolicy, context => PerIp(context, security => security.RefreshPermitsPerMinute));
         });
+
+    private static RateLimitPartition<string> PerIp(HttpContext context, Func<AuthSecurityOptions, int> permitsPerMinute)
+    {
+        var security = context.RequestServices.GetRequiredService<IOptionsMonitor<AuthSecurityOptions>>().CurrentValue;
+        var permits = Math.Max(1, permitsPerMinute(security));
+        var partition = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        return RateLimitPartition.GetTokenBucketLimiter(partition, _ => new TokenBucketRateLimiterOptions
+        {
+            TokenLimit = permits,
+            TokensPerPeriod = permits,
+            ReplenishmentPeriod = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+            AutoReplenishment = true,
+        });
+    }
 
     private static async ValueTask WriteRejectionAsync(OnRejectedContext context, CancellationToken cancellationToken)
     {

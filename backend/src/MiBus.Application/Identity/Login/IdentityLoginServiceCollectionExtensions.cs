@@ -11,6 +11,7 @@ public static class IdentityLoginServiceCollectionExtensions
         services.TryAddSingleton(new LoginPolicyOptions());
         services.AddScoped<AuthAudit>();
         services.AddScoped<RefreshTokenService>();
+        services.AddScoped<LoginAttempts>();
         services.AddScoped<PanelAccounts>();
         services.AddScoped<PanelLoginService>();
         services.AddScoped<PanelSessionService>();

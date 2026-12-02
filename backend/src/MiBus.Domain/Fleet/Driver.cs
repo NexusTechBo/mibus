@@ -159,27 +159,6 @@ public sealed class Driver : Entity, ITenantOwned
 
     public bool IsLockedOut(DateTimeOffset now) => LockoutUntil > now;
 
-    public bool RegisterFailedLogin(DateTimeOffset now, int maxFailedAttempts, TimeSpan lockoutDuration)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxFailedAttempts);
-        FailedLoginCount++;
-        if (FailedLoginCount < maxFailedAttempts)
-        {
-            return false;
-        }
-
-        FailedLoginCount = 0;
-        LockoutUntil = now.ToUniversalTime() + lockoutDuration;
-        return true;
-    }
-
-    public void RegisterSuccessfulLogin(DateTimeOffset now)
-    {
-        FailedLoginCount = 0;
-        LockoutUntil = null;
-        LastLoginAt = now.ToUniversalTime();
-    }
-
     public void RotateSecurityStamp() => SecurityStamp = Common.SecurityStamp.New();
 
     private static string RequiredPinHash(string? pinHash) =>

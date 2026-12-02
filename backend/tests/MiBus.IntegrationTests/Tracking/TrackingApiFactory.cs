@@ -29,6 +29,7 @@ internal sealed class TrackingApiFactory(
         {
             builder.UseSetting("Auth:Jwt:SigningKey", TestKeys.JwtSigningKey);
             builder.UseSetting("Auth:TotpEncryptionKey", TestKeys.TotpEncryptionKey);
+            builder.UseSetting("Auth:AllowedOrigins:0", "https://panel.test.bo");
         }
 
         foreach (var (key, value) in settings ?? new Dictionary<string, string>())

@@ -16,5 +16,7 @@ public sealed class LoginPolicyOptions
 
     public TimeSpan DriverRefreshGracePeriod { get; init; } = TimeSpan.FromMinutes(2);
 
+    public TimeSpan RefreshConcurrencyWindow { get; init; } = TimeSpan.FromSeconds(5);
+
     public int RecoveryCodeCount { get; init; } = 10;
 }

@@ -11,4 +11,6 @@ public enum RefreshTokenUse
     Replayed,
 
     ReplayedWithinGrace,
+
+    RotatedConcurrently,
 }

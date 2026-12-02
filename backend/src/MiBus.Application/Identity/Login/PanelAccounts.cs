@@ -1,22 +1,34 @@
+using System.Security.Cryptography;
 using MiBus.Application.Identity.Login.Contracts;
 using MiBus.Application.Platform;
 using MiBus.Domain.Common;
 using MiBus.Domain.Identity;
 using MiBus.Domain.Tenancy;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace MiBus.Application.Identity.Login;
 
-public sealed class PanelAccounts(
+public enum TotpVerification
+{
+    Accepted,
+
+    Rejected,
+
+    Unavailable,
+}
+
+public sealed partial class PanelAccounts(
     IPlatformDbContext db,
     IPasswordHasher passwordHasher,
     ITotpService totp,
     ITotpSecretProtector totpProtector,
     IAuthTokenIssuer tokenIssuer,
     RefreshTokenService refreshTokens,
-    AuthAudit audit,
+    LoginAttempts attempts,
     LoginPolicyOptions policy,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    ILogger<PanelAccounts> logger)
 {
     public DateTimeOffset Now => timeProvider.GetUtcNow();
 
@@ -47,37 +59,35 @@ public sealed class PanelAccounts(
 
     public bool VerifyPassword(User? user, string password) => passwordHasher.Verify(user?.PasswordHash, password);
 
-    public async Task RegisterFailureAsync(User user, CancellationToken cancellationToken)
-    {
-        if (user.RegisterFailedLogin(Now, policy.MaxFailedAttempts, policy.LockoutDuration))
-        {
-            audit.BySystem(
-                AuthAuditActions.UserLockedOut,
-                AuthAudit.UserEntity,
-                user.Id,
-                user.TenantId,
-                new { lockoutUntil = user.LockoutUntil });
-        }
+    public Task RegisterFailureAsync(User user, CancellationToken cancellationToken) =>
+        attempts.RegisterUserFailureAsync(user.Id, user.TenantId, cancellationToken);
 
-        await TrySaveAsync(cancellationToken);
-    }
-
-    public bool TryAcceptTotp(User user, string code, out long acceptedStep)
+    public TotpVerification VerifyTotp(User user, string code, out long acceptedStep)
     {
         acceptedStep = 0;
         if (user.TotpSecretEnc is null)
         {
-            return false;
+            return TotpVerification.Rejected;
         }
 
-        var secret = totpProtector.Unprotect(user.TotpSecretEnc, user.Id);
+        byte[] secret;
+        try
+        {
+            secret = totpProtector.Unprotect(user.TotpSecretEnc, user.Id);
+        }
+        catch (CryptographicException error)
+        {
+            LogUnreadableTotpSecret(logger, error, user.Id);
+            return TotpVerification.Unavailable;
+        }
+
         if (totp.FindMatchingStep(secret, TotpCode.Normalize(code), Now) is not { } step || !user.TryUseTotpStep(step))
         {
-            return false;
+            return TotpVerification.Rejected;
         }
 
         acceptedStep = step;
-        return true;
+        return TotpVerification.Accepted;
     }
 
     public MfaSetupResponse StartTotpEnrollment(User user)
@@ -105,9 +115,16 @@ public sealed class PanelAccounts(
         return codes;
     }
 
-    public PanelSession StartSession(User user, Tenant? tenant)
+    public Task<bool> TryCompleteSignInAsync(User user, CancellationToken cancellationToken) =>
+        attempts.TryCompleteUserSignInAsync(user.Id, cancellationToken);
+
+    public async Task<PanelSession?> StartSessionAsync(User user, Tenant? tenant, CancellationToken cancellationToken)
     {
-        user.RegisterSuccessfulLogin(Now);
+        if (!await attempts.TryCompleteUserSignInAsync(user.Id, cancellationToken))
+        {
+            return null;
+        }
+
         return IssueSession(user, tenant, refreshTokens.StartFamily(TokenSubjectType.User, user.Id, user.TenantId, null, user.SecurityStamp));
     }
 
@@ -174,4 +191,9 @@ public sealed class PanelAccounts(
         user.FullName,
         user.Role,
         tenant is null ? null : new MeTenant(tenant.Id, tenant.Name, tenant.Slug));
+
+    [LoggerMessage(
+        Level = LogLevel.Error,
+        Message = "No se pudo descifrar el secreto TOTP del usuario {UserId}: revise Auth:TotpEncryptionKey o reinicie su verificación en dos pasos.")]
+    private static partial void LogUnreadableTotpSecret(ILogger logger, Exception error, Guid userId);
 }

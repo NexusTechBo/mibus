@@ -93,7 +93,7 @@ abstract class DriverAuthClient {
 
   /// Renueva la sesión del chofer
   ///
-  /// Rota el refresh token (30 días deslizantes). Reenviar el token recién rotado desde el mismo celular dentro de 2 minutos vuelve a rotar; cualquier otra reutilización revoca la sesión.
+  /// Rota el refresh token (30 días deslizantes). Si otra solicitud lo rotó hace menos de 5 segundos responde 409 refresh-conflict sin revocar la sesión. Reenviar el token rotado desde el mismo celular entre 5 segundos y 2 minutos después vuelve a rotar; cualquier otra reutilización revoca la sesión.
   @POST('/driver/auth/refresh')
   @Headers({'Content-Type': 'application/json'})
   Future<DriverSessionResponse> driverRefresh({

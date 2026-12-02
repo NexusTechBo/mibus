@@ -104,7 +104,11 @@ public sealed class RefreshToken
         };
     }
 
-    public RefreshTokenUse ClassifyUse(DateTimeOffset now, string? deviceId, TimeSpan driverGracePeriod)
+    public RefreshTokenUse ClassifyUse(
+        DateTimeOffset now,
+        string? deviceId,
+        TimeSpan driverGracePeriod,
+        TimeSpan concurrencyWindow)
     {
         if (RevokedAt is not null)
         {
@@ -113,11 +117,17 @@ public sealed class RefreshToken
 
         if (RotatedAt is { } rotatedAt)
         {
-            var withinGrace = SubjectType == TokenSubjectType.Driver
-                && DeviceId is not null
-                && string.Equals(DeviceId, deviceId?.Trim(), StringComparison.Ordinal)
-                && now - rotatedAt <= driverGracePeriod;
-            return withinGrace ? RefreshTokenUse.ReplayedWithinGrace : RefreshTokenUse.Replayed;
+            var sameHolder = SubjectType == TokenSubjectType.User
+                || (DeviceId is not null && string.Equals(DeviceId, deviceId?.Trim(), StringComparison.Ordinal));
+            var elapsed = now - rotatedAt;
+            if (sameHolder && elapsed <= concurrencyWindow)
+            {
+                return RefreshTokenUse.RotatedConcurrently;
+            }
+
+            return sameHolder && SubjectType == TokenSubjectType.Driver && elapsed <= driverGracePeriod
+                ? RefreshTokenUse.ReplayedWithinGrace
+                : RefreshTokenUse.Replayed;
         }
 
         return now >= ExpiresAt || now >= AbsoluteExpiresAt ? RefreshTokenUse.Expired : RefreshTokenUse.Active;

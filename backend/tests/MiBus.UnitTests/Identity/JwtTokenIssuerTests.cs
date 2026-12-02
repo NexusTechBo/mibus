@@ -95,6 +95,26 @@ public sealed class JwtTokenIssuerTests
     public void SigningKey_MustBeAtLeast256Bits(string? key, bool valid) =>
         Assert.Equal(valid, new JwtOptions { SigningKey = key }.HasValidSigningKey());
 
+    [Fact]
+    public void DevelopmentKeys_MatchAppsettingsDevelopment()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "backend", "src", "MiBus.Api", "appsettings.Development.json")))
+        {
+            directory = directory.Parent;
+        }
+
+        Assert.NotNull(directory);
+        using var settings = System.Text.Json.JsonDocument.Parse(
+            File.ReadAllText(Path.Combine(directory.FullName, "backend", "src", "MiBus.Api", "appsettings.Development.json")));
+        var auth = settings.RootElement.GetProperty("Auth");
+
+        Assert.Equal(DevelopmentAuthKeys.JwtSigningKey, auth.GetProperty("Jwt").GetProperty("SigningKey").GetString());
+        Assert.Equal(DevelopmentAuthKeys.TotpEncryptionKey, auth.GetProperty("TotpEncryptionKey").GetString());
+        Assert.True(DevelopmentAuthKeys.IsDevelopmentKey(" " + DevelopmentAuthKeys.JwtSigningKey));
+        Assert.False(DevelopmentAuthKeys.IsDevelopmentKey(Convert.ToBase64String(new byte[32])));
+    }
+
     [Theory]
     [InlineData("Bearer poc-bus-1", "", "PocDevice")]
     [InlineData("Bearer a.b.c", "", "Bearer")]

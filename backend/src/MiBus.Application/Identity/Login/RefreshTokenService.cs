@@ -27,7 +27,7 @@ public sealed class RefreshTokenService(
         return new IssuedToken(raw, token.ExpiresAt);
     }
 
-    public async Task<UsableRefreshToken?> FindUsableAsync(
+    public async Task<AuthResult<UsableRefreshToken>> FindUsableAsync(
         string? rawToken,
         TokenSubjectType subjectType,
         string? deviceId,
@@ -35,33 +35,36 @@ public sealed class RefreshTokenService(
     {
         if (string.IsNullOrWhiteSpace(rawToken))
         {
-            return null;
+            return AuthError.InvalidRefreshToken;
         }
 
         var hash = OpaqueToken.Hash(rawToken);
         var token = await db.RefreshTokens.AsNoTracking().SingleOrDefaultAsync(t => t.TokenHash == hash, cancellationToken);
         if (token is null || token.SubjectType != subjectType)
         {
-            return null;
+            return AuthError.InvalidRefreshToken;
         }
 
-        var use = token.ClassifyUse(timeProvider.GetUtcNow(), deviceId, policy.DriverRefreshGracePeriod);
-        switch (use)
+        switch (Classify(token, deviceId))
         {
-            case RefreshTokenUse.Active or RefreshTokenUse.ReplayedWithinGrace:
-                return new UsableRefreshToken(token, use);
+            case RefreshTokenUse.Active:
+                return new UsableRefreshToken(token, RefreshTokenUse.Active);
+            case RefreshTokenUse.ReplayedWithinGrace:
+                return new UsableRefreshToken(token, RefreshTokenUse.ReplayedWithinGrace);
+            case RefreshTokenUse.RotatedConcurrently:
+                return AuthError.RefreshConflict;
             case RefreshTokenUse.Replayed:
                 await RevokeFamilyAfterReplayAsync(token, cancellationToken);
-                return null;
+                return AuthError.InvalidRefreshToken;
             case RefreshTokenUse.Revoked:
                 await RevokeFamilyAsync(token.FamilyId, cancellationToken);
-                return null;
+                return AuthError.InvalidRefreshToken;
             default:
-                return null;
+                return AuthError.InvalidRefreshToken;
         }
     }
 
-    public async Task<IssuedToken?> RotateAsync(UsableRefreshToken presented, CancellationToken cancellationToken)
+    public async Task<AuthResult<IssuedToken>> RotateAsync(UsableRefreshToken presented, CancellationToken cancellationToken)
     {
         var current = presented.Token;
         var now = timeProvider.GetUtcNow();
@@ -76,8 +79,7 @@ public sealed class RefreshTokenService(
         if (!claimed)
         {
             await transaction.RollbackAsync(cancellationToken);
-            await RevokeFamilyAfterReplayAsync(current, cancellationToken);
-            return null;
+            return await ResolveLostClaimAsync(presented, cancellationToken);
         }
 
         db.RefreshTokens.Add(successor);
@@ -85,6 +87,29 @@ public sealed class RefreshTokenService(
         await transaction.CommitAsync(cancellationToken);
         return new IssuedToken(raw, successor.ExpiresAt);
     }
+
+    private async Task<AuthResult<IssuedToken>> ResolveLostClaimAsync(UsableRefreshToken presented, CancellationToken cancellationToken)
+    {
+        var current = presented.Token;
+        var latest = await db.RefreshTokens.AsNoTracking().SingleOrDefaultAsync(t => t.Id == current.Id, cancellationToken);
+        if (latest is null)
+        {
+            return AuthError.InvalidRefreshToken;
+        }
+
+        var use = Classify(latest, current.DeviceId);
+        if (use == RefreshTokenUse.RotatedConcurrently
+            || (presented.Use == RefreshTokenUse.ReplayedWithinGrace && use == RefreshTokenUse.ReplayedWithinGrace))
+        {
+            return AuthError.RefreshConflict;
+        }
+
+        await RevokeFamilyAfterReplayAsync(current, cancellationToken);
+        return AuthError.InvalidRefreshToken;
+    }
+
+    private RefreshTokenUse Classify(RefreshToken token, string? deviceId) =>
+        token.ClassifyUse(timeProvider.GetUtcNow(), deviceId, policy.DriverRefreshGracePeriod, policy.RefreshConcurrencyWindow);
 
     public Task<int> RevokeFamilyAsync(Guid familyId, CancellationToken cancellationToken)
     {

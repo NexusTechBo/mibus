@@ -145,6 +145,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -289,6 +299,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -371,7 +391,7 @@
           "Auth"
         ],
         "summary": "Renueva la sesión del panel",
-        "description": "Usa la cookie de renovación, la rota y deja cookies nuevas. Si no es válida, borra las cookies.",
+        "description": "Usa la cookie de renovación, la rota y deja cookies nuevas. Si no es válida, borra las cookies. Si otra solicitud acaba de renovar la misma sesión responde 409 refresh-conflict sin cerrar la sesión: el cliente debe reintentar con las cookies que ya recibió.",
         "operationId": "RefreshSession",
         "responses": {
           "204": {
@@ -379,6 +399,26 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -569,6 +609,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -661,7 +711,7 @@
           "DriverAuth"
         ],
         "summary": "Renueva la sesión del chofer",
-        "description": "Rota el refresh token (30 días deslizantes). Reenviar el token recién rotado desde el mismo celular dentro de 2 minutos vuelve a rotar; cualquier otra reutilización revoca la sesión.",
+        "description": "Rota el refresh token (30 días deslizantes). Si otra solicitud lo rotó hace menos de 5 segundos responde 409 refresh-conflict sin revocar la sesión. Reenviar el token rotado desde el mismo celular entre 5 segundos y 2 minutos después vuelve a rotar; cualquier otra reutilización revoca la sesión.",
         "operationId": "DriverRefresh",
         "requestBody": {
           "content": {
@@ -696,6 +746,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
             "content": {
               "application/problem+json": {
                 "schema": {

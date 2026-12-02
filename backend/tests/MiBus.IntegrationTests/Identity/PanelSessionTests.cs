@@ -40,6 +40,7 @@ public sealed class PanelSessionTests(PostgresFixture database)
         var legitimate = stolen.Clone();
 
         using var rotated = await client.PostJsonAsync("/auth/refresh", null, _ct, legitimate);
+        api.Clock.Advance(TimeSpan.FromSeconds(6));
         using var replay = await client.PostJsonAsync("/auth/refresh", null, _ct, stolen);
         using var afterReplay = await client.PostJsonAsync("/auth/refresh", null, _ct, legitimate);
 

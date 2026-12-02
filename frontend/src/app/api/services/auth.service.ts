@@ -223,7 +223,7 @@ export class AuthService extends BaseService {
   /**
    * Renueva la sesión del panel.
    *
-   * Usa la cookie de renovación, la rota y deja cookies nuevas. Si no es válida, borra las cookies.
+   * Usa la cookie de renovación, la rota y deja cookies nuevas. Si no es válida, borra las cookies. Si otra solicitud acaba de renovar la misma sesión responde 409 refresh-conflict sin cerrar la sesión: el cliente debe reintentar con las cookies que ya recibió.
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
    * To access only the response body, use `refreshSession()` instead.
@@ -238,7 +238,7 @@ export class AuthService extends BaseService {
   /**
    * Renueva la sesión del panel.
    *
-   * Usa la cookie de renovación, la rota y deja cookies nuevas. Si no es válida, borra las cookies.
+   * Usa la cookie de renovación, la rota y deja cookies nuevas. Si no es válida, borra las cookies. Si otra solicitud acaba de renovar la misma sesión responde 409 refresh-conflict sin cerrar la sesión: el cliente debe reintentar con las cookies que ya recibió.
    *
    * This method provides access only to the response body.
    * To access the full response (for headers, for example), `refreshSession$Response()` instead.

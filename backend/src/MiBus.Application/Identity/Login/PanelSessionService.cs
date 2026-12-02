@@ -15,11 +15,13 @@ public sealed class PanelSessionService(
 {
     public async Task<AuthResult<PanelSession>> RefreshAsync(string? refreshToken, CancellationToken cancellationToken)
     {
-        var presented = await refreshTokens.FindUsableAsync(refreshToken, TokenSubjectType.User, null, cancellationToken);
-        if (presented is null)
+        var lookup = await refreshTokens.FindUsableAsync(refreshToken, TokenSubjectType.User, null, cancellationToken);
+        if (lookup.Error is { } lookupError)
         {
-            return AuthError.InvalidRefreshToken;
+            return lookupError;
         }
+
+        var presented = lookup.Value!;
 
         var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == presented.Token.SubjectId, cancellationToken);
         var tenant = user is null ? null : await accounts.FindTenantAsync(user.TenantId, cancellationToken);
@@ -33,7 +35,7 @@ public sealed class PanelSessionService(
         }
 
         var rotated = await refreshTokens.RotateAsync(presented, cancellationToken);
-        return rotated is null ? AuthError.InvalidRefreshToken : accounts.IssueSession(user, tenant, rotated);
+        return rotated.Error is { } rotationError ? rotationError : accounts.IssueSession(user, tenant, rotated.Value!);
     }
 
     public async Task LogoutAsync(string? refreshToken, CancellationToken cancellationToken)
@@ -97,8 +99,8 @@ public sealed class PanelSessionService(
         user.SetPassword(passwordHasher.Hash(request.NewPassword), mustChangePassword: false);
         await refreshTokens.RevokeAllForSubjectAsync(TokenSubjectType.User, user.Id, cancellationToken);
         audit.ByUser(user, AuthAuditActions.UserPasswordChanged);
-        var session = accounts.StartSession(user, tenant);
-        if (!await accounts.TrySaveAsync(cancellationToken))
+        var session = await accounts.StartSessionAsync(user, tenant, cancellationToken);
+        if (session is null || !await accounts.TrySaveAsync(cancellationToken))
         {
             return AuthError.InvalidCredentials;
         }
@@ -118,17 +120,27 @@ public sealed class PanelSessionService(
             return AuthError.InvalidCredentials;
         }
 
-        if (!accounts.TryAcceptTotp(user, request.Code, out _))
+        switch (accounts.VerifyTotp(user, request.Code, out _))
         {
-            await accounts.RegisterFailureAsync(user, cancellationToken);
-            return AuthError.InvalidCredentials;
+            case TotpVerification.Unavailable:
+                return AuthError.MfaUnavailable;
+            case TotpVerification.Rejected:
+                await accounts.RegisterFailureAsync(user, cancellationToken);
+                return AuthError.InvalidCredentials;
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        if (!await accounts.TryCompleteSignInAsync(user, cancellationToken))
+        {
+            return AuthError.InvalidCredentials;
+        }
+
         var codes = await accounts.ReplaceRecoveryCodesAsync(user.Id, cancellationToken);
         audit.ByUser(user, AuthAuditActions.UserRecoveryCodesRegenerated);
         if (!await accounts.TrySaveAsync(cancellationToken))
         {
+            await transaction.RollbackAsync(cancellationToken);
+            await accounts.RegisterFailureAsync(user, cancellationToken);
             return AuthError.InvalidCredentials;
         }
 

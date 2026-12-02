@@ -14,7 +14,7 @@ public sealed class DriverLoginService(
     IAuthTokenIssuer tokenIssuer,
     RefreshTokenService refreshTokens,
     AuthAudit audit,
-    LoginPolicyOptions policy,
+    LoginAttempts attempts,
     TimeProvider timeProvider)
 {
     public async Task<AuthResult<DriverSessionResponse>> LoginAsync(DriverLoginRequest request, CancellationToken cancellationToken)
@@ -25,8 +25,8 @@ public sealed class DriverLoginService(
             return AuthError.InvalidCredentials;
         }
 
-        var candidates = await db.Drivers
-            .Join(db.Tenants, d => d.TenantId, t => t.Id, (driver, tenant) => new { Driver = driver, Tenant = tenant })
+        var candidates = await db.Drivers.AsNoTracking()
+            .Join(db.Tenants.AsNoTracking(), d => d.TenantId, t => t.Id, (driver, tenant) => new { Driver = driver, Tenant = tenant })
             .Where(c => c.Driver.Ci == ci && (tenantSlug == null || c.Tenant.Slug == tenantSlug))
             .ToListAsync(cancellationToken);
 
@@ -43,10 +43,9 @@ public sealed class DriverLoginService(
         {
             foreach (var candidate in unlocked)
             {
-                RegisterFailure(candidate.Driver, now);
+                await attempts.RegisterDriverFailureAsync(candidate.Driver.Id, candidate.Driver.TenantId, cancellationToken);
             }
 
-            await TrySaveAsync(cancellationToken);
             return AuthError.InvalidCredentials;
         }
 
@@ -67,31 +66,51 @@ public sealed class DriverLoginService(
             return AuthError.DriverSuspended;
         }
 
-        if (driver.DeviceId is null)
-        {
-            driver.BindDevice(deviceId, request.DeviceModel, now);
-            audit.ByDriver(driver, AuthAuditActions.DriverDeviceBound, new { deviceId = driver.DeviceId, deviceModel = driver.DeviceModel });
-        }
-        else if (!string.Equals(driver.DeviceId, deviceId, StringComparison.Ordinal))
+        if (driver.DeviceId is not null && !string.Equals(driver.DeviceId, deviceId, StringComparison.Ordinal))
         {
             return AuthError.DeviceNotLinked;
         }
 
-        driver.RegisterSuccessfulLogin(now);
-        var refreshToken = refreshTokens.StartFamily(TokenSubjectType.Driver, driver.Id, driver.TenantId, driver.DeviceId, driver.SecurityStamp);
-        var session = Session(driver, tenant, refreshToken);
-        return await TrySaveAsync(cancellationToken) ? session : AuthError.InvalidCredentials;
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var securityStamp = driver.SecurityStamp;
+        if (driver.DeviceId is null)
+        {
+            var binding = await BindFirstDeviceAsync(driver, deviceId, request.DeviceModel, now, cancellationToken);
+            if (binding is null)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return AuthError.DeviceNotLinked;
+            }
+
+            securityStamp = binding.Value.SecurityStamp;
+            if (binding.Value.BoundNow)
+            {
+                audit.ByDriver(driver, AuthAuditActions.DriverDeviceBound, new { deviceId, deviceModel = binding.Value.DeviceModel });
+            }
+        }
+
+        if (!await attempts.TryCompleteDriverSignInAsync(driver.Id, cancellationToken))
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return AuthError.InvalidCredentials;
+        }
+
+        var refreshToken = refreshTokens.StartFamily(TokenSubjectType.Driver, driver.Id, driver.TenantId, deviceId, securityStamp);
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return Session(driver, tenant, deviceId, refreshToken);
     }
 
     public async Task<AuthResult<DriverSessionResponse>> RefreshAsync(DriverRefreshRequest request, CancellationToken cancellationToken)
     {
         var deviceId = request.DeviceId.Trim();
-        var presented = await refreshTokens.FindUsableAsync(request.RefreshToken, TokenSubjectType.Driver, deviceId, cancellationToken);
-        if (presented is null)
+        var lookup = await refreshTokens.FindUsableAsync(request.RefreshToken, TokenSubjectType.Driver, deviceId, cancellationToken);
+        if (lookup.Error is { } lookupError)
         {
-            return AuthError.InvalidRefreshToken;
+            return lookupError;
         }
 
+        var presented = lookup.Value!;
         var token = presented.Token;
         var subject = await db.Drivers.AsNoTracking()
             .Join(db.Tenants.AsNoTracking(), d => d.TenantId, t => t.Id, (driver, tenant) => new { Driver = driver, Tenant = tenant })
@@ -109,7 +128,9 @@ public sealed class DriverLoginService(
         }
 
         var rotated = await refreshTokens.RotateAsync(presented, cancellationToken);
-        return rotated is null ? AuthError.InvalidRefreshToken : Session(subject.Driver, subject.Tenant, rotated);
+        return rotated.Error is { } rotationError
+            ? rotationError
+            : Session(subject.Driver, subject.Tenant, deviceId, rotated.Value!);
     }
 
     public async Task LogoutAsync(DriverLogoutRequest request, CancellationToken cancellationToken)
@@ -125,9 +146,9 @@ public sealed class DriverLoginService(
         }
     }
 
-    private DriverSessionResponse Session(Driver driver, Tenant tenant, IssuedToken refreshToken)
+    private DriverSessionResponse Session(Driver driver, Tenant tenant, string deviceId, IssuedToken refreshToken)
     {
-        var accessToken = tokenIssuer.IssueDriverAccessToken(driver.Id, driver.TenantId, driver.DeviceId!);
+        var accessToken = tokenIssuer.IssueDriverAccessToken(driver.Id, driver.TenantId, deviceId);
         return new DriverSessionResponse(
             accessToken.Value,
             accessToken.ExpiresAt,
@@ -136,30 +157,38 @@ public sealed class DriverLoginService(
             new DriverProfile(driver.Id, driver.FullName, new DriverTenant(tenant.Id, tenant.Name)));
     }
 
-    private void RegisterFailure(Driver driver, DateTimeOffset now)
+    private async Task<(string SecurityStamp, string? DeviceModel, bool BoundNow)?> BindFirstDeviceAsync(
+        Driver driver,
+        string deviceId,
+        string? deviceModel,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
     {
-        if (driver.RegisterFailedLogin(now, policy.MaxFailedAttempts, policy.LockoutDuration))
+        var model = DomainText.OptionalName(deviceModel, Driver.DeviceModelMaxLength, "el modelo del dispositivo");
+        var stamp = Domain.Common.SecurityStamp.New();
+        DateTimeOffset? boundAt = now;
+        var bound = await db.Drivers
+            .Where(d => d.Id == driver.Id && d.DeviceId == null)
+            .ExecuteUpdateAsync(
+                s => s
+                    .SetProperty(d => d.DeviceId, deviceId)
+                    .SetProperty(d => d.DeviceModel, model)
+                    .SetProperty(d => d.DeviceBoundAt, boundAt)
+                    .SetProperty(d => d.SecurityStamp, stamp)
+                    .SetProperty(d => d.UpdatedAt, now),
+                cancellationToken);
+        if (bound == 1)
         {
-            audit.BySystem(
-                AuthAuditActions.DriverLockedOut,
-                AuthAudit.DriverEntity,
-                driver.Id,
-                driver.TenantId,
-                new { lockoutUntil = driver.LockoutUntil });
+            return (stamp, model, true);
         }
-    }
 
-    private async Task<bool> TrySaveAsync(CancellationToken cancellationToken)
-    {
-        try
-        {
-            await db.SaveChangesAsync(cancellationToken);
-            return true;
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            return false;
-        }
+        var current = await db.Drivers
+            .Where(d => d.Id == driver.Id)
+            .Select(d => new { d.DeviceId, d.DeviceModel, d.SecurityStamp })
+            .SingleAsync(cancellationToken);
+        return string.Equals(current.DeviceId, deviceId, StringComparison.Ordinal)
+            ? (current.SecurityStamp, current.DeviceModel, false)
+            : null;
     }
 
     private static bool TryNormalize(DriverLoginRequest request, out string ci, out string deviceId, out string? tenantSlug)

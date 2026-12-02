@@ -19,6 +19,10 @@ public enum AuthErrorCode
     TenantSelectionRequired,
 
     PasswordRejected,
+
+    RefreshConflict,
+
+    MfaUnavailable,
 }
 
 public sealed record AuthError(AuthErrorCode Code, string? Detail = null, IReadOnlyList<DriverTenantOption>? Tenants = null)
@@ -34,6 +38,10 @@ public sealed record AuthError(AuthErrorCode Code, string? Detail = null, IReadO
     public static readonly AuthError DriverSuspended = new(AuthErrorCode.DriverSuspended);
 
     public static readonly AuthError DeviceNotLinked = new(AuthErrorCode.DeviceNotLinked);
+
+    public static readonly AuthError RefreshConflict = new(AuthErrorCode.RefreshConflict);
+
+    public static readonly AuthError MfaUnavailable = new(AuthErrorCode.MfaUnavailable);
 
     public static AuthError PasswordRejected(string detail) => new(AuthErrorCode.PasswordRejected, detail);
 

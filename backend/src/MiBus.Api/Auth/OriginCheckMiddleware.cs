@@ -10,6 +10,18 @@ internal sealed class OriginCheckMiddleware(RequestDelegate next, IOptionsMonito
     public async Task InvokeAsync(HttpContext context)
     {
         var request = context.Request;
+        if (IsCookieAuthenticatedHubRequest(request))
+        {
+            if (IsAllowed(request.Headers.Origin.ToString()))
+            {
+                await next(context);
+                return;
+            }
+
+            await RejectAsync(context);
+            return;
+        }
+
         if (HttpMethods.IsGet(request.Method)
             || HttpMethods.IsHead(request.Method)
             || HttpMethods.IsOptions(request.Method)
@@ -28,12 +40,26 @@ internal sealed class OriginCheckMiddleware(RequestDelegate next, IOptionsMonito
             return;
         }
 
-        if (origin.Length > 0 && options.CurrentValue.AllowedOrigins.Contains(origin, StringComparer.OrdinalIgnoreCase))
+        if (IsAllowed(origin))
         {
             await next(context);
             return;
         }
 
+        await RejectAsync(context);
+    }
+
+    private bool IsAllowed(string origin) =>
+        origin.Length > 0 && options.CurrentValue.AllowedOrigins.Contains(origin, StringComparer.OrdinalIgnoreCase);
+
+    private static bool IsCookieAuthenticatedHubRequest(HttpRequest request) =>
+        AuthenticationSetup.IsHubRequest(request)
+        && request.Cookies.ContainsKey(AuthCookies.AccessToken)
+        && string.IsNullOrEmpty(request.Headers.Authorization)
+        && string.IsNullOrEmpty(request.Query["access_token"]);
+
+    private static async Task RejectAsync(HttpContext context)
+    {
         context.Response.StatusCode = StatusCodes.Status403Forbidden;
         await context.Response.WriteAsJsonAsync(
             new ProblemDetails
