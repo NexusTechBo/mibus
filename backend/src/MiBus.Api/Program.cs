@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using FluentValidation;
 using MiBus.Api.Auth;
 using MiBus.Api.Identity;
+using MiBus.Api.OpenApi;
 using MiBus.Api.Tenancy;
 using MiBus.Api.Tracking;
 using MiBus.Application.Identity.Login;
@@ -16,6 +17,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddOpenApi(options =>
 {
     options.OpenApiVersion = OpenApiSpecVersion.OpenApi3_0;
+    options.AddDocumentTransformer<NullableReferenceSchemaTransformer>();
     options.AddDocumentTransformer((document, _, _) =>
     {
         document.Info.Title = "MiBus API";

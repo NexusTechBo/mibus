@@ -1004,15 +1004,14 @@
             "nullable": true
           },
           "me": {
-            "oneOf": [
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MeResponse"
+              },
               {
                 "enum": [
                   null
-                ],
-                "nullable": true
-              },
-              {
-                "$ref": "#/components/schemas/MeResponse"
+                ]
               }
             ]
           }
@@ -1050,15 +1049,14 @@
             "$ref": "#/components/schemas/UserRole"
           },
           "tenant": {
-            "oneOf": [
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MeTenant"
+              },
               {
                 "enum": [
                   null
-                ],
-                "nullable": true
-              },
-              {
-                "$ref": "#/components/schemas/MeTenant"
+                ]
               }
             ]
           }
