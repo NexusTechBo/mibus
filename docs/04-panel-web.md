@@ -17,11 +17,12 @@
 - Carpetas `src/app/{core, shared, api, features}`; `api/` solo la escribe `scripts/generate-clients.sh` (Hito 2).
 - `<html lang="es-BO">`.
 - URL del backend: `API_BASE_URL` en `src/app/core/config/` (por defecto `http://localhost:5080`).
+- **Cliente de la API:** generado con `ng-openapi-gen` 1.1.0 (`frontend/ng-openapi-gen.json`) en `src/app/api/`: servicios inyectables con Observables (`AuthService`, `DriverAuthService`…), registrados con `provideApiClient()` (toma `rootUrl` de `API_BASE_URL`). La API se consume siempre con esos servicios, nunca armando URL a mano. El interceptor `apiCredentialsInterceptor` pone `withCredentials: true` solo en peticiones a `${API_BASE_URL}/`, porque la sesión del panel va en cookies httpOnly; en producción el CORS del backend debe permitir credenciales con origen exacto (nunca `*`).
 - **Herramienta de desarrollo `/dev/tracking` (Hito 1):** no es una sección del producto (sin roles ni tenant); muestra los buses de la línea 105 en vivo con `@microsoft/signalr` 11 y las estadísticas de `/poc/stats`. Se elimina o reemplaza por Monitoreo en el Hito 7. Los DTO de eventos de SignalR se tipan a mano en la funcionalidad, porque no forman parte del OpenAPI.
 
 ## Secciones (MVP)
 ```
-/login                 correo + contraseña + código 2FA
+/login                 paso 1: correo + contraseña · paso 2: código 2FA (o configurarlo / cambiar la contraseña temporal)
 /monitoreo             mapa en vivo, KPIs del día, alertas, lista de buses
 /flota/buses           lista, registro, ficha del bus
 /flota/choferes        lista, registro, ficha; licencias por vencer; restablecer PIN; desvincular celular

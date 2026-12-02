@@ -20,5 +20,105 @@ public sealed class OpenApiDocumentTests
         Assert.True(document.RootElement.TryGetProperty("openapi", out _));
         Assert.DoesNotContain("/poc/", json, StringComparison.Ordinal);
         Assert.DoesNotContain("/driver/positions", json, StringComparison.Ordinal);
+        Assert.True(document.RootElement.GetProperty("paths").TryGetProperty("/auth/login", out _));
+    }
+
+    [Fact]
+    public async Task CommittedDocument_IsOpenApi30_AndHasTheSamePathsAsTheRunningApi()
+    {
+        var committed = await File.ReadAllTextAsync(FindCommittedDocument(), TestContext.Current.CancellationToken);
+        await using var api = new TrackingApiFactory();
+        using var client = api.CreateClient();
+        var runtime = await client.GetStringAsync("/openapi/v1.json", TestContext.Current.CancellationToken);
+
+        using var committedDocument = JsonDocument.Parse(committed);
+        using var runtimeDocument = JsonDocument.Parse(runtime);
+
+        Assert.StartsWith("3.0.", committedDocument.RootElement.GetProperty("openapi").GetString(), StringComparison.Ordinal);
+        Assert.Equal(Paths(runtimeDocument), Paths(committedDocument));
+        Assert.Contains("/driver/auth/login", Paths(committedDocument));
+        Assert.DoesNotContain("/poc/", committed, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Documents_HaveNoOneOfWithNull_AndNullableReferencesUseAnyOfReferenceOrNull()
+    {
+        var committed = await File.ReadAllTextAsync(FindCommittedDocument(), TestContext.Current.CancellationToken);
+        await using var api = new TrackingApiFactory();
+        using var client = api.CreateClient();
+        var runtime = await client.GetStringAsync("/openapi/v1.json", TestContext.Current.CancellationToken);
+
+        foreach (var json in new[] { committed, runtime })
+        {
+            using var document = JsonDocument.Parse(json);
+            var unions = NullUnions(document.RootElement, "$").ToList();
+            Assert.DoesNotContain(unions, union => union.Keyword == "oneOf");
+            Assert.All(unions, union => Assert.True(IsReferenceOrNull(union.Alternatives), union.Path));
+            var me = document.RootElement.GetProperty("components").GetProperty("schemas")
+                .GetProperty("LoginResponse").GetProperty("properties").GetProperty("me");
+            Assert.Equal("#/components/schemas/MeResponse", me.GetProperty("anyOf")[0].GetProperty("$ref").GetString());
+            Assert.Contains(unions, union => union.Path.EndsWith("LoginResponse.properties.me.anyOf", StringComparison.Ordinal));
+        }
+    }
+
+    private static bool IsReferenceOrNull(JsonElement alternatives) =>
+        alternatives.GetArrayLength() == 2
+        && alternatives[0].TryGetProperty("$ref", out _)
+        && alternatives[0].EnumerateObject().Count() == 1
+        && alternatives[1].EnumerateObject().Select(p => p.Name).SequenceEqual(["enum"])
+        && IsNullAlternative(alternatives[1]);
+
+    private static IEnumerable<(string Path, string Keyword, JsonElement Alternatives)> NullUnions(JsonElement element, string path)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var property in element.EnumerateObject())
+            {
+                if (property.Name is "oneOf" or "anyOf"
+                    && property.Value.EnumerateArray().Any(IsNullAlternative))
+                {
+                    yield return ($"{path}.{property.Name}", property.Name, property.Value);
+                }
+
+                foreach (var nested in NullUnions(property.Value, $"{path}.{property.Name}"))
+                {
+                    yield return nested;
+                }
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+        {
+            var index = 0;
+            foreach (var item in element.EnumerateArray())
+            {
+                foreach (var nested in NullUnions(item, $"{path}[{index++}]"))
+                {
+                    yield return nested;
+                }
+            }
+        }
+    }
+
+    private static bool IsNullAlternative(JsonElement alternative) =>
+        (alternative.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String && type.GetString() == "null")
+        || (alternative.TryGetProperty("enum", out var values)
+            && values.GetArrayLength() == 1
+            && values[0].ValueKind == JsonValueKind.Null);
+
+    private static string[] Paths(JsonDocument document) =>
+        [.. document.RootElement.GetProperty("paths").EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal)];
+
+    private static string FindCommittedDocument()
+    {
+        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+        {
+            var candidate = Path.Combine(directory.FullName, "backend", "openapi", "v1.json");
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        throw new FileNotFoundException("No se encontró backend/openapi/v1.json en los directorios superiores.");
     }
 }

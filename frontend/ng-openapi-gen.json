@@ -1,0 +1,17 @@
+{
+  "$schema": "./node_modules/ng-openapi-gen/ng-openapi-gen-schema.json",
+  "input": "../backend/openapi/v1.json",
+  "output": "src/app/api",
+  "ignoreUnusedModels": true,
+  "services": true,
+  "serviceSuffix": "Service",
+  "apiService": false,
+  "functionIndex": false,
+  "promises": false,
+  "module": false,
+  "enumStyle": "alias",
+  "enumArray": true,
+  "skipJsonSuffix": true,
+  "endOfLineStyle": "lf",
+  "silent": true
+}

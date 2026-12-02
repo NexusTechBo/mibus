@@ -97,6 +97,45 @@ public sealed class User : Entity, ITenantScoped
         LockoutUntil = null;
     }
 
+    public bool IsLockedOut(DateTimeOffset now) => LockoutUntil > now;
+
+    public bool IsTotpEnabled() => TotpEnabledAt is not null;
+
+    public void StartTotpEnrollment(string totpSecretEnc)
+    {
+        if (IsTotpEnabled())
+        {
+            throw new DomainException("La verificación en dos pasos ya está activada.");
+        }
+
+        TotpSecretEnc = string.IsNullOrWhiteSpace(totpSecretEnc) || totpSecretEnc.Length > TotpSecretMaxLength
+            ? throw new ArgumentException("El secreto TOTP cifrado no es válido.", nameof(totpSecretEnc))
+            : totpSecretEnc;
+        TotpLastStep = null;
+    }
+
+    public void CompleteTotpEnrollment(long acceptedStep, DateTimeOffset now)
+    {
+        if (IsTotpEnabled() || TotpSecretEnc is null)
+        {
+            throw new DomainException("No hay una activación de la verificación en dos pasos pendiente.");
+        }
+
+        TotpEnabledAt = now.ToUniversalTime();
+        TotpLastStep = acceptedStep;
+    }
+
+    public bool TryUseTotpStep(long step)
+    {
+        if (TotpLastStep >= step)
+        {
+            return false;
+        }
+
+        TotpLastStep = step;
+        return true;
+    }
+
     public void RotateSecurityStamp() => SecurityStamp = Common.SecurityStamp.New();
 
     private static User Create(string email, string fullName, UserRole role, string passwordHash) => new()

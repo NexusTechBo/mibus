@@ -25,6 +25,12 @@ internal sealed class TrackingApiFactory(
             builder.UseSetting("Poc:Devices:0:Token", PocData.Bus1Token);
             builder.UseSetting("Poc:Devices:1:Token", PocData.Bus2Token);
         }
+        else
+        {
+            builder.UseSetting("Auth:Jwt:SigningKey", TestKeys.JwtSigningKey);
+            builder.UseSetting("Auth:TotpEncryptionKey", TestKeys.TotpEncryptionKey);
+            builder.UseSetting("Auth:AllowedOrigins:0", "https://panel.test.bo");
+        }
 
         foreach (var (key, value) in settings ?? new Dictionary<string, string>())
         {
@@ -74,6 +80,12 @@ internal sealed class TrackingApiFactory(
         await receiver.Connection.StartAsync(cancellationToken);
         return receiver;
     }
+}
+
+internal static class TestKeys
+{
+    public const string JwtSigningKey = "dGVzdC1zaWduaW5nLWtleS1mb3ItbWlidXMtdGVzdHM=";
+    public const string TotpEncryptionKey = "dGVzdC10b3RwLWtleS1mb3ItbWlidXMtdGVzdHMtMDA=";
 }
 
 internal sealed class BusMovedReceiver : IAsyncDisposable

@@ -157,6 +157,8 @@ public sealed class Driver : Entity, ITenantOwned
         LockoutUntil = null;
     }
 
+    public bool IsLockedOut(DateTimeOffset now) => LockoutUntil > now;
+
     public void RotateSecurityStamp() => SecurityStamp = Common.SecurityStamp.New();
 
     private static string RequiredPinHash(string? pinHash) =>

@@ -1,0 +1,87 @@
+name: contracts
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - 'scripts/**'
+      - 'frontend/src/app/api/**'
+      - 'frontend/package.json'
+      - 'frontend/package-lock.json'
+      - 'frontend/ng-openapi-gen.json'
+      - 'mobile/packages/mibus_core/**'
+      - 'mobile/pubspec.lock'
+      - 'mobile/pubspec.yaml'
+      - 'frontend/.nvmrc'
+      - 'global.json'
+      - '.github/workflows/contracts.yml'
+  pull_request:
+    paths:
+      - 'backend/**'
+      - 'scripts/**'
+      - 'frontend/src/app/api/**'
+      - 'frontend/package.json'
+      - 'frontend/package-lock.json'
+      - 'frontend/ng-openapi-gen.json'
+      - 'mobile/packages/mibus_core/**'
+      - 'mobile/pubspec.lock'
+      - 'mobile/pubspec.yaml'
+      - 'frontend/.nvmrc'
+      - 'global.json'
+      - '.github/workflows/contracts.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: '3.50.1'
+
+jobs:
+  clients-up-to-date:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Install mobile dependencies
+        working-directory: mobile
+        run: flutter pub get
+
+      - name: Generate clients
+        run: bash scripts/generate-clients.sh --require-all
+
+      - name: Fail if contract or clients changed
+        run: |
+          if ! git diff --exit-code -- backend/openapi frontend/src/app/api mobile/packages/mibus_core/lib/api; then
+            echo "::error::El contrato OpenAPI o los clientes generados no están al día. Ejecuta 'bash scripts/generate-clients.sh' y commitea el resultado."
+            exit 1
+          fi
+          if [ -n "$(git status --porcelain -- backend/openapi frontend/src/app/api mobile/packages/mibus_core/lib/api)" ]; then
+            git status --porcelain -- backend/openapi frontend/src/app/api mobile/packages/mibus_core/lib/api
+            echo "::error::Hay archivos generados sin commitear."
+            exit 1
+          fi

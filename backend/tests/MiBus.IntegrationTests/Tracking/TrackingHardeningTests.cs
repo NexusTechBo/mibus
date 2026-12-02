@@ -246,7 +246,7 @@ public sealed class TrackingHardeningTests
 
         protected override Task<AuthenticateResult> HandleAuthenticateAsync()
         {
-            var identity = new ClaimsIdentity([new Claim(ClaimTypes.Role, "Driver")], SchemeName);
+            var identity = new ClaimsIdentity([new Claim(ClaimTypes.Role, "Driver"), new Claim("aud", "mibus-driver")], SchemeName);
             return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName)));
         }
     }

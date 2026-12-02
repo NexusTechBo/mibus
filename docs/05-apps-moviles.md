@@ -19,7 +19,7 @@ mobile/
 - Material se importa desde **`package:material_ui/material_ui.dart`** (el Material oficial separado del framework desde Flutter 3.47), no desde `package:flutter/material.dart`. Sin `cupertino_icons`.
 - Paquetes Dart: `mibus_pasajero`, `mibus_chofer`, `mibus_core`. Nombre visible: "MiBus" y "MiBus Chofer".
 - Dinero: `formatBs(int cents)` de `mibus_core` es la única forma de mostrar montos (`Bs 1.234,56`; negativos `-Bs 3,00`).
-- `mibus_core/lib/api/` lo genera `scripts/generate-clients.sh` (Hito 2); no editar a mano.
+- `mibus_core/lib/api/` lo genera `scripts/generate-clients.sh` con `swagger_parser` (Retrofit + `json_serializable` sobre `dio`); no editar a mano. Se importa con `package:mibus_core/api.dart` (separado de `mibus_core.dart` para no mezclar nombres generados) y se crea con `MiBusApi(dio)` (`.auth`, `.driverAuth`). Excluido de los lints; los `*.g.dart` se commitean. Las fechas llegan como `DateTime` UTC. La app del chofer sigue con `MIBUS_DEVICE_TOKEN` hasta tener pantalla de login (Hito 5).
 - ⚠️ **Pendiente antes de publicar:** el applicationId / bundle id es provisional (`com.example.mibus_pasajero`, `com.example.mibus_chofer`; iOS `com.example.mibusPasajero`). No se puede cambiar después de publicar; Google Play rechaza `com.example`, así que hay que definirlo antes de la primera subida.
 
 ## App del pasajero
@@ -39,7 +39,7 @@ Uso anónimo. Favoritos (líneas, lugares "Casa"/"Trabajo") guardados en el celu
 ## App del chofer
 | Pantalla | Contenido |
 |---|---|
-| Login | CI + PIN; el dispositivo queda vinculado |
+| Login | CI + PIN (6 dígitos generado por la central). El primer login vincula el celular (`deviceId`, un UUID que la app genera al instalarse y guarda); un celular puede servir a varios choferes. Si el CI existe en varias centrales, elegir la central. Tokens en `flutter_secure_storage`; el refresh tiene 2 min de gracia ante respuestas perdidas. Cliente generado en `mibus_core/lib/api/` (Retrofit sobre `dio`) |
 | Iniciar turno | Bus asignado (interno, placa) con opción de cambiar; sentido de salida (Ida/Vuelta); checks de GPS, datos y batería; botón grande "Iniciar turno" |
 | En ruta | Estado y duración del turno; sentido actual, avance del recorrido y número de vuelta; bus delante / bus detrás con minutos; 3 botones grandes de ocupación; "Llegué a [destino] · iniciar [otro sentido]"; indicador "Compartiendo ubicación"; "Terminar" |
 | Mis turnos | Resumen de hoy (vueltas, horas, km), semana, turnos anteriores |

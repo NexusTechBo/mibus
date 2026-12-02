@@ -46,6 +46,8 @@ public sealed class MiBusDbContext(DbContextOptions<MiBusDbContext> options, ITe
         modelBuilder.ApplyConfiguration(new BusConfiguration());
         modelBuilder.ApplyConfiguration(new DriverConfiguration());
         modelBuilder.ApplyConfiguration(new AuditLogConfiguration());
+        modelBuilder.ApplyConfiguration(new RefreshTokenConfiguration());
+        modelBuilder.ApplyConfiguration(new UserRecoveryCodeConfiguration());
 
         foreach (var entityType in modelBuilder.Model.GetEntityTypes().ToList())
         {
