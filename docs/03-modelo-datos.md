@@ -27,17 +27,18 @@ Los buses no se borran: pasan a `Retired` para conservar su historial. Un bus re
 |---|---|
 | `routes` | id, tenant_id, line_id, direction (`Outbound`/`Inbound`), version (creciente por línea y sentido), status (`Draft`/`Published`/`Archived`), geom `LineString` (completa), display_geom `LineString` (simplificada para el pasajero), length_m (int, en UTM 19S), published_by (FK opcional a `users`), published_at, created_at, updated_at |
 | `route_landmarks` | id, **tenant_id**, route_id, name ("Plaza 14 de Septiembre"), geom `Point`, progress_m (orden por proyección sobre la ruta) |
-| `zones` | id, tenant_id, name ("Cochabamba (Cercado)"), geom `Polygon` |
+| `zones` | id, tenant_id, name ("Cochabamba (Cercado)", único sin mayúsculas entre las activas), geom `Polygon` (GIST, `ST_IsValid`), status (`Active`/`Archived`), created_at, updated_at. Sin solapes dentro de la central (trigger `MB001`) |
 
 Como máximo una ruta `Published` y una `Draft` por línea y sentido (índices únicos parciales), y versión única por (línea, sentido). GIST en `routes.geom` y GIST funcional parcial en `(display_geom::geography) WHERE status = 'Published'`. Un trigger impide modificar rutas y puntos que no sean borrador. Toda tabla hija lleva `tenant_id` con RLS (ninguna tabla queda fuera de la prueba de catálogo).
 
 ## Tarifas
 | Tabla | Columnas clave |
 |---|---|
-| `fare_tables` | id, tenant_id, line_id, version, status (`Draft`/`Published`/`Archived`), effective_from, published_by, published_at |
-| `fare_rules` | id, fare_table_id, origin_zone_id, destination_zone_id, category (`General`/`Student`/`Senior`), calculation (`FixedAmount`/`DiscountPercent`), amount_cents (null si por definir), discount_percent |
+| `fare_tables` | id, tenant_id, line_id, version (único por línea), status (`Draft`/`Published`/`Archived`; un borrador por línea), effective_from, published_by, published_at, created_at, updated_at |
+| `fare_categories` | tenant_id, fare_table_id, category (`General`/`Student`/`Senior`), calculation (`FixedAmount`/`DiscountPercent`; General siempre fijo), discount_percent (1–100) |
+| `fare_rules` | id, tenant_id, fare_table_id, origin_zone_id, destination_zone_id (`origin <= destination`: tramo simétrico), origin_zone_name, destination_zone_name (copiados al publicar), category, amount_cents (`int`, null si por definir; ≥ 0). Único por (tabla, par de zonas, categoría) |
 
-Una tabla publicada no se modifica: se crea una nueva versión.
+Una tabla publicada no se modifica: se crea una nueva versión (trigger de inmutabilidad `55000`). FKs compuestas `(tenant_id, x_id)`; índice `(line_id, effective_from)` sobre las publicadas.
 
 ## Operación
 | Tabla | Columnas clave |
@@ -56,7 +57,7 @@ Una tabla publicada no se modifica: se crea una nueva versión.
 | `refresh_tokens` | id, family_id, subject_type (`User`/`Driver`), subject_id, tenant_id, token_hash (`bytea`, SHA-256, único), device_id, security_stamp, created_at, expires_at, absolute_expires_at, replaced_by_id, rotated_at, revoked_at. **Solo `mibus_platform`** (sin DELETE; UPDATE solo de rotación/revocación) |
 | `user_recovery_codes` | id, user_id (cascade), code_hash (SHA-256), used_at, created_at. **Solo `mibus_platform`** |
 
-Se auditan: publicar tarifas o rutas, cambios de choferes y buses, cierres forzados de turno y gestión de usuarios. Acciones implementadas en el Hito 2: `tenant.*`, `user.created|updated|role_changed|disabled|enabled|access_reset`, `driver.created|updated|suspended|reactivated|pin_reset|device_unlinked|device_bound`, `bus.created|updated|retired`, `route.published|archived`, además de los eventos de login (bloqueos, MFA, replay de refresh). Las acciones de plataforma llevan `tenant_id` null y la central afectada en `entity_id`/`data`. `data` nunca contiene PIN, contraseñas, hashes ni el CI del chofer. Los eventos `*.updated` solo se registran si algo cambió. La creación de PlatformAdmins (`create-platform-admin`) no se audita en la base porque corre como `mibus_migrator`; queda en el registro del despliegue.
+Se auditan: publicar tarifas o rutas, cambios de choferes y buses, cierres forzados de turno y gestión de usuarios. Acciones implementadas en el Hito 2: `tenant.*`, `user.created|updated|role_changed|disabled|enabled|access_reset`, `driver.created|updated|suspended|reactivated|pin_reset|device_unlinked|device_bound`, `bus.created|updated|retired`, `route.published|archived`, `zone.created|updated|archived`, `fare_table.published|archived` (con la diferencia de montos General respecto de la versión anterior), además de los eventos de login (bloqueos, MFA, replay de refresh). Las acciones de plataforma llevan `tenant_id` null y la central afectada en `entity_id`/`data`. `data` nunca contiene PIN, contraseñas, hashes ni el CI del chofer. Los eventos `*.updated` solo se registran si algo cambió. La creación de PlatformAdmins (`create-platform-admin`) no se audita en la base porque corre como `mibus_migrator`; queda en el registro del despliegue.
 
 ## Índices importantes
 - `GIST` en `routes.geom`, `zones.geom`, `positions.geom`.

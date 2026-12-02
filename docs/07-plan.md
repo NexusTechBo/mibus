@@ -25,8 +25,8 @@ Avanzar un hito por vez. Cada hito termina con pruebas pasando y `docs/` actuali
 - OpenAPI + `scripts/generate-clients.sh`.
 - Datos de prueba: una central con la línea 105 de ejemplo.
 
-## Hito 3 · Rutas, zonas y tarifas
-> En dos PRs. **3a (acceso público y rutas):** rol `mibus_public`, rutas versionadas, `/public/lines`. **3b (zonas y tarifas):** pendiente. Para el Hito 4: la proyección usa `routes.geom` completa vía `mibus_app` y ProjNet; `JoinLine` debe validar que la línea sea pública.
+## Hito 3 · Rutas, zonas y tarifas ✅
+> Cerrado en dos PRs. **3a (acceso público y rutas):** rol `mibus_public`, rutas versionadas, `/public/lines`. **3b (zonas y tarifas):** zonas sin solapes, tablas de tarifas versionadas con vigencia, `fare-quote`. Modelo de tarifas en `01-alcance-mvp.md`; diseño en `02-arquitectura.md`. Para el Hito 4: la proyección usa `routes.geom` completa vía `mibus_app` y ProjNet; `JoinLine` debe validar que la línea sea pública.
 - Rutas ida/vuelta versionadas (GeoJSON), puntos de referencia, zonas.
 - Tarifas por tramo × categoría con borrador → publicación.
 - Endpoints públicos de líneas, rutas y tarifas.
