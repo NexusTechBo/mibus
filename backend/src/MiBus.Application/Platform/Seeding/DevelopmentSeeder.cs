@@ -1,14 +1,18 @@
 using System.Text;
 using MiBus.Application.Auditing;
+using MiBus.Application.Fares;
 using MiBus.Application.Identity;
 using MiBus.Application.Persistence;
 using MiBus.Application.Platform.Bootstrap;
 using MiBus.Application.Routes;
 using MiBus.Application.Tenancy;
+using MiBus.Application.Zones;
+using MiBus.Domain.Fares;
 using MiBus.Domain.Fleet;
 using MiBus.Domain.Identity;
 using MiBus.Domain.Routes;
 using MiBus.Domain.Tenancy;
+using MiBus.Domain.Zones;
 using Microsoft.EntityFrameworkCore;
 
 namespace MiBus.Application.Platform.Seeding;
@@ -22,6 +26,9 @@ public sealed record DevelopmentSeedResult(
     bool PlatformAdminCreated,
     bool FleetCreated,
     bool RoutesCreated,
+    bool ZonesCreated,
+    bool FaresCreated,
+    IReadOnlyList<FareWarning> FareWarnings,
     IReadOnlyList<SeedUserCredentials> Users,
     IReadOnlyList<SeedDriverCredentials> Drivers);
 
@@ -34,12 +41,17 @@ public sealed class DevelopmentSeeder(
     ITotpService totp,
     ITotpSecretProtector totpProtector,
     RoutePlanner routePlanner,
+    ZonePlanner zonePlanner,
     TimeProvider timeProvider)
 {
     public static readonly Guid TenantId = Guid.Parse("00000000-0000-0000-0000-000000000001");
     public static readonly Guid LineId = Guid.Parse("00000000-0000-0000-0000-000000000105");
     public static readonly Guid Bus12Id = Guid.Parse("00000000-0000-0000-0000-00000000b001");
     public static readonly Guid Bus27Id = Guid.Parse("00000000-0000-0000-0000-00000000b002");
+    public static readonly Guid CercadoZoneId = Guid.Parse("00000000-0000-0000-0000-0000000a0001");
+    public static readonly Guid QuillacolloZoneId = Guid.Parse("00000000-0000-0000-0000-0000000a0002");
+
+    public const string ZonesResource = "MiBus.Seeding.zonas-desarrollo.geojson";
 
     public const string TenantName = "Central de prueba";
     public const string TenantSlug = "central-prueba";
@@ -74,12 +86,17 @@ public sealed class DevelopmentSeeder(
         var tenantCreated = await SeedTenantAndUsersAsync(cancellationToken);
         var fleetCreated = await SeedFleetAsync(cancellationToken);
         var routesCreated = await SeedRoutesAsync(cancellationToken);
+        var zonesCreated = await SeedZonesAsync(cancellationToken);
+        var (faresCreated, fareWarnings) = await SeedFaresAsync(cancellationToken);
         var secret = totp.ToBase32(TotpSecret);
         return new DevelopmentSeedResult(
             tenantCreated,
             platformAdmin.Status == PlatformAdminBootstrapStatus.Created,
             fleetCreated,
             routesCreated,
+            zonesCreated,
+            faresCreated,
+            fareWarnings,
             [
                 new(PlatformAdminEmail, Password, UserRole.PlatformAdmin, secret),
                 new(TenantAdminEmail, Password, UserRole.TenantAdmin, secret),
@@ -176,6 +193,79 @@ public sealed class DevelopmentSeeder(
 
         await transaction.CommitAsync(cancellationToken);
         return true;
+    }
+
+    private async Task<bool> SeedZonesAsync(CancellationToken cancellationToken)
+    {
+        var created = false;
+        foreach (var seed in SeedZoneFile.Load(ZonesResource))
+        {
+            if (await central.Zones.AnyAsync(z => z.Id == seed.Id, cancellationToken))
+            {
+                continue;
+            }
+
+            var shape = zonePlanner.Plan(seed.Geometry);
+            var zone = Zone.Create(seed.Name, shape.Geometry);
+            central.Entry(zone).Property(z => z.Id).CurrentValue = seed.Id;
+            central.Zones.Add(zone);
+            central.AuditLogs.Add(AuditTrail.BySystem(
+                AuditActions.ZoneCreated,
+                AuditEntities.Zone,
+                seed.Id,
+                ZoneService.Snapshot(zone, shape.AreaM2)));
+            await central.SaveChangesAsync(cancellationToken);
+            created = true;
+        }
+
+        return created;
+    }
+
+    private async Task<(bool Created, IReadOnlyList<FareWarning> Warnings)> SeedFaresAsync(CancellationToken cancellationToken)
+    {
+        if (await central.FareTables.AnyAsync(t => t.LineId == LineId, cancellationToken))
+        {
+            return (false, []);
+        }
+
+        var zones = await central.Zones.AsNoTracking()
+            .Where(z => (z.Id == CercadoZoneId || z.Id == QuillacolloZoneId) && z.Status == ZoneStatus.Active)
+            .Select(z => new FareZone(z.Id, z.Name, z.Geometry))
+            .ToListAsync(cancellationToken);
+        if (zones.Count != 2)
+        {
+            throw new InvalidOperationException("Faltan las zonas de desarrollo Cochabamba (Cercado) y Quillacollo para la tarifa de la 105.");
+        }
+
+        var now = timeProvider.GetUtcNow();
+        await using var transaction = await central.Database.BeginTransactionAsync(cancellationToken);
+        var table = FareTable.CreateDraft(LineId, 1);
+        table.Replace(
+            effectiveFrom: null,
+            [
+                new FareCategorySetting(PassengerCategory.General, FareCalculation.FixedAmount),
+                new FareCategorySetting(PassengerCategory.Student, FareCalculation.DiscountPercent, 50),
+                new FareCategorySetting(PassengerCategory.Senior, FareCalculation.FixedAmount),
+            ],
+            [
+                new FareAmount(FareSegment.Between(CercadoZoneId, CercadoZoneId), PassengerCategory.General, 300),
+                new FareAmount(FareSegment.Between(CercadoZoneId, QuillacolloZoneId), PassengerCategory.General, 450),
+            ]);
+        central.FareTables.Add(table);
+        await central.SaveChangesAsync(cancellationToken);
+
+        table.PrepareForPublication(zones.ToDictionary(z => z.Id, z => z.Name), now);
+        await central.SaveChangesAsync(cancellationToken);
+        table.Publish(publishedBy: null, now);
+        central.AuditLogs.Add(AuditTrail.BySystem(
+            AuditActions.FareTablePublished,
+            AuditEntities.FareTable,
+            table.Id,
+            FareService.PublicationSnapshot(table, previousVersion: null, FareService.GeneralChanges([], [.. table.Rules]))));
+        await central.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        return (true, await FareQueries.WarningsAsync(central, LineId, zones, cancellationToken));
     }
 
     private void AddBus(Guid id, Guid ownerId, string plate, string internalNumber)

@@ -8,6 +8,8 @@ public static class BoliviaTime
         ? zone
         : TimeZoneInfo.CreateCustomTimeZone(ZoneId, TimeSpan.FromHours(-4), ZoneId, ZoneId);
 
+    public static DateTimeOffset ToLocal(DateTimeOffset value) => TimeZoneInfo.ConvertTime(value, Zone);
+
     public static DateOnly Today(TimeProvider timeProvider) =>
         DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(timeProvider.GetUtcNow(), Zone).DateTime);
 }

@@ -32,6 +32,12 @@ public static class GeoJsonGeometry
 
     public static PointGeometry FromPoint(Point point) => new(GeoJsonPointType.Point, [point.X, point.Y]);
 
+    public static Polygon ToPolygon(IEnumerable<Coordinate> closedRing) =>
+        Factory.CreatePolygon([.. closedRing.Select(coordinate => coordinate.Copy())]);
+
+    public static PolygonGeometry FromPolygon(Polygon polygon) =>
+        new(GeoJsonPolygonType.Polygon, [Positions(polygon.ExteriorRing.Coordinates)]);
+
     private static double[][] Positions(Coordinate[] coordinates) =>
         [.. coordinates.Select(coordinate => new[] { coordinate.X, coordinate.Y })];
 }

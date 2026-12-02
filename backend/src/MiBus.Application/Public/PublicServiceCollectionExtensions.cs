@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace MiBus.Application.Public;
 
@@ -6,6 +7,8 @@ public static class PublicServiceCollectionExtensions
 {
     public static IServiceCollection AddPublicInformation(this IServiceCollection services)
     {
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddScoped<PublicFareService>();
         services.AddScoped<PublicLineService>();
         return services;
     }

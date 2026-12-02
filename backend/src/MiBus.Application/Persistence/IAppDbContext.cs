@@ -1,8 +1,10 @@
 using MiBus.Domain.Auditing;
+using MiBus.Domain.Fares;
 using MiBus.Domain.Fleet;
 using MiBus.Domain.Identity;
 using MiBus.Domain.Routes;
 using MiBus.Domain.Tenancy;
+using MiBus.Domain.Zones;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -24,6 +26,10 @@ public interface IAppDbContext
     DbSet<Driver> Drivers { get; }
 
     DbSet<Route> Routes { get; }
+
+    DbSet<Zone> Zones { get; }
+
+    DbSet<FareTable> FareTables { get; }
 
     DbSet<AuditLog> AuditLogs { get; }
 

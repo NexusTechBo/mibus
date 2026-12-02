@@ -21,6 +21,8 @@ public static class AuditEntities
     public const string Driver = "driver";
     public const string Bus = "bus";
     public const string Route = "route";
+    public const string Zone = "zone";
+    public const string FareTable = "fare_table";
 }
 
 public static class AuditActions
@@ -50,4 +52,11 @@ public static class AuditActions
 
     public const string RoutePublished = "route.published";
     public const string RouteArchived = "route.archived";
+
+    public const string ZoneCreated = "zone.created";
+    public const string ZoneUpdated = "zone.updated";
+    public const string ZoneArchived = "zone.archived";
+
+    public const string FareTablePublished = "fare_table.published";
+    public const string FareTableArchived = "fare_table.archived";
 }

@@ -39,7 +39,11 @@ public sealed class DatabaseCatalogTests(PostgresFixture database)
         }
 
         Assert.Superset(
-            new HashSet<string> { "tenants", "lines", "users", "owners", "buses", "drivers", "audit_logs", "routes", "route_landmarks" },
+            new HashSet<string>
+            {
+                "tenants", "lines", "users", "owners", "buses", "drivers", "audit_logs", "routes", "route_landmarks",
+                "zones", "fare_tables", "fare_categories", "fare_rules",
+            },
             tables.ToHashSet());
     }
 
@@ -240,11 +244,12 @@ public sealed class DatabaseCatalogTests(PostgresFixture database)
             SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
             WHERE n.nspname = 'public'
               AND c.relname IN ('tenants', 'lines', 'users', 'owners', 'buses', 'drivers', 'audit_logs',
-                                'refresh_tokens', 'user_recovery_codes', 'routes', 'route_landmarks')
+                                'refresh_tokens', 'user_recovery_codes', 'routes', 'route_landmarks',
+                                'zones', 'fare_tables', 'fare_categories', 'fare_rules')
               AND pg_get_userbyid(c.relowner) = 'mibus_migrator'
             """);
 
-        Assert.Equal(11L, await command.ExecuteScalarAsync(_ct));
+        Assert.Equal(15L, await command.ExecuteScalarAsync(_ct));
     }
 
     [Fact]

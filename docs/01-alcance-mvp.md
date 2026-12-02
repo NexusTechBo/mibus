@@ -48,6 +48,13 @@ Ejemplo real (tarifa general):
 
 Estudiante y Adulto mayor: **montos por definir** (monto fijo por tramo o % de descuento, configurable). Requieren carnet.
 
+Reglas decididas (Hito 3):
+- El tramo se define por **zonas** (polígonos) donde sube y baja el pasajero, y es **simétrico**: A→B cuesta lo mismo que B→A.
+- Cada línea tiene su propia tabla de tarifas, con versiones (borrador → publicación) y fecha de vigencia; como máximo una programada a futuro.
+- Solo la tarifa **General** es obligatoria. Estudiante y Adulto mayor pueden ser monto fijo, descuento de 1 a 100 % sobre la General (redondeado a 10 centavos, medio hacia arriba: 50 % de Bs 2,90 = Bs 1,50) o **"por definir"** (el pasajero ve "Bs —").
+- No hay tarifa nocturna, de feriado ni de domingo por ahora.
+- Al publicar se copian los nombres de las zonas: renombrar una zona no altera una tabla publicada.
+
 ## Glosario (UI en español → código en inglés)
 | Español | Código |
 |---|---|

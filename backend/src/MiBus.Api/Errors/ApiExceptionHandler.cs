@@ -1,8 +1,8 @@
-using System.Text.Json;
 using FluentValidation;
 using MiBus.Api.Validation;
 using MiBus.Application.Common;
 using MiBus.Domain.Common;
+using MiBus.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -46,12 +46,17 @@ internal sealed partial class ApiExceptionHandler(
             ApiProblems.Conflict,
             "No se puede completar la operación",
             "Otra persona modificó este registro al mismo tiempo. Vuelva a cargarlo e intente de nuevo."),
-        DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.ObjectNotInPrerequisiteState } }
-            or PostgresException { SqlState: PostgresErrorCodes.ObjectNotInPrerequisiteState } => Problem(
+        DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.ObjectNotInPrerequisiteState } notDraft } =>
+            NotADraft(notDraft),
+        PostgresException { SqlState: PostgresErrorCodes.ObjectNotInPrerequisiteState } notDraft => NotADraft(notDraft),
+        DbUpdateException { InnerException: PostgresException { SqlState: DatabaseErrorCodes.ZoneOverlap } overlap } => ZoneOverlap(overlap),
+        PostgresException { SqlState: DatabaseErrorCodes.ZoneOverlap } overlap => ZoneOverlap(overlap),
+        DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.DeadlockDetected } }
+            or PostgresException { SqlState: PostgresErrorCodes.DeadlockDetected } => Problem(
                 StatusCodes.Status409Conflict,
                 ApiProblems.Conflict,
                 "No se puede completar la operación",
-                "La ruta ya fue publicada o archivada y no es un borrador: no se puede modificar ni eliminar. Vuelva a cargarla."),
+                "Otra persona modificó este registro al mismo tiempo. Vuelva a cargarlo e intente de nuevo."),
         DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } unique } =>
             Duplicate(unique.ConstraintName),
         DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation } } => Problem(
@@ -61,6 +66,17 @@ internal sealed partial class ApiExceptionHandler(
             "El registro está relacionado con otros datos que no existen o que lo siguen usando."),
         _ => null,
     };
+
+    private static ProblemDetails ZoneOverlap(PostgresException exception) =>
+        Problem(StatusCodes.Status422UnprocessableEntity, ApiProblems.BusinessRule, "Datos no aceptados", exception.MessageText);
+
+    private static ProblemDetails NotADraft(PostgresException exception) => Problem(
+        StatusCodes.Status409Conflict,
+        ApiProblems.Conflict,
+        "No se puede completar la operación",
+        exception.TableName is { } table && table.StartsWith("fare_", StringComparison.Ordinal)
+            ? "La tarifa ya fue publicada o archivada y no es un borrador: no se puede modificar ni eliminar. Vuelva a cargarla."
+            : "La ruta ya fue publicada o archivada y no es un borrador: no se puede modificar ni eliminar. Vuelva a cargarla.");
 
     private static ProblemDetails Duplicate(string? constraintName)
     {
@@ -79,7 +95,7 @@ internal sealed partial class ApiExceptionHandler(
 
     private static Dictionary<string, string[]> Group(ValidationException validation) =>
         validation.Errors
-            .GroupBy(error => JsonNamingPolicy.CamelCase.ConvertName(error.PropertyName), StringComparer.Ordinal)
+            .GroupBy(error => ProblemFields.Name(error.PropertyName), StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.Select(error => error.ErrorMessage).Distinct().ToArray(), StringComparer.Ordinal);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Solicitud rechazada con {Status} {Type} ({Exception}).")]
@@ -107,6 +123,10 @@ internal static class UniqueConstraints
         ["ix_routes_line_id_direction_draft"] = ("direction", "Ya existe un borrador de ruta para esta línea y sentido."),
         ["ix_routes_line_id_direction_published"] = ("direction", "Otra persona publicó una ruta para esta línea y sentido al mismo tiempo."),
         ["ix_routes_line_id_direction_version"] = ("direction", "Otra persona creó una versión de esta ruta al mismo tiempo. Vuelva a intentar."),
+        ["ix_zones_tenant_id_name_active"] = ("name", "Ya existe una zona activa con ese nombre."),
+        ["ix_fare_tables_line_id_draft"] = ("lineId", "Ya existe un borrador de tarifas para esta línea."),
+        ["ix_fare_tables_line_id_version"] = ("lineId", "Otra persona creó una versión de esta tarifa al mismo tiempo. Vuelva a intentar."),
+        ["ix_fare_rules_segment_category"] = ("rules", "Otra persona modificó esta tarifa al mismo tiempo. Vuelva a cargarla."),
     };
 
     public static (string? Field, string Message) Describe(string? constraintName) =>

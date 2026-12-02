@@ -74,6 +74,16 @@ internal static class SeedCommand
         await output.WriteLineAsync(result.RoutesCreated
             ? "Rutas de ida y vuelta de la línea 105 publicadas (trazado aproximado, solo para desarrollo)."
             : "La línea 105 ya tenía rutas: no se cambiaron.");
+        await output.WriteLineAsync(result.ZonesCreated
+            ? "Zonas Cochabamba (Cercado) y Quillacollo creadas (límites aproximados, solo para desarrollo)."
+            : "Las zonas de desarrollo ya existían: no se cambiaron.");
+        await output.WriteLineAsync(result.FaresCreated
+            ? "Tarifa de la línea 105 publicada y vigente: Cercado Bs 3,00 y Cercado ↔ Quillacollo Bs 4,50 (Estudiante 50 %, Adulto mayor por definir)."
+            : "La línea 105 ya tenía tarifas: no se cambiaron.");
+        foreach (var warning in result.FareWarnings)
+        {
+            await output.WriteLineAsync($"  Advertencia de la tarifa ({warning.Code}): {warning.Message}");
+        }
         await output.WriteLineAsync();
         await output.WriteLineAsync("Credenciales de DESARROLLO (no usar fuera de una máquina local):");
         foreach (var user in result.Users)

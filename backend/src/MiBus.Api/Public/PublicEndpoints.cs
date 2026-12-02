@@ -9,6 +9,7 @@ internal static class PublicEndpoints
     public const string Tag = "Public";
     public const int LinesMaxAgeSeconds = 60;
     public const int LineDetailMaxAgeSeconds = 300;
+    public const int FareQuoteMaxAgeSeconds = 60;
 
     public static IEndpointRouteBuilder MapPublicEndpoints(this IEndpointRouteBuilder app)
     {
@@ -32,9 +33,23 @@ internal static class PublicEndpoints
             .WithName("GetPublicLine")
             .WithSummary("Devuelve una línea con sus rutas publicadas")
             .WithDescription(
-                "Anónimo. Rutas publicadas por sentido con la geometría simplificada para mostrar y sus puntos de referencia. " +
-                "404 si la línea no existe, está inactiva o su central está suspendida. ETag débil y Cache-Control public, max-age=300.")
+                "Anónimo. Rutas publicadas por sentido con la geometría simplificada para mostrar y sus puntos de referencia, y " +
+                "tarifas (fares): la vigente y, si hay, la programada, con montos en centavos por tramo y categoría (null = por " +
+                "definir). 404 si la línea no existe, está inactiva o su central está suspendida. ETag débil y Cache-Control " +
+                "public, max-age=300.")
             .AddEndpointFilter(new PublicCacheFilter(LineDetailMaxAgeSeconds))
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+
+        group.MapGet("/lines/{id:guid}/fare-quote", QuoteFareAsync)
+            .WithName("QuotePublicFare")
+            .WithSummary("Sugiere el tramo y el pasaje según dónde sube y baja el pasajero")
+            .WithDescription(
+                "Anónimo. fromLat y fromLng obligatorios; toLat y toLng opcionales (juntos). Usa la tarifa vigente: devuelve las " +
+                "zonas que contienen cada punto (null si está fuera de toda zona) y el tramo con sus montos; sin destino, los " +
+                "tramos posibles desde la zona de origen. Es una sugerencia: en la frontera entre zonas puede no ser exacta. " +
+                "404 si la línea no es pública. Cache-Control public, max-age=60.")
+            .AddEndpointFilter(new PublicCacheFilter(FareQuoteMaxAgeSeconds))
+            .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         return app;
@@ -52,6 +67,21 @@ internal static class PublicEndpoints
         var query = new FindPublicLinesQuery(lat, lng, radiusM, q);
         await validator.ValidateAndThrowAsync(query, cancellationToken);
         return TypedResults.Ok(await service.FindAsync(query, cancellationToken));
+    }
+
+    private static async Task<Results<Ok<PublicFareQuoteResponse>, NotFound>> QuoteFareAsync(
+        Guid id,
+        PublicLineService service,
+        IValidator<PublicFareQuoteQuery> validator,
+        CancellationToken cancellationToken,
+        double? fromLat = null,
+        double? fromLng = null,
+        double? toLat = null,
+        double? toLng = null)
+    {
+        var query = new PublicFareQuoteQuery(fromLat, fromLng, toLat, toLng);
+        await validator.ValidateAndThrowAsync(query, cancellationToken);
+        return await service.QuoteAsync(id, query, cancellationToken) is { } quote ? TypedResults.Ok(quote) : TypedResults.NotFound();
     }
 
     private static async Task<Results<Ok<PublicLineDetailResponse>, NotFound>> GetLineAsync(

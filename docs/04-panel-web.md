@@ -54,6 +54,8 @@
 
 Rutas (Hito 3a): solo TenantAdmin (`/admin/routes`); flujo borrador → publicar, "editar una publicada" crea un borrador copiado; los puntos de referencia se envían en el orden del recorrido; el backend solo acepta GeoJSON, así que el panel convierte GPX/KML en el navegador; se muestran las advertencias (`self-intersection`, `endpoints-apart`) antes de publicar. El monitoreo dibuja las rutas con el endpoint público.
 | Tarifas | ✓ | Ver |
+
+Zonas y tarifas (Hito 3b): las zonas solo las gestiona el TenantAdmin y no pueden solaparse. Tarifas: borrador → publicar (inmediato o programado, como máximo uno a futuro) → archivar una programada; "Copiar de" otra versión; se muestran las advertencias (`zone-off-route`, `no-published-routes`) antes de publicar. Los errores de validación anidados usan claves en camelCase (`rules[0].amountCents`, `landmarks[0].name`).
 | Reportes | ✓ | ✓ |
 | Configuración y usuarios | ✓ | — |
 

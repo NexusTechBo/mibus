@@ -14,8 +14,11 @@ import { findPublicLines } from '../fn/public/find-public-lines';
 import { FindPublicLines$Params } from '../fn/public/find-public-lines';
 import { getPublicLine } from '../fn/public/get-public-line';
 import { GetPublicLine$Params } from '../fn/public/get-public-line';
+import { PublicFareQuoteResponse } from '../models/public-fare-quote-response';
 import { PublicLineDetailResponse } from '../models/public-line-detail-response';
 import { PublicLineSummaryResponse } from '../models/public-line-summary-response';
+import { quotePublicFare } from '../fn/public/quote-public-fare';
+import { QuotePublicFare$Params } from '../fn/public/quote-public-fare';
 
 @Injectable({ providedIn: 'root' })
 export class PublicService extends BaseService {
@@ -64,7 +67,7 @@ export class PublicService extends BaseService {
   /**
    * Devuelve una línea con sus rutas publicadas.
    *
-   * Anónimo. Rutas publicadas por sentido con la geometría simplificada para mostrar y sus puntos de referencia. 404 si la línea no existe, está inactiva o su central está suspendida. ETag débil y Cache-Control public, max-age=300.
+   * Anónimo. Rutas publicadas por sentido con la geometría simplificada para mostrar y sus puntos de referencia, y tarifas (fares): la vigente y, si hay, la programada, con montos en centavos por tramo y categoría (null = por definir). 404 si la línea no existe, está inactiva o su central está suspendida. ETag débil y Cache-Control public, max-age=300.
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
    * To access only the response body, use `getPublicLine()` instead.
@@ -79,7 +82,7 @@ export class PublicService extends BaseService {
   /**
    * Devuelve una línea con sus rutas publicadas.
    *
-   * Anónimo. Rutas publicadas por sentido con la geometría simplificada para mostrar y sus puntos de referencia. 404 si la línea no existe, está inactiva o su central está suspendida. ETag débil y Cache-Control public, max-age=300.
+   * Anónimo. Rutas publicadas por sentido con la geometría simplificada para mostrar y sus puntos de referencia, y tarifas (fares): la vigente y, si hay, la programada, con montos en centavos por tramo y categoría (null = por definir). 404 si la línea no existe, está inactiva o su central está suspendida. ETag débil y Cache-Control public, max-age=300.
    *
    * This method provides access only to the response body.
    * To access the full response (for headers, for example), `getPublicLine$Response()` instead.
@@ -90,6 +93,41 @@ export class PublicService extends BaseService {
     const resp = this.getPublicLine$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<PublicLineDetailResponse>): PublicLineDetailResponse => r.body)
+    );
+  }
+
+  /** Path part for operation `quotePublicFare()` */
+  static readonly QuotePublicFarePath = '/public/lines/{id}/fare-quote';
+
+  /**
+   * Sugiere el tramo y el pasaje según dónde sube y baja el pasajero.
+   *
+   * Anónimo. fromLat y fromLng obligatorios; toLat y toLng opcionales (juntos). Usa la tarifa vigente: devuelve las zonas que contienen cada punto (null si está fuera de toda zona) y el tramo con sus montos; sin destino, los tramos posibles desde la zona de origen. Es una sugerencia: en la frontera entre zonas puede no ser exacta. 404 si la línea no es pública. Cache-Control public, max-age=60.
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `quotePublicFare()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  quotePublicFare$Response(params: QuotePublicFare$Params, context?: HttpContext): Observable<StrictHttpResponse<PublicFareQuoteResponse>> {
+    const obs = quotePublicFare(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Sugiere el tramo y el pasaje según dónde sube y baja el pasajero.
+   *
+   * Anónimo. fromLat y fromLng obligatorios; toLat y toLng opcionales (juntos). Usa la tarifa vigente: devuelve las zonas que contienen cada punto (null si está fuera de toda zona) y el tramo con sus montos; sin destino, los tramos posibles desde la zona de origen. Es una sugerencia: en la frontera entre zonas puede no ser exacta. 404 si la línea no es pública. Cache-Control public, max-age=60.
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `quotePublicFare$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  quotePublicFare(params: QuotePublicFare$Params, context?: HttpContext): Observable<PublicFareQuoteResponse> {
+    const resp = this.quotePublicFare$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<PublicFareQuoteResponse>): PublicFareQuoteResponse => r.body)
     );
   }
 

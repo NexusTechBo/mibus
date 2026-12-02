@@ -68,6 +68,23 @@ internal static class TestData
     public static MiBusDbContext AppDb(this AsyncServiceScope scope) =>
         scope.ServiceProvider.GetRequiredService<MiBusDbContext>();
 
+    public static async Task WaitUntilBlockedAsync(this PostgresFixture database, int processId, CancellationToken cancellationToken)
+    {
+        for (var attempt = 0; attempt < 200; attempt++)
+        {
+            await using var command = database.Admin.CreateCommand("SELECT cardinality(pg_blocking_pids(@pid)) > 0");
+            command.Parameters.AddWithValue("pid", processId);
+            if ((bool)(await command.ExecuteScalarAsync(cancellationToken))!)
+            {
+                return;
+            }
+
+            await Task.Delay(25, cancellationToken);
+        }
+
+        throw new TimeoutException($"La conexión {processId} nunca quedó esperando un bloqueo.");
+    }
+
     public static async Task<T?> AdminScalarAsync<T>(this PostgresFixture database, string sql, Guid id, CancellationToken cancellationToken)
     {
         await using var command = database.Admin.CreateCommand(sql);

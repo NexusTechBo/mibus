@@ -3316,6 +3316,980 @@
         }
       }
     },
+    "/admin/zones": {
+      "get": {
+        "tags": [
+          "Zones"
+        ],
+        "summary": "Lista las zonas tarifarias de la central",
+        "description": "Solo TenantAdmin. Paginado (page, pageSize hasta 100), con el polígono de cada zona para dibujarlas juntas. Filtros: status y q (nombre). Las zonas se comparten entre las líneas de la central.",
+        "operationId": "ListZones",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/ZoneStatus"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResultOfZoneResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Zones"
+        ],
+        "summary": "Crea una zona tarifaria",
+        "description": "Solo TenantAdmin. geometry es un GeoJSON Polygon sin huecos con posiciones [lng, lat] (3 a 2000 puntos) dentro del área de servicio, sin cruces y de 1 ha a 1000 km². Nombre único entre las zonas activas. 422 business-rule si se superpone más de 1000 m² con otra zona activa de la central.",
+        "operationId": "CreateZone",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveZoneRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZoneResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/zones/{id}": {
+      "get": {
+        "tags": [
+          "Zones"
+        ],
+        "summary": "Devuelve una zona tarifaria",
+        "description": "Solo TenantAdmin.",
+        "operationId": "GetZone",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZoneResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Zones"
+        ],
+        "summary": "Cambia el nombre o el límite de una zona activa",
+        "description": "Solo TenantAdmin. Mismas reglas que al crear. El cambio de límite aplica de inmediato a la sugerencia de tramo; las tarifas publicadas conservan el nombre que tenía la zona al publicarlas.",
+        "operationId": "UpdateZone",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveZoneRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZoneResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/zones/{id}/archive": {
+      "post": {
+        "tags": [
+          "Zones"
+        ],
+        "summary": "Archiva una zona",
+        "description": "Solo TenantAdmin. Las zonas no se borran. 409 si la usa un borrador de tarifas o una tarifa vigente o programada.",
+        "operationId": "ArchiveZone",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZoneResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/fares": {
+      "get": {
+        "tags": [
+          "Fares"
+        ],
+        "summary": "Lista las versiones de tarifas de la central",
+        "description": "TenantAdmin y TenantOperator. Paginado (page, pageSize hasta 100), sin la matriz. Filtros: lineId y q (código o nombre de la línea). state indica la vigencia calculada: Draft, Current, Scheduled, Superseded o Archived.",
+        "operationId": "ListFareTables",
+        "parameters": [
+          {
+            "name": "lineId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResultOfFareTableSummaryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Fares"
+        ],
+        "summary": "Crea el borrador de tarifas de una línea",
+        "description": "Solo TenantAdmin. Con copyFromId copia categorías y montos fijos de otra versión (sin la vigencia). 409 si la línea ya tiene un borrador.",
+        "operationId": "CreateFareTable",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFareTableRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FareTableResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/fares/{id}": {
+      "get": {
+        "tags": [
+          "Fares"
+        ],
+        "summary": "Devuelve una versión de tarifas con su matriz completa",
+        "description": "TenantAdmin y TenantOperator. Categorías, montos por tramo y categoría (centavos; null = por definir) y advertencias. En las tarifas publicadas los nombres de zona son los que tenían al publicarse.",
+        "operationId": "GetFareTable",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FareTableResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Fares"
+        ],
+        "summary": "Reemplaza la vigencia, las categorías y los montos de un borrador",
+        "description": "Solo TenantAdmin. Tramos simétricos (A ↔ B = B ↔ A). General siempre es monto fijo; Student y Senior pueden ser monto fijo por tramo o porcentaje de descuento (1–100, sin montos: se calculan al publicar). Montos de 1 a 10000 centavos o null (por definir). effectiveFrom null = rige al publicar. 409 si no es borrador.",
+        "operationId": "UpdateFareTable",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateFareTableRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FareTableResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Fares"
+        ],
+        "summary": "Elimina un borrador de tarifas",
+        "description": "Solo TenantAdmin. Las tarifas publicadas o archivadas no se eliminan (409 conflict).",
+        "operationId": "DeleteFareTable",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/fares/{id}/publish": {
+      "post": {
+        "tags": [
+          "Fares"
+        ],
+        "summary": "Publica un borrador de tarifas",
+        "description": "Solo TenantAdmin. 422 si no hay tramos, falta la tarifa general de un tramo, una zona está archivada o la vigencia es pasada. Calcula los descuentos (redondeados a 10 centavos, la mitad hacia arriba) y copia los nombres de zona. 409 si la línea ya tiene una tarifa programada. Las advertencias no impiden publicar.",
+        "operationId": "PublishFareTable",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishFareTableResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/fares/{id}/archive": {
+      "post": {
+        "tags": [
+          "Fares"
+        ],
+        "summary": "Retira una tarifa programada que todavía no rige",
+        "description": "Solo TenantAdmin. 409 si la tarifa no está programada: la vigente o una reemplazada se conservan como historial.",
+        "operationId": "ArchiveFareTable",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FareTableResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/platform/tenants": {
       "get": {
         "tags": [
@@ -3813,7 +4787,7 @@
           "Public"
         ],
         "summary": "Devuelve una línea con sus rutas publicadas",
-        "description": "Anónimo. Rutas publicadas por sentido con la geometría simplificada para mostrar y sus puntos de referencia. 404 si la línea no existe, está inactiva o su central está suspendida. ETag débil y Cache-Control public, max-age=300.",
+        "description": "Anónimo. Rutas publicadas por sentido con la geometría simplificada para mostrar y sus puntos de referencia, y tarifas (fares): la vigente y, si hay, la programada, con montos en centavos por tramo y categoría (null = por definir). 404 si la línea no existe, está inactiva o su central está suspendida. ETag débil y Cache-Control public, max-age=300.",
         "operationId": "GetPublicLine",
         "parameters": [
           {
@@ -3833,6 +4807,94 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PublicLineDetailResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/public/lines/{id}/fare-quote": {
+      "get": {
+        "tags": [
+          "Public"
+        ],
+        "summary": "Sugiere el tramo y el pasaje según dónde sube y baja el pasajero",
+        "description": "Anónimo. fromLat y fromLng obligatorios; toLat y toLng opcionales (juntos). Usa la tarifa vigente: devuelve las zonas que contienen cada punto (null si está fuera de toda zona) y el tramo con sus montos; sin destino, los tramos posibles desde la zona de origen. Es una sugerencia: en la frontera entre zonas puede no ser exacta. 404 si la línea no es pública. Cache-Control public, max-age=60.",
+        "operationId": "QuotePublicFare",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "fromLat",
+            "in": "query",
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "fromLng",
+            "in": "query",
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "toLat",
+            "in": "query",
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "toLng",
+            "in": "query",
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicFareQuoteResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
                 }
               }
             }
@@ -3985,6 +5047,23 @@
           },
           "pin": {
             "type": "string"
+          }
+        }
+      },
+      "CreateFareTableRequest": {
+        "required": [
+          "lineId"
+        ],
+        "type": "object",
+        "properties": {
+          "lineId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "copyFromId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
           }
         }
       },
@@ -4410,6 +5489,304 @@
           }
         }
       },
+      "FareCalculation": {
+        "enum": [
+          "FixedAmount",
+          "DiscountPercent"
+        ]
+      },
+      "FareCategoryInput": {
+        "required": [
+          "category",
+          "calculation"
+        ],
+        "type": "object",
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/PassengerCategory"
+          },
+          "calculation": {
+            "$ref": "#/components/schemas/FareCalculation"
+          },
+          "discountPercent": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          }
+        }
+      },
+      "FareCategoryResponse": {
+        "required": [
+          "category",
+          "calculation",
+          "discountPercent"
+        ],
+        "type": "object",
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/PassengerCategory"
+          },
+          "calculation": {
+            "$ref": "#/components/schemas/FareCalculation"
+          },
+          "discountPercent": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          }
+        }
+      },
+      "FareRuleInput": {
+        "required": [
+          "originZoneId",
+          "destinationZoneId",
+          "category"
+        ],
+        "type": "object",
+        "properties": {
+          "originZoneId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "destinationZoneId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "category": {
+            "$ref": "#/components/schemas/PassengerCategory"
+          },
+          "amountCents": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          }
+        },
+        "description": "Monto de un tramo para una categoría, en centavos (300 = Bs 3,00). El tramo es simétrico: A ↔ B es el mismo que B ↔ A. amountCents null = por definir. Las categorías con DiscountPercent no llevan montos: se calculan al publicar."
+      },
+      "FareRuleResponse": {
+        "required": [
+          "originZoneId",
+          "originZoneName",
+          "destinationZoneId",
+          "destinationZoneName",
+          "category",
+          "amountCents"
+        ],
+        "type": "object",
+        "properties": {
+          "originZoneId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "originZoneName": {
+            "type": "string"
+          },
+          "destinationZoneId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "destinationZoneName": {
+            "type": "string"
+          },
+          "category": {
+            "$ref": "#/components/schemas/PassengerCategory"
+          },
+          "amountCents": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          }
+        }
+      },
+      "FareTableResponse": {
+        "required": [
+          "id",
+          "lineId",
+          "lineCode",
+          "version",
+          "status",
+          "state",
+          "effectiveFrom",
+          "effectiveUntil",
+          "categories",
+          "rules",
+          "warnings",
+          "publishedBy",
+          "publishedAt",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lineId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lineCode": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "$ref": "#/components/schemas/FareTableStatus"
+          },
+          "state": {
+            "$ref": "#/components/schemas/FareTableState"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "effectiveUntil": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FareCategoryResponse"
+            }
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FareRuleResponse"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FareWarning"
+            }
+          },
+          "publishedBy": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "FareTableState": {
+        "enum": [
+          "Draft",
+          "Current",
+          "Scheduled",
+          "Superseded",
+          "Archived"
+        ]
+      },
+      "FareTableStatus": {
+        "enum": [
+          "Draft",
+          "Published",
+          "Archived"
+        ]
+      },
+      "FareTableSummaryResponse": {
+        "required": [
+          "id",
+          "lineId",
+          "lineCode",
+          "version",
+          "status",
+          "state",
+          "effectiveFrom",
+          "effectiveUntil",
+          "segmentCount",
+          "publishedAt",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lineId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lineCode": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "$ref": "#/components/schemas/FareTableStatus"
+          },
+          "state": {
+            "$ref": "#/components/schemas/FareTableState"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "effectiveUntil": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "segmentCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "description": "Versión de la tarifa de una línea. state: Draft (borrador), Current (vigente), Scheduled (programada), Superseded (reemplazada) o Archived (programada retirada). effectiveUntil sale de la versión siguiente."
+      },
+      "FareWarning": {
+        "required": [
+          "code",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "description": "Advertencia que no impide guardar ni publicar la tarifa. code: zone-off-route | no-published-routes."
+      },
       "GeoJsonLineStringInputType": {
         "enum": [
           "LineString",
@@ -4424,6 +5801,11 @@
       "GeoJsonPointType": {
         "enum": [
           "Point"
+        ]
+      },
+      "GeoJsonPolygonType": {
+        "enum": [
+          "Polygon"
         ]
       },
       "HttpValidationProblemDetails": {
@@ -4934,6 +6316,35 @@
           }
         }
       },
+      "PagedResultOfFareTableSummaryResponse": {
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FareTableSummaryResponse"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "PagedResultOfLineResponse": {
         "required": [
           "items",
@@ -5079,6 +6490,42 @@
           }
         }
       },
+      "PagedResultOfZoneResponse": {
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ZoneResponse"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PassengerCategory": {
+        "enum": [
+          "General",
+          "Student",
+          "Senior"
+        ]
+      },
       "PointGeometry": {
         "required": [
           "type",
@@ -5098,6 +6545,32 @@
           }
         },
         "description": "Geometría GeoJSON Point (RFC 7946). La posición es [lng, lat] en WGS 84 (EPSG:4326)."
+      },
+      "PolygonGeometry": {
+        "required": [
+          "type",
+          "coordinates"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/GeoJsonPolygonType"
+          },
+          "coordinates": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "format": "double"
+                }
+              }
+            }
+          }
+        },
+        "description": "Geometría GeoJSON Polygon (RFC 7946) sin huecos: un solo anillo exterior cerrado (el primer y el último punto son iguales). Cada posición es [lng, lat] en WGS 84 (EPSG:4326)."
       },
       "ProblemDetails": {
         "type": "object",
@@ -5122,6 +6595,163 @@
           "instance": {
             "type": "string",
             "nullable": true
+          }
+        }
+      },
+      "PublicFareAmountsResponse": {
+        "required": [
+          "general",
+          "student",
+          "senior"
+        ],
+        "type": "object",
+        "properties": {
+          "general": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "student": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "senior": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          }
+        },
+        "description": "Montos en centavos (300 = Bs 3,00). null = por definir (el pasajero ve «Bs —»)."
+      },
+      "PublicFareCategoryResponse": {
+        "required": [
+          "category",
+          "calculation",
+          "discountPercent"
+        ],
+        "type": "object",
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/PassengerCategory"
+          },
+          "calculation": {
+            "$ref": "#/components/schemas/FareCalculation"
+          },
+          "discountPercent": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          }
+        }
+      },
+      "PublicFareQuoteResponse": {
+        "required": [
+          "fareVersion",
+          "originZone",
+          "destinationZone",
+          "segment",
+          "segments"
+        ],
+        "type": "object",
+        "properties": {
+          "fareVersion": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "originZone": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicZoneResponse"
+              },
+              {
+                "enum": [
+                  null
+                ]
+              }
+            ]
+          },
+          "destinationZone": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicZoneResponse"
+              },
+              {
+                "enum": [
+                  null
+                ]
+              }
+            ]
+          },
+          "segment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicFareSegmentResponse"
+              },
+              {
+                "enum": [
+                  null
+                ]
+              }
+            ]
+          },
+          "segments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicFareSegmentResponse"
+            }
+          }
+        },
+        "description": "Sugerencia de tramo según la tarifa vigente: la zona se deduce del punto y en la frontera entre zonas puede no ser exacta. originZone/destinationZone son null si el punto no está en ninguna zona de la tarifa. Sin destino, segments lista los tramos posibles desde la zona de origen; con destino, segment es el tramo encontrado (null si no está definido)."
+      },
+      "PublicFareSegmentResponse": {
+        "required": [
+          "originZone",
+          "destinationZone",
+          "amounts"
+        ],
+        "type": "object",
+        "properties": {
+          "originZone": {
+            "$ref": "#/components/schemas/PublicZoneResponse"
+          },
+          "destinationZone": {
+            "$ref": "#/components/schemas/PublicZoneResponse"
+          },
+          "amounts": {
+            "$ref": "#/components/schemas/PublicFareAmountsResponse"
+          }
+        },
+        "description": "Tramo simétrico entre dos zonas: el mismo monto rige de origen a destino y de destino a origen."
+      },
+      "PublicFareTableResponse": {
+        "required": [
+          "version",
+          "effectiveFrom",
+          "categories",
+          "segments"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicFareCategoryResponse"
+            }
+          },
+          "segments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicFareSegmentResponse"
+            }
           }
         }
       },
@@ -5152,7 +6782,8 @@
           "name",
           "color",
           "centralName",
-          "routes"
+          "routes",
+          "fares"
         ],
         "type": "object",
         "properties": {
@@ -5177,6 +6808,9 @@
             "items": {
               "$ref": "#/components/schemas/PublicRouteResponse"
             }
+          },
+          "fares": {
+            "$ref": "#/components/schemas/PublicLineFaresResponse"
           }
         }
       },
@@ -5196,6 +6830,40 @@
             "nullable": true
           }
         }
+      },
+      "PublicLineFaresResponse": {
+        "required": [
+          "current",
+          "scheduled"
+        ],
+        "type": "object",
+        "properties": {
+          "current": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicFareTableResponse"
+              },
+              {
+                "enum": [
+                  null
+                ]
+              }
+            ]
+          },
+          "scheduled": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicFareTableResponse"
+              },
+              {
+                "enum": [
+                  null
+                ]
+              }
+            ]
+          }
+        },
+        "description": "current: tarifa vigente (null si la línea aún no tiene). scheduled: tarifa programada que regirá desde su effectiveFrom."
       },
       "PublicLineSummaryResponse": {
         "required": [
@@ -5260,6 +6928,40 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PublicLandmarkResponse"
+            }
+          }
+        }
+      },
+      "PublicZoneResponse": {
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "PublishFareTableResponse": {
+        "required": [
+          "fareTable",
+          "warnings"
+        ],
+        "type": "object",
+        "properties": {
+          "fareTable": {
+            "$ref": "#/components/schemas/FareTableResponse"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FareWarning"
             }
           }
         }
@@ -5566,6 +7268,21 @@
           }
         }
       },
+      "SaveZoneRequest": {
+        "required": [
+          "name",
+          "geometry"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "geometry": {
+            "$ref": "#/components/schemas/PolygonGeometry"
+          }
+        }
+      },
       "TemporaryPasswordResponse": {
         "required": [
           "temporaryPassword"
@@ -5769,6 +7486,32 @@
           }
         }
       },
+      "UpdateFareTableRequest": {
+        "required": [
+          "categories",
+          "rules"
+        ],
+        "type": "object",
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FareCategoryInput"
+            }
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FareRuleInput"
+            }
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
       "UpdateLineRequest": {
         "required": [
           "code",
@@ -5915,6 +7658,51 @@
           "Minibus",
           "Trufi"
         ]
+      },
+      "ZoneResponse": {
+        "required": [
+          "id",
+          "name",
+          "status",
+          "geometry",
+          "areaM2",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ZoneStatus"
+          },
+          "geometry": {
+            "$ref": "#/components/schemas/PolygonGeometry"
+          },
+          "areaM2": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ZoneStatus": {
+        "enum": [
+          "Active",
+          "Archived"
+        ]
       }
     }
   },
@@ -5930,6 +7718,9 @@
     },
     {
       "name": "Drivers"
+    },
+    {
+      "name": "Fares"
     },
     {
       "name": "Lines"
@@ -5948,6 +7739,9 @@
     },
     {
       "name": "Users"
+    },
+    {
+      "name": "Zones"
     }
   ]
 }

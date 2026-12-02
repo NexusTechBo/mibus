@@ -71,6 +71,13 @@ public sealed class OpenApiDocumentTests
         Assert.DoesNotContain("\"oneOf\"", committed, StringComparison.Ordinal);
         AssertGeometry(schemas, "LineStringGeometry", "GeoJsonLineStringType", "LineString", depth: 2);
         AssertGeometry(schemas, "PointGeometry", "GeoJsonPointType", "Point", depth: 1);
+        AssertGeometry(schemas, "PolygonGeometry", "GeoJsonPolygonType", "Polygon", depth: 3);
+        Assert.Equal(
+            "#/components/schemas/PolygonGeometry",
+            schemas.GetProperty("ZoneResponse").GetProperty("properties").GetProperty("geometry").GetProperty("$ref").GetString());
+        Assert.Equal(
+            "#/components/schemas/PolygonGeometry",
+            schemas.GetProperty("SaveZoneRequest").GetProperty("properties").GetProperty("geometry").GetProperty("$ref").GetString());
         Assert.Equal(
             "#/components/schemas/LineStringGeometry",
             schemas.GetProperty("PublicRouteResponse").GetProperty("properties").GetProperty("geometry").GetProperty("$ref").GetString());

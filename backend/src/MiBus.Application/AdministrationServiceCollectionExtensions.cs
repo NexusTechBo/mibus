@@ -1,7 +1,9 @@
+using MiBus.Application.Fares;
 using MiBus.Application.Fleet;
 using MiBus.Application.Identity.Users;
 using MiBus.Application.Organization;
 using MiBus.Application.Routes;
+using MiBus.Application.Zones;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -20,6 +22,9 @@ public static class AdministrationServiceCollectionExtensions
         services.AddSingleton<RoutePlanner>();
         services.AddSingleton<RouteWarnings>();
         services.AddScoped<RouteService>();
+        services.AddSingleton<ZonePlanner>();
+        services.AddScoped<ZoneService>();
+        services.AddScoped<FareService>();
         return services;
     }
 }

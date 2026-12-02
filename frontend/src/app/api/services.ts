@@ -9,5 +9,7 @@ export { BusesService } from './services/buses.service';
 export { DriversService } from './services/drivers.service';
 export { UsersService } from './services/users.service';
 export { RoutesService } from './services/routes.service';
+export { ZonesService } from './services/zones.service';
+export { FaresService } from './services/fares.service';
 export { PlatformTenantsService } from './services/platform-tenants.service';
 export { PublicService } from './services/public.service';

@@ -9,29 +9,44 @@ namespace MiBus.IntegrationTests.Persistence;
 public sealed class PublicCatalogTests(PostgresFixture database)
 {
     private static readonly string[] TenantTables =
-        ["audit_logs", "buses", "drivers", "lines", "owners", "route_landmarks", "routes", "tenants", "users"];
+    [
+        "audit_logs", "buses", "drivers", "fare_categories", "fare_rules", "fare_tables", "lines", "owners", "route_landmarks",
+        "routes", "tenants", "users", "zones",
+    ];
 
     private static readonly string[] PlatformOnlyTables = ["refresh_tokens", "user_recovery_codes"];
 
     private static readonly string[] SystemTables = ["__EFMigrationsHistory", "spatial_ref_sys"];
 
-    private static readonly string[] PublicReadTables = ["lines", "route_landmarks", "routes", "tenants"];
+    private static readonly string[] PublicReadTables =
+        ["fare_categories", "fare_rules", "fare_tables", "lines", "route_landmarks", "routes", "tenants", "zones"];
+
+    private static readonly string[] PublicMappedTables =
+        ["fare_categories", "fare_rules", "fare_tables", "lines", "route_landmarks", "routes", "tenants"];
 
     private static readonly string[] ExpectedPublicPolicies =
     [
+        "fare_categories|public_read|SELECT|mibus_public|(EXISTS ( SELECT 1 FROM fare_tables t WHERE (t.id = fare_categories.fare_table_id)))|",
+        "fare_rules|public_read|SELECT|mibus_public|(EXISTS ( SELECT 1 FROM fare_tables t WHERE (t.id = fare_rules.fare_table_id)))|",
+        "fare_tables|public_read|SELECT|mibus_public|(((status)::text = 'Published'::text) AND (EXISTS ( SELECT 1 FROM lines l WHERE (l.id = fare_tables.line_id))))|",
         "lines|public_read|SELECT|mibus_public|(active AND (EXISTS ( SELECT 1 FROM tenants t WHERE (t.id = lines.tenant_id))))|",
         "route_landmarks|public_read|SELECT|mibus_public|(EXISTS ( SELECT 1 FROM routes r WHERE (r.id = route_landmarks.route_id)))|",
         "routes|public_read|SELECT|mibus_public|(((status)::text = 'Published'::text) AND (EXISTS ( SELECT 1 FROM lines l WHERE (l.id = routes.line_id))))|",
         "tenants|public_read|SELECT|mibus_public|((status)::text = 'Active'::text)|",
+        "zones|public_read|SELECT|mibus_public|((EXISTS ( SELECT 1 FROM fare_rules r WHERE (r.origin_zone_id = zones.id))) OR (EXISTS ( SELECT 1 FROM fare_rules r WHERE (r.destination_zone_id = zones.id))))|",
     ];
 
     private static readonly Dictionary<string, string> ExpectedReadableColumns = new(StringComparer.Ordinal)
     {
+        ["fare_categories"] = "calculation,category,discount_percent,fare_table_id,id",
+        ["fare_rules"] = "amount_cents,category,destination_zone_id,destination_zone_name,fare_table_id,id,origin_zone_id,origin_zone_name",
+        ["fare_tables"] = "effective_from,id,line_id,status,version",
         ["lines"] = "active,code,color,id,name,tenant_id",
         ["route_landmarks"] = "geom,id,name,progress_m,route_id",
         ["routes"] = "direction,display_geom,id,length_m,line_id,published_at,status,version",
         ["spatial_ref_sys"] = "auth_name,auth_srid,proj4text,srid,srtext",
         ["tenants"] = "id,name",
+        ["zones"] = "geom,id,name",
     };
 
     private readonly CancellationToken _ct = TestContext.Current.CancellationToken;
@@ -192,6 +207,12 @@ public sealed class PublicCatalogTests(PostgresFixture database)
     [InlineData("SELECT status FROM tenants")]
     [InlineData("SELECT slug FROM tenants")]
     [InlineData("SELECT tenant_id FROM route_landmarks")]
+    [InlineData("SELECT published_by FROM fare_tables")]
+    [InlineData("SELECT tenant_id FROM fare_tables")]
+    [InlineData("SELECT tenant_id FROM fare_rules")]
+    [InlineData("SELECT created_at FROM fare_categories")]
+    [InlineData("SELECT status FROM zones")]
+    [InlineData("SELECT tenant_id FROM zones")]
     public async Task PublicRole_ReadingPrivateData_IsDenied(string sql)
     {
         await using var connection = await database.OpenPublicConnectionAsync(_ct);
@@ -211,7 +232,8 @@ public sealed class PublicCatalogTests(PostgresFixture database)
 
         var mapped = PublicDbContext.MappedColumns(context);
 
-        Assert.Equal(PublicReadTables, mapped.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(PublicMappedTables, mapped.Keys.Order(StringComparer.Ordinal));
+        Assert.Subset(PublicReadTables.ToHashSet(), PublicMappedTables.ToHashSet());
         foreach (var (table, columns) in mapped)
         {
             var readable = ExpectedReadableColumns[table].Split(',');
