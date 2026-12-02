@@ -56,7 +56,7 @@ Versiones fijadas: .NET SDK 11.0.100 · Node 26 · Flutter 3.50.1 / Dart 3.14 ·
 - **Backend:** organizar `Application` por funcionalidad (`Tracking/`, `Fleet/`, `Fares/`…), no por tipo de archivo. Validaciones con FluentValidation.
 - **Tarifas publicadas no se editan:** se crea una versión nueva.
 - **Pruebas:** unitarias en Domain/Application; integración con Testcontainers (Postgres+PostGIS real), no con mocks de base de datos. Backend con xUnit v3 (sin FluentAssertions ni librerías de mocks). La imagen de PostGIS debe ser la misma en `infra/docker-compose.yml` y en `PostgisImage.Name` de las pruebas de integración.
-- **Base de datos:** la aplicación se conecta como `mibus_app` (sin SUPERUSER ni BYPASSRLS), nunca como superusuario; si no, RLS no aplica.
+- **Base de datos:** la aplicación se conecta como `mibus_app` (sin SUPERUSER ni BYPASSRLS), nunca como superusuario; si no, RLS no aplica. Lo público (`/public/*`) usa `mibus_public` mediante `PublicDbContext`, solo desde `Application/Public`. Las consultas espaciales bajo RLS se verifican con `EXPLAIN` (PostGIS no es `LEAKPROOF`).
 - **Versiones de paquetes .NET:** solo en `backend/Directory.Packages.props`. El build trata las advertencias como errores.
 - **Mobile:** Material desde `package:material_ui/material_ui.dart` (no `package:flutter/material.dart`). Dinero con `formatBs` de `mibus_core`. Cliente de la API desde `package:mibus_core/api.dart`.
 - **Panel:** la API se consume con los servicios generados de `src/app/api/services/` (registrados con `provideApiClient()`), nunca armando URL a mano.
@@ -67,7 +67,7 @@ Requisitos: Docker Desktop, .NET SDK 11.0.100, Node 26, Flutter 3.50.1.
 ```bash
 # Infra local (la primera vez: cp infra/.env.example infra/.env)
 docker compose -f infra/docker-compose.yml up -d      # Postgres+PostGIS (5432) y Redis (6379)
-docker compose -f infra/docker-compose.yml down -v    # recrea la base: los roles de init/ solo se crean con el volumen vacío
+docker compose -f infra/docker-compose.yml down -v    # recrea la base: los roles de init/ solo se crean con el volumen vacío (p. ej. al agregarse mibus_public: definir MIBUS_PUBLIC_PASSWORD en infra/.env)
 
 # Base de datos (migraciones como mibus_migrator; la API no migra al arrancar)
 dotnet tool restore                                   # dotnet-ef local (.config/dotnet-tools.json)

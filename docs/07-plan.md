@@ -26,6 +26,7 @@ Avanzar un hito por vez. Cada hito termina con pruebas pasando y `docs/` actuali
 - Datos de prueba: una central con la línea 105 de ejemplo.
 
 ## Hito 3 · Rutas, zonas y tarifas
+> En dos PRs. **3a (acceso público y rutas):** rol `mibus_public`, rutas versionadas, `/public/lines`. **3b (zonas y tarifas):** pendiente. Para el Hito 4: la proyección usa `routes.geom` completa vía `mibus_app` y ProjNet; `JoinLine` debe validar que la línea sea pública.
 - Rutas ida/vuelta versionadas (GeoJSON), puntos de referencia, zonas.
 - Tarifas por tramo × categoría con borrador → publicación.
 - Endpoints públicos de líneas, rutas y tarifas.

@@ -25,11 +25,11 @@ Los buses no se borran: pasan a `Retired` para conservar su historial. Un bus re
 ## Rutas y zonas
 | Tabla | Columnas clave |
 |---|---|
-| `routes` | id, tenant_id, line_id, direction (`Outbound`/`Inbound`), geom `LineString`, version, status (`Draft`/`Published`/`Archived`), published_at |
-| `route_landmarks` | id, route_id, name ("Plaza 14 de Septiembre"), position (orden), geom `Point` |
+| `routes` | id, tenant_id, line_id, direction (`Outbound`/`Inbound`), version (creciente por línea y sentido), status (`Draft`/`Published`/`Archived`), geom `LineString` (completa), display_geom `LineString` (simplificada para el pasajero), length_m (int, en UTM 19S), published_by (FK opcional a `users`), published_at, created_at, updated_at |
+| `route_landmarks` | id, **tenant_id**, route_id, name ("Plaza 14 de Septiembre"), geom `Point`, progress_m (orden por proyección sobre la ruta) |
 | `zones` | id, tenant_id, name ("Cochabamba (Cercado)"), geom `Polygon` |
 
-Solo una ruta `Published` por línea y sentido.
+Como máximo una ruta `Published` y una `Draft` por línea y sentido (índices únicos parciales), y versión única por (línea, sentido). GIST en `routes.geom` y GIST funcional parcial en `(display_geom::geography) WHERE status = 'Published'`. Un trigger impide modificar rutas y puntos que no sean borrador. Toda tabla hija lleva `tenant_id` con RLS (ninguna tabla queda fuera de la prueba de catálogo).
 
 ## Tarifas
 | Tabla | Columnas clave |
@@ -56,7 +56,7 @@ Una tabla publicada no se modifica: se crea una nueva versión.
 | `refresh_tokens` | id, family_id, subject_type (`User`/`Driver`), subject_id, tenant_id, token_hash (`bytea`, SHA-256, único), device_id, security_stamp, created_at, expires_at, absolute_expires_at, replaced_by_id, rotated_at, revoked_at. **Solo `mibus_platform`** (sin DELETE; UPDATE solo de rotación/revocación) |
 | `user_recovery_codes` | id, user_id (cascade), code_hash (SHA-256), used_at, created_at. **Solo `mibus_platform`** |
 
-Se auditan: publicar tarifas o rutas, cambios de choferes y buses, cierres forzados de turno y gestión de usuarios. Acciones implementadas en el Hito 2: `tenant.*`, `user.created|updated|role_changed|disabled|enabled|access_reset`, `driver.created|updated|suspended|reactivated|pin_reset|device_unlinked|device_bound`, `bus.created|updated|retired`, además de los eventos de login (bloqueos, MFA, replay de refresh). Las acciones de plataforma llevan `tenant_id` null y la central afectada en `entity_id`/`data`. `data` nunca contiene PIN, contraseñas, hashes ni el CI del chofer. Los eventos `*.updated` solo se registran si algo cambió. La creación de PlatformAdmins (`create-platform-admin`) no se audita en la base porque corre como `mibus_migrator`; queda en el registro del despliegue.
+Se auditan: publicar tarifas o rutas, cambios de choferes y buses, cierres forzados de turno y gestión de usuarios. Acciones implementadas en el Hito 2: `tenant.*`, `user.created|updated|role_changed|disabled|enabled|access_reset`, `driver.created|updated|suspended|reactivated|pin_reset|device_unlinked|device_bound`, `bus.created|updated|retired`, `route.published|archived`, además de los eventos de login (bloqueos, MFA, replay de refresh). Las acciones de plataforma llevan `tenant_id` null y la central afectada en `entity_id`/`data`. `data` nunca contiene PIN, contraseñas, hashes ni el CI del chofer. Los eventos `*.updated` solo se registran si algo cambió. La creación de PlatformAdmins (`create-platform-admin`) no se audita en la base porque corre como `mibus_migrator`; queda en el registro del despliegue.
 
 ## Índices importantes
 - `GIST` en `routes.geom`, `zones.geom`, `positions.geom`.
