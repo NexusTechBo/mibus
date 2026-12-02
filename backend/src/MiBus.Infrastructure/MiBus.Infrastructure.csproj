@@ -10,6 +10,7 @@
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL.NetTopologySuite" />
     <PackageReference Include="Microsoft.Extensions.Identity.Core" />
     <PackageReference Include="Otp.NET" />
+    <PackageReference Include="ProjNET" />
   </ItemGroup>
 
   <ItemGroup>

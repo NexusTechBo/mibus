@@ -8,6 +8,8 @@ public static class DatabaseRoles
 
     public const string Migrator = "mibus_migrator";
 
+    public const string Public = "mibus_public";
+
     public const string TenantSetting = "app.tenant_id";
 
     public const string TenantFunction = "app_tenant_id";

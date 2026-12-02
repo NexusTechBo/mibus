@@ -4,6 +4,7 @@ using MiBus.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using NetTopologySuite.Geometries;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
 #nullable disable
@@ -16,7 +17,7 @@ partial class MiBusDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261202120620_PlatformTenantProvisioning";
+    public override string LastMigrationId => "20261202175606_RoutesAndPublicAccess";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -557,6 +558,164 @@ partial class MiBusDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("MiBus.Domain.Routes.Route", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("Direction")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("direction");
+
+                b.Property<LineString>("DisplayGeometry")
+                    .IsRequired()
+                    .HasColumnType("geometry(LineString,4326)")
+                    .HasColumnName("display_geom");
+
+                b.Property<LineString>("Geometry")
+                    .IsRequired()
+                    .HasColumnType("geometry(LineString,4326)")
+                    .HasColumnName("geom");
+
+                b.Property<int>("LengthM")
+                    .HasColumnType("integer")
+                    .HasColumnName("length_m");
+
+                b.Property<Guid>("LineId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("line_id");
+
+                b.Property<DateTimeOffset?>("PublishedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("published_at");
+
+                b.Property<Guid?>("PublishedBy")
+                    .HasColumnType("uuid")
+                    .HasColumnName("published_by");
+
+                b.Property<string>("Status")
+                    .IsConcurrencyToken()
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("status");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.Property<int>("Version")
+                    .HasColumnType("integer")
+                    .HasColumnName("version");
+
+                b.HasKey("Id")
+                    .HasName("pk_routes");
+
+                b.HasAlternateKey("TenantId", "Id")
+                    .HasName("ak_routes_tenant_id_id");
+
+                var index = b.HasIndex("Geometry")
+                    .HasDatabaseName("ix_routes_geom");
+
+                NpgsqlIndexBuilderExtensions.HasMethod(index, "gist");
+
+                b.HasIndex("PublishedBy")
+                    .HasDatabaseName("ix_routes_published_by");
+
+                b.HasIndex("TenantId", "LineId")
+                    .HasDatabaseName("ix_routes_tenant_id_line_id");
+
+                b.HasIndex("LineId", "Direction", "Version")
+                    .IsUnique()
+                    .HasDatabaseName("ix_routes_line_id_direction_version");
+
+                b.HasIndex(new[] { "LineId", "Direction" }, "ix_routes_line_id_direction_draft")
+                    .IsUnique()
+                    .HasDatabaseName("ix_routes_line_id_direction_draft")
+                    .HasFilter("status = 'Draft'");
+
+                b.HasIndex(new[] { "LineId", "Direction" }, "ix_routes_line_id_direction_published")
+                    .IsUnique()
+                    .HasDatabaseName("ix_routes_line_id_direction_published")
+                    .HasFilter("status = 'Published'");
+
+                b.ToTable("routes", t =>
+                    {
+                        t.HasCheckConstraint("ck_routes_direction", "direction IN ('Outbound', 'Inbound')");
+
+                        t.HasCheckConstraint("ck_routes_length_m", "length_m > 0");
+
+                        t.HasCheckConstraint("ck_routes_published_at", "(status = 'Draft') = (published_at IS NULL)");
+
+                        t.HasCheckConstraint("ck_routes_status", "status IN ('Draft', 'Published', 'Archived')");
+
+                        t.HasCheckConstraint("ck_routes_version", "version >= 1");
+                    });
+            });
+
+        modelBuilder.Entity("MiBus.Domain.Routes.RouteLandmark", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<Point>("Geometry")
+                    .IsRequired()
+                    .HasColumnType("geometry(Point,4326)")
+                    .HasColumnName("geom");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(120)
+                    .HasColumnType("character varying(120)")
+                    .HasColumnName("name");
+
+                b.Property<int>("ProgressM")
+                    .HasColumnType("integer")
+                    .HasColumnName("progress_m");
+
+                b.Property<Guid>("RouteId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("route_id");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.HasKey("Id")
+                    .HasName("pk_route_landmarks");
+
+                b.HasIndex("RouteId", "ProgressM")
+                    .HasDatabaseName("ix_route_landmarks_route_id_progress_m");
+
+                b.HasIndex("TenantId", "RouteId")
+                    .HasDatabaseName("ix_route_landmarks_tenant_id_route_id");
+
+                b.ToTable("route_landmarks", t =>
+                    {
+                        t.HasCheckConstraint("ck_route_landmarks_progress_m", "progress_m >= 0");
+                    });
+            });
+
         modelBuilder.Entity("MiBus.Domain.Tenancy.Line", b =>
             {
                 b.Property<Guid>("Id")
@@ -737,6 +896,48 @@ partial class MiBusDbContextModelSnapshot : ModelSnapshot
                     .HasConstraintName("fk_user_recovery_codes_users_user_id");
             });
 
+        modelBuilder.Entity("MiBus.Domain.Routes.Route", b =>
+            {
+                b.HasOne("MiBus.Domain.Identity.User", null)
+                    .WithMany()
+                    .HasForeignKey("PublishedBy")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .HasConstraintName("fk_routes_users_published_by");
+
+                b.HasOne("MiBus.Domain.Tenancy.Tenant", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_routes_tenants_tenant_id");
+
+                b.HasOne("MiBus.Domain.Tenancy.Line", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "LineId")
+                    .HasPrincipalKey("TenantId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_routes_lines_tenant_id_line_id");
+            });
+
+        modelBuilder.Entity("MiBus.Domain.Routes.RouteLandmark", b =>
+            {
+                b.HasOne("MiBus.Domain.Tenancy.Tenant", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_route_landmarks_tenants_tenant_id");
+
+                b.HasOne("MiBus.Domain.Routes.Route", null)
+                    .WithMany("Landmarks")
+                    .HasForeignKey("TenantId", "RouteId")
+                    .HasPrincipalKey("TenantId", "Id")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_route_landmarks_routes_tenant_id_route_id");
+            });
+
         modelBuilder.Entity("MiBus.Domain.Tenancy.Line", b =>
             {
                 b.HasOne("MiBus.Domain.Tenancy.Tenant", null)
@@ -745,6 +946,11 @@ partial class MiBusDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired()
                     .HasConstraintName("fk_lines_tenants_tenant_id");
+            });
+
+        modelBuilder.Entity("MiBus.Domain.Routes.Route", b =>
+            {
+                b.Navigation("Landmarks");
             });
 #pragma warning restore 612, 618
     }

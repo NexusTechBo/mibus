@@ -1,5 +1,6 @@
 using MiBus.Application.Persistence;
 using MiBus.Application.Platform;
+using MiBus.Application.Public;
 using MiBus.Infrastructure.Persistence.Interceptors;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -24,6 +25,10 @@ public static class PersistenceServiceCollectionExtensions
             provider.GetRequiredService<IConfiguration>().GetConnectionString(MiBusDataSources.PlatformKey),
             MiBusDataSources.PlatformKey,
             MiBusDataSources.PlatformApplicationName));
+        services.AddKeyedSingleton(MiBusDataSources.PublicKey, (provider, _) => MiBusDataSources.Create(
+            provider.GetRequiredService<IConfiguration>().GetConnectionString(MiBusDataSources.PublicKey),
+            MiBusDataSources.PublicKey,
+            MiBusDataSources.PublicApplicationName));
 
         services.AddDbContext<MiBusDbContext>((provider, options) => options
             .UseMiBusNpgsql(provider.GetRequiredKeyedService<NpgsqlDataSource>(MiBusDataSources.AppKey))
@@ -34,6 +39,11 @@ public static class PersistenceServiceCollectionExtensions
             .UseMiBusNpgsql(provider.GetRequiredKeyedService<NpgsqlDataSource>(MiBusDataSources.PlatformKey))
             .AddInterceptors(provider.GetRequiredService<TimestampsInterceptor>()));
         services.AddScoped<IPlatformDbContext>(provider => provider.GetRequiredService<PlatformDbContext>());
+
+        services.AddDbContext<PublicDbContext>((provider, options) => options
+            .UseMiBusNpgsql(provider.GetRequiredKeyedService<NpgsqlDataSource>(MiBusDataSources.PublicKey))
+            .UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking));
+        services.AddScoped<IPublicDbContext>(provider => provider.GetRequiredService<PublicDbContext>());
 
         return services;
     }

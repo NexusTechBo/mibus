@@ -1,0 +1,54 @@
+// GENERATED CODE - DO NOT MODIFY BY HAND
+
+part of 'public_route_response.dart';
+
+// **************************************************************************
+// JsonSerializableGenerator
+// **************************************************************************
+
+PublicRouteResponse _$PublicRouteResponseFromJson(Map<String, dynamic> json) {
+  $checkKeys(
+    json,
+    requiredKeys: const [
+      'direction',
+      'version',
+      'lengthM',
+      'geometry',
+      'landmarks',
+    ],
+    disallowNullValues: const [
+      'direction',
+      'version',
+      'lengthM',
+      'geometry',
+      'landmarks',
+    ],
+  );
+  return PublicRouteResponse(
+    direction: PublicRouteResponse._read_direction(json['direction']),
+    version: PublicRouteResponse._read_version(json['version']),
+    lengthM: PublicRouteResponse._read_lengthM(json['lengthM']),
+    geometry: LineStringGeometry.fromJson(
+      json['geometry'] as Map<String, dynamic>,
+    ),
+    landmarks: (json['landmarks'] as List<dynamic>)
+        .map((e) => PublicLandmarkResponse.fromJson(e as Map<String, dynamic>))
+        .toList(),
+    additionalProperties:
+        PublicRouteResponse._extras(json, 'additionalProperties') == null
+        ? const {}
+        : PublicRouteResponse._readExtras(
+            PublicRouteResponse._extras(json, 'additionalProperties'),
+          ),
+  );
+}
+
+Map<String, dynamic> _$PublicRouteResponseToJson(
+  PublicRouteResponse instance,
+) => <String, dynamic>{
+  'direction': ?PublicRouteResponse._write_direction(instance.direction),
+  'version': ?PublicRouteResponse._write_version(instance.version),
+  'lengthM': ?PublicRouteResponse._write_lengthM(instance.lengthM),
+  'geometry': instance.geometry.toJson(),
+  'landmarks': instance.landmarks.map((e) => e.toJson()).toList(),
+};

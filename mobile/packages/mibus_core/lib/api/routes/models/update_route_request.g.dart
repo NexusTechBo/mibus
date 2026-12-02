@@ -1,0 +1,35 @@
+// GENERATED CODE - DO NOT MODIFY BY HAND
+
+part of 'update_route_request.dart';
+
+// **************************************************************************
+// JsonSerializableGenerator
+// **************************************************************************
+
+UpdateRouteRequest _$UpdateRouteRequestFromJson(Map<String, dynamic> json) {
+  $checkKeys(
+    json,
+    requiredKeys: const ['geometry'],
+    disallowNullValues: const ['geometry'],
+  );
+  return UpdateRouteRequest(
+    geometry: LineStringInput.fromJson(
+      json['geometry'] as Map<String, dynamic>,
+    ),
+    landmarks: (json['landmarks'] as List<dynamic>?)
+        ?.map((e) => RouteLandmarkInput.fromJson(e as Map<String, dynamic>))
+        .toList(),
+    additionalProperties:
+        UpdateRouteRequest._extras(json, 'additionalProperties') == null
+        ? const {}
+        : UpdateRouteRequest._readExtras(
+            UpdateRouteRequest._extras(json, 'additionalProperties'),
+          ),
+  );
+}
+
+Map<String, dynamic> _$UpdateRouteRequestToJson(UpdateRouteRequest instance) =>
+    <String, dynamic>{
+      'geometry': instance.geometry.toJson(),
+      'landmarks': ?instance.landmarks?.map((e) => e.toJson()).toList(),
+    };

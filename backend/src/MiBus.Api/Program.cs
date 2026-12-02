@@ -6,6 +6,7 @@ using MiBus.Api.Bootstrap;
 using MiBus.Api.Errors;
 using MiBus.Api.Identity;
 using MiBus.Api.OpenApi;
+using MiBus.Api.Public;
 using MiBus.Api.Seeding;
 using MiBus.Api.Tenancy;
 using MiBus.Api.Tracking;
@@ -14,7 +15,9 @@ using MiBus.Application.Identity;
 using MiBus.Application.Identity.Login;
 using MiBus.Application.Identity.Login.Contracts;
 using MiBus.Application.Platform;
+using MiBus.Application.Public;
 using MiBus.Application.Tracking;
+using MiBus.Infrastructure.Geography;
 using MiBus.Infrastructure.Identity;
 using Microsoft.OpenApi;
 
@@ -53,11 +56,14 @@ builder.Services.AddMiBusAuthentication(builder.Environment);
 builder.Services.AddAuthRateLimiting();
 builder.Services.AddTracking(builder.Environment);
 builder.Services.AddTenancyAndPersistence();
+builder.Services.AddGeography();
 builder.Services.AddIdentityLogin();
 builder.Services.AddIdentityInfrastructure();
 builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();
 builder.Services.AddCentralAdministration();
 builder.Services.AddPlatformAdministration();
+builder.Services.AddPublicInformation();
+builder.Services.AddPublicAccess();
 
 if (builder.Environment.IsDevelopment())
 {
@@ -92,6 +98,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseExceptionHandler();
+app.UsePublicCompression();
 
 app.UseStatusCodePages();
 app.UseMiddleware<OriginCheckMiddleware>();
@@ -103,6 +110,7 @@ app.MapHealthChecks("/health");
 app.MapAuthEndpoints();
 app.MapDriverAuthEndpoints();
 app.MapAdministrationEndpoints();
+app.MapPublicEndpoints();
 app.MapHub<TrackingHub>(TrackingHub.Path);
 
 if (app.Environment.IsDevelopment())

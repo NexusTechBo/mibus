@@ -24,7 +24,8 @@ internal sealed class ManualTimeProvider(DateTimeOffset now) : TimeProvider
 internal sealed class IdentityApiFactory(
     PostgresFixture database,
     string environment = "Development",
-    int loginPermitsPerMinute = 10_000) : WebApplicationFactory<Program>
+    int loginPermitsPerMinute = 10_000,
+    IReadOnlyDictionary<string, string>? settings = null) : WebApplicationFactory<Program>
 {
     public const string PanelOrigin = "http://localhost:4200";
 
@@ -37,6 +38,7 @@ internal sealed class IdentityApiFactory(
         builder.UseEnvironment(environment);
         builder.UseSetting("ConnectionStrings:App", database.AppConnectionString);
         builder.UseSetting("ConnectionStrings:Platform", database.PlatformConnectionString);
+        builder.UseSetting("ConnectionStrings:Public", database.PublicConnectionString);
         builder.UseSetting("Auth:Jwt:SigningKey", TestKeys.JwtSigningKey);
         builder.UseSetting("Auth:TotpEncryptionKey", TestKeys.TotpEncryptionKey);
         builder.UseSetting("Auth:AllowedOrigins:0", PanelOrigin);
@@ -45,6 +47,11 @@ internal sealed class IdentityApiFactory(
         {
             builder.UseSetting("Poc:Devices:0:Token", PocData.Bus1Token);
             builder.UseSetting("Poc:Devices:1:Token", PocData.Bus2Token);
+        }
+
+        foreach (var (key, value) in settings ?? new Dictionary<string, string>())
+        {
+            builder.UseSetting(key, value);
         }
 
         builder.ConfigureTestServices(services =>

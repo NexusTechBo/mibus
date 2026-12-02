@@ -1,0 +1,206 @@
+using MiBus.Infrastructure.Persistence;
+using MiBus.IntegrationTests.Database;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+
+namespace MiBus.IntegrationTests.Persistence;
+
+public sealed class PublicCatalogTests(PostgresFixture database)
+{
+    private static readonly string[] TenantTables =
+        ["audit_logs", "buses", "drivers", "lines", "owners", "route_landmarks", "routes", "tenants", "users"];
+
+    private static readonly string[] PlatformOnlyTables = ["refresh_tokens", "user_recovery_codes"];
+
+    private static readonly string[] SystemTables = ["__EFMigrationsHistory", "spatial_ref_sys"];
+
+    private static readonly string[] PublicReadTables = ["lines", "route_landmarks", "routes", "tenants"];
+
+    private static readonly string[] ExpectedPublicPolicies =
+    [
+        "lines|public_read|SELECT|mibus_public|(active AND (EXISTS ( SELECT 1 FROM tenants t WHERE (t.id = lines.tenant_id))))|",
+        "route_landmarks|public_read|SELECT|mibus_public|(EXISTS ( SELECT 1 FROM routes r WHERE (r.id = route_landmarks.route_id)))|",
+        "routes|public_read|SELECT|mibus_public|(((status)::text = 'Published'::text) AND (EXISTS ( SELECT 1 FROM lines l WHERE (l.id = routes.line_id))))|",
+        "tenants|public_read|SELECT|mibus_public|((status)::text = 'Active'::text)|",
+    ];
+
+    private static readonly Dictionary<string, string> ExpectedReadableColumns = new(StringComparer.Ordinal)
+    {
+        ["lines"] = "active,code,color,id,name,tenant_id",
+        ["route_landmarks"] = "geom,id,name,progress_m,route_id",
+        ["routes"] = "direction,display_geom,id,length_m,line_id,published_at,version",
+        ["spatial_ref_sys"] = "auth_name,auth_srid,proj4text,srid,srtext",
+        ["tenants"] = "id,name",
+    };
+
+    private readonly CancellationToken _ct = TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task EveryTableInPublic_IsATenantPlatformOrSystemTable()
+    {
+        await using var command = database.Admin.CreateCommand("""
+            SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'm', 'f')
+            ORDER BY c.relname COLLATE "C"
+            """);
+
+        var tables = await ReadStringsAsync(command);
+
+        Assert.Equal([.. TenantTables.Concat(PlatformOnlyTables).Concat(SystemTables).Order(StringComparer.Ordinal)], tables);
+    }
+
+    [Fact]
+    public async Task TenantTables_AreExactlyTheTablesWithTenantId_AndAllHaveForcedRlsWithAnAppPolicy()
+    {
+        await using var command = database.Admin.CreateCommand("""
+            SELECT c.relname,
+                   c.relrowsecurity AND c.relforcerowsecurity,
+                   EXISTS (SELECT 1 FROM pg_policies p WHERE p.schemaname = 'public' AND p.tablename = c.relname
+                           AND p.roles = ARRAY['mibus_app']::name[])
+            FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT (c.relname = ANY (@platform_only))
+              AND (c.relname = 'tenants' OR EXISTS (SELECT 1 FROM pg_attribute a
+                   WHERE a.attrelid = c.oid AND a.attname = 'tenant_id' AND NOT a.attisdropped))
+            ORDER BY c.relname COLLATE "C"
+            """);
+        command.Parameters.AddWithValue("platform_only", PlatformOnlyTables);
+        var tables = new List<string>();
+        await using var reader = await command.ExecuteReaderAsync(_ct);
+        while (await reader.ReadAsync(_ct))
+        {
+            var table = reader.GetString(0);
+            tables.Add(table);
+            Assert.True(reader.GetBoolean(1), $"{table} no tiene RLS habilitada y forzada.");
+            Assert.True(reader.GetBoolean(2), $"{table} no tiene una política para mibus_app.");
+        }
+
+        Assert.Equal(TenantTables, tables);
+    }
+
+    [Fact]
+    public async Task PublicPolicies_AreExactlySelectOnlyForThePublicRole()
+    {
+        await using var command = database.Admin.CreateCommand("""
+            SELECT tablename || '|' || policyname || '|' || cmd || '|' || array_to_string(roles, ',') || '|'
+                   || regexp_replace(coalesce(qual, ''), '\s+', ' ', 'g') || '|' || coalesce(with_check, '')
+            FROM pg_policies
+            WHERE schemaname = 'public' AND (roles && ARRAY['mibus_public']::name[] OR policyname = 'public_read')
+            ORDER BY tablename COLLATE "C", policyname
+            """);
+
+        Assert.Equal(ExpectedPublicPolicies, await ReadStringsAsync(command));
+    }
+
+    [Fact]
+    public async Task PublicRole_ReadsExactlyThePublicColumns()
+    {
+        await using var command = database.Admin.CreateCommand("""
+            SELECT c.relname, string_agg(a.attname, ',' ORDER BY a.attname COLLATE "C")
+            FROM pg_attribute a
+            JOIN pg_class c ON c.oid = a.attrelid
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'm') AND a.attnum > 0 AND NOT a.attisdropped
+              AND has_column_privilege('mibus_public', c.oid, a.attnum, 'SELECT')
+            GROUP BY c.relname
+            ORDER BY c.relname COLLATE "C"
+            """);
+        var readable = new Dictionary<string, string>(StringComparer.Ordinal);
+        await using (var reader = await command.ExecuteReaderAsync(_ct))
+        {
+            while (await reader.ReadAsync(_ct))
+            {
+                readable[reader.GetString(0)] = reader.GetString(1);
+            }
+        }
+
+        Assert.Equal(ExpectedReadableColumns, readable);
+    }
+
+    [Fact]
+    public async Task PublicRole_HasNoWritePrivilegesAnywhere()
+    {
+        await using var command = database.Admin.CreateCommand("""
+            SELECT n.nspname || '.' || c.relname
+            FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE c.relkind IN ('r', 'p', 'v', 'm', 'S')
+              AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
+              AND (has_table_privilege('mibus_public', c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
+                   OR has_any_column_privilege('mibus_public', c.oid, 'INSERT, UPDATE, REFERENCES'))
+            ORDER BY 1
+            """);
+
+        Assert.Empty(await ReadStringsAsync(command));
+    }
+
+    [Fact]
+    public async Task PublicReadTables_AreTheOnlyTablesWithPublicPolicies()
+    {
+        await using var command = database.Admin.CreateCommand("""
+            SELECT DISTINCT tablename FROM pg_policies
+            WHERE schemaname = 'public' AND 'mibus_public' = ANY (roles)
+            ORDER BY tablename
+            """);
+
+        Assert.Equal(PublicReadTables, await ReadStringsAsync(command));
+    }
+
+    [Theory]
+    [InlineData("SELECT count(*) FROM buses")]
+    [InlineData("SELECT count(*) FROM drivers")]
+    [InlineData("SELECT count(*) FROM owners")]
+    [InlineData("SELECT count(*) FROM users")]
+    [InlineData("SELECT count(*) FROM audit_logs")]
+    [InlineData("SELECT count(*) FROM refresh_tokens")]
+    [InlineData("SELECT count(*) FROM user_recovery_codes")]
+    [InlineData("SELECT count(*) FROM \"__EFMigrationsHistory\"")]
+    [InlineData("SELECT published_by FROM routes")]
+    [InlineData("SELECT geom FROM routes")]
+    [InlineData("SELECT status FROM tenants")]
+    [InlineData("SELECT slug FROM tenants")]
+    [InlineData("SELECT tenant_id FROM route_landmarks")]
+    public async Task PublicRole_ReadingPrivateData_IsDenied(string sql)
+    {
+        await using var connection = await database.OpenPublicConnectionAsync(_ct);
+        await using var command = new NpgsqlCommand(sql, connection);
+
+        var error = await Assert.ThrowsAsync<PostgresException>(() => command.ExecuteScalarAsync(_ct));
+
+        Assert.Equal("42501", error.SqlState);
+    }
+
+    [Fact]
+    public async Task PublicDbContext_MapsOnlyColumnsThePublicRoleCanRead()
+    {
+        await using var services = database.CreateServices();
+        await using var scope = services.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<PublicDbContext>();
+
+        var mapped = PublicDbContext.MappedColumns(context);
+
+        Assert.Equal(PublicReadTables, mapped.Keys.Order(StringComparer.Ordinal));
+        foreach (var (table, columns) in mapped)
+        {
+            var readable = ExpectedReadableColumns[table].Split(',');
+            Assert.All(columns, column => Assert.Contains(column, readable));
+        }
+
+        Assert.Throws<InvalidOperationException>(() => context.SaveChanges());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => context.SaveChangesAsync(_ct));
+        Assert.Equal(
+            "mibus-public",
+            new NpgsqlConnectionStringBuilder(context.Database.GetDbConnection().ConnectionString).ApplicationName);
+    }
+
+    private async Task<List<string>> ReadStringsAsync(NpgsqlCommand command)
+    {
+        var values = new List<string>();
+        await using var reader = await command.ExecuteReaderAsync(_ct);
+        while (await reader.ReadAsync(_ct))
+        {
+            values.Add(reader.GetString(0));
+        }
+
+        return values;
+    }
+}

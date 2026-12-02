@@ -98,6 +98,9 @@ internal static class UniqueConstraints
         ["ix_users_email"] = ("email", "Ese correo ya está registrado."),
         ["ix_lines_tenant_id_code"] = ("code", "Ya existe una línea con ese código."),
         ["ix_tenants_slug"] = ("slug", "Ya existe una central con ese identificador."),
+        ["ix_routes_line_id_direction_draft"] = ("direction", "Ya existe un borrador de ruta para esta línea y sentido."),
+        ["ix_routes_line_id_direction_published"] = ("direction", "Otra persona publicó una ruta para esta línea y sentido al mismo tiempo."),
+        ["ix_routes_line_id_direction_version"] = ("direction", "Otra persona creó una versión de esta ruta al mismo tiempo. Vuelva a intentar."),
     };
 
     public static (string? Field, string Message) Describe(string? constraintName) =>
