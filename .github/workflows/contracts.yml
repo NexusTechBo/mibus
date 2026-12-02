@@ -12,6 +12,8 @@ on:
       - 'frontend/ng-openapi-gen.json'
       - 'mobile/packages/mibus_core/**'
       - 'mobile/pubspec.lock'
+      - 'mobile/pubspec.yaml'
+      - 'frontend/.nvmrc'
       - 'global.json'
       - '.github/workflows/contracts.yml'
   pull_request:
@@ -24,6 +26,8 @@ on:
       - 'frontend/ng-openapi-gen.json'
       - 'mobile/packages/mibus_core/**'
       - 'mobile/pubspec.lock'
+      - 'mobile/pubspec.yaml'
+      - 'frontend/.nvmrc'
       - 'global.json'
       - '.github/workflows/contracts.yml'
 
