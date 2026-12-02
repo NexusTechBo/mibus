@@ -77,7 +77,8 @@ dotnet ef migrations add <Nombre> --project backend/src/MiBus.Infrastructure --s
 
 # Backend
 dotnet build backend/MiBus.slnx
-dotnet run --project backend/src/MiBus.Api -- seed     # datos de prueba (solo Development, idempotente); credenciales en docs/02 → Datos de desarrollo
+dotnet run --project backend/src/MiBus.Api -- seed     # datos de prueba (solo Development y base local; requiere ConnectionStrings__Migrator; idempotente); credenciales en docs/02 → Datos de desarrollo
+dotnet run --project backend/src/MiBus.Api -- create-platform-admin --email <correo> --name "<nombre>"   # despliegue: crea un PlatformAdmin (requiere ConnectionStrings__Migrator)
 dotnet test backend/MiBus.slnx                        # requiere Docker (Testcontainers)
 dotnet format backend/MiBus.slnx --verify-no-changes
 dotnet run --project backend/src/MiBus.Api            # http://localhost:5080 (/health, /openapi/v1.json)

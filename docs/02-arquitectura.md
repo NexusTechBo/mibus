@@ -37,9 +37,9 @@ Un solo backend .NET desplegado en **dos procesos** (`Api` y `Worker`). Sin micr
 
   | Rol | Uso |
   |---|---|
-  | `mibus_migrator` | Dueño de las tablas; solo aplica migraciones. La API nunca lo usa. `FORCE` hace que RLS le aplique igual. |
+  | `mibus_migrator` | Dueño de las tablas; aplica migraciones y **crea PlatformAdmins** (políticas `migrator_platform_admin_insert/select`, limitadas a `role = 'PlatformAdmin' AND tenant_id IS NULL`) con el comando de despliegue `-- create-platform-admin`, vía `PlatformBootstrapDbContext` (solo `Application/Platform/Bootstrap`). La API en ejecución nunca lo usa. `FORCE` hace que RLS le aplique igual. |
   | `mibus_app` | Requests con tenant (`MiBusDbContext`). Grants DML por tabla desde la migración; sin `CREATE`. |
-  | `mibus_platform` | Login y gestión de centrales (`PlatformDbContext`, sin filtros, `Application Name=mibus-platform`). Políticas `USING (true)` solo sobre `tenants`, `users`, `drivers`, `refresh_tokens`, `user_recovery_codes`, `INSERT` en `tenants` y `users` (alta de centrales y su admin) y `INSERT` en `audit_logs`; `UPDATE` **por columna** (nunca `id`, `tenant_id`, `role` ni `email`); **sin acceso a `buses`, `owners` ni `lines`**. Solo lo pueden usar `Application/Platform` y `Application/Identity/Login` (prueba de arquitectura). |
+  | `mibus_platform` | Login y gestión de centrales (`PlatformDbContext`, sin filtros, `Application Name=mibus-platform`). Políticas `USING (true)` solo sobre `tenants`, `users`, `drivers`, `refresh_tokens`, `user_recovery_codes`, `INSERT` en `tenants` (solo `status = 'Active'`) y en `users` (**nunca PlatformAdmin**: `role <> 'PlatformAdmin' AND tenant_id IS NOT NULL`) para el alta de centrales y su admin, e `INSERT` en `audit_logs`; `UPDATE` **por columna** (nunca `id`, `tenant_id`, `role` ni `email`); **sin acceso a `buses`, `owners` ni `lines`**. Solo lo pueden usar `Application/Platform` y `Application/Identity/Login` (prueba de arquitectura). |
 
 - **Reglas de conexión:** solo el pool de sesión de Npgsql. **Prohibidos `No Reset On Close` y `Multiplexing`** (la fuente de datos los rechaza): con ellos el `app.tenant_id` de un request puede quedar en la conexión del siguiente. Lo mismo con poolers externos en modo transacción (pgBouncer, RDS Proxy): no usarlos sin rediseñar cómo se fija el tenant.
 - **Riesgo residual conocido:** cualquier rol puede ejecutar `set_config('app.tenant_id', ...)`; una inyección SQL anularía las dos barreras. Mitigación: SQL crudo solo parametrizado/interpolado en `Infrastructure` (prueba de arquitectura que prohíbe `FromSqlRaw`/`ExecuteSqlRaw`/`SqlQueryRaw`, e `IgnoreQueryFilters` fuera de plataforma).
@@ -166,11 +166,11 @@ Roles: `PlatformAdmin`, `TenantAdmin`, `TenantOperator`, `Driver`. Autorización
 - **Riesgos aceptados:** (1) el `deviceId` lo declara el cliente y no prueba posesión del celular: quien robe un refresh recién rotado y conozca el `deviceId` puede aprovechar la gracia de 2 min o la confianza en el primer uso; si hace falta, en el Hito 5 se puede sumar un secreto de dispositivo en el Keystore de Android. (2) Hay una señal de tiempo débil para enumerar correos o CI (una cuenta existente hace más trabajo que una inexistente). (3) `refresh_tokens` crece sin límite: su limpieza es una tarea del Worker (Hito 4). (4) El panel debe tener un solo refresh en curso compartido entre peticiones (Hito 7).
 - **Administración (Hito 2c):** el CRUD de la central (`/admin/*`) usa `MiBusDbContext` (`mibus_app`, filtro + RLS): un recurso de otra central responde **404**. Las lecturas de flota y líneas admiten `TenantStaff`; las mutaciones y **todo `/admin/users`** exigen `TenantAdmin` (el operador no ve usuarios, como dice `04-panel-web.md`). `/platform/tenants*` exige `Platform` y usa `PlatformDbContext`. `POST /admin/users/{id}/reset-access` también corre como plataforma (borra los códigos de recuperación, tabla exclusiva de `mibus_platform`), filtrando explícitamente por el `tenant_id` del claim y excluyendo PlatformAdmins.
 - **Credenciales mostradas una sola vez:** el PIN del chofer (6 dígitos, RNG criptográfico) al crearlo o restablecerlo y la contraseña temporal del usuario al crearlo o restablecer su acceso. Nunca se guardan en claro ni en la auditoría.
-- **Riesgos aceptados de administración:** (1) al deshabilitar, degradar, restablecer el acceso o suspender una central, el access token vigente sigue valiendo hasta 15 min (el refresh se corta de inmediato). (2) La regla "no quitar al último TenantAdmin" tiene una carrera posible (dos admins que se deshabilitan entre sí a la vez); se recupera con `POST /platform/tenants/{id}/admins`.
+- **Riesgos aceptados de administración:** (1) al deshabilitar, degradar, restablecer el acceso o suspender una central, el access token vigente sigue valiendo hasta 15 min (el refresh se corta de inmediato). (2) La regla "no quitar al último TenantAdmin" tiene una carrera posible (dos admins que se deshabilitan entre sí a la vez); se recupera con `POST /platform/tenants/{id}/admins`. (3) El correo y la placa son únicos globales: el 409 `duplicate` revela que un correo o una placa existen en otra central (la placa es pública; el correo solo lo prueba un TenantAdmin).
 - **Hub y PoC:** en Development, un token con forma de JWT va al esquema `Bearer` y cualquier otro a `PocDevice`; fuera de Development solo `Bearer`. Un JWT de chofer se autentica en el hub, pero `SendPositions` sigue usando los claims de la PoC hasta el Hito 4.
 
 ### Datos de desarrollo (seed)
-`dotnet run --project backend/src/MiBus.Api -- seed` (solo Development; idempotente; con los ids de la PoC del Hito 1). Credenciales **solo de desarrollo**:
+`dotnet run --project backend/src/MiBus.Api -- seed` (solo Development, **solo contra una base local** y con `ConnectionStrings__Migrator` definida, porque crea su PlatformAdmin por el mismo camino que `create-platform-admin`; idempotente; con los ids de la PoC del Hito 1). Credenciales **solo de desarrollo**:
 
 | Rol | Acceso | TOTP |
 |---|---|---|
@@ -202,7 +202,7 @@ Central `central-prueba` (`…0001`), línea 105 (`…0105`), buses `…b001` (i
 | Panel | CRUD `/admin/buses`, `/admin/drivers` (incluye `pin/reset` y `device/unlink`), `/admin/owners`, `/admin/lines` (Hito 2c) · `/admin/routes` y `/admin/zones` (GeoJSON) · `/admin/fares` (borrador, publicar, versiones) · `/admin/shifts` · `GET /admin/live` · `/admin/alerts` · `/admin/reports/operations` · `/admin/users` |
 | Plataforma | `/platform/tenants` (alta con primer admin, suspensión, `/{id}/admins`) |
 
-Listados paginados con `page`/`pageSize` (máximo 100) y respuesta `PagedResult<T>{items, total, page, pageSize}`; filtro `q` en todos.
+Listados paginados con `page` (máximo 10 000)/`pageSize` (máximo 100) y respuesta `PagedResult<T>{items, total, page, pageSize}`; filtro `q` en todos.
 
 ## Operación
 - Logs estructurados (Serilog) con `TenantId`, `BusId`, `ShiftId`.
