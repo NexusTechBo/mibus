@@ -25,6 +25,8 @@ public sealed class TrackingHub(
 
     public const string InvalidBatchPrefix = "invalid-batch: ";
 
+    public const string NoActiveShiftPrefix = "no-active-shift: ";
+
     public async Task<IReadOnlyList<BusMoved>> JoinLine(Guid lineId, Direction direction)
     {
         EnsureDefined(direction);
@@ -42,12 +44,19 @@ public sealed class TrackingHub(
     [Authorize(Policy = DriverClaims.DriverPolicy)]
     public async Task<PositionBatchResult> SendPositions(JsonElement batch)
     {
-        if (!Context.User.TryGetPositionSender(out var sender))
+        if (!Context.User.TryGetDriverIdentity(out var driver))
         {
             throw new InvalidOperationException("El usuario autenticado no tiene los claims de chofer esperados.");
         }
 
-        var outcome = await ingestion.IngestAsync(sender, Deserialize(batch), PositionTransport.Hub, Context.ConnectionAborted);
+        var outcome = await ingestion.IngestAsync(driver, Deserialize(batch), PositionTransport.Hub, Context.ConnectionAborted);
+        if (outcome.NoActiveShift)
+        {
+            throw new HubException(
+                $"{NoActiveShiftPrefix}No tiene un turno activo. Inicie un turno para compartir su ubicación; " +
+                "las posiciones de este lote se descartan.");
+        }
+
         if (!outcome.IsValid)
         {
             var details = string.Join(" ", outcome.Errors.SelectMany(error => error.Value));

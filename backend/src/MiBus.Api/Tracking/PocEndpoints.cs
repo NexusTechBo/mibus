@@ -44,13 +44,15 @@ internal static class PocEndpoints
     {
         var csv = new StringBuilder();
         csv.AppendLine(
-            "receivedAt,busId,transport,sessionId,seq,recordedAt,lat,lng,accuracyM,speedKmh,heading,outcome,broadcast,sanitizedFields,latencyMs");
+            "receivedAt,busId,shiftId,direction,transport,sessionId,seq,recordedAt,lat,lng,accuracyM,speedKmh,heading,outcome,broadcast," +
+            "sanitizedFields,latencyMs");
 
         foreach (var entry in entries)
         {
             csv.AppendLine(string.Create(
                 CultureInfo.InvariantCulture,
-                $"{entry.ReceivedAt:O},{entry.BusId},{entry.Transport},{entry.SessionId},{entry.Seq},{entry.RecordedAt:O}," +
+                $"{entry.ReceivedAt:O},{entry.BusId},{entry.ShiftId},{entry.Direction},{entry.Transport},{entry.SessionId},{entry.Seq}," +
+                $"{entry.RecordedAt:O}," +
                 $"{entry.Lat},{entry.Lng},{entry.AccuracyM},{entry.SpeedKmh},{entry.Heading},{entry.Outcome}," +
                 $"{(entry.Broadcast ? "true" : "false")},{entry.SanitizedFields},{(entry.ReceivedAt - entry.RecordedAt).TotalMilliseconds}"));
         }

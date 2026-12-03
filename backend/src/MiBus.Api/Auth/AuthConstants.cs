@@ -22,7 +22,6 @@ internal static class AuthAudiences
 
 internal static class AuthSchemes
 {
-    public const string Default = "MiBus";
     public const string Bearer = "Bearer";
 }
 

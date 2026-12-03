@@ -1,0 +1,254 @@
+using MiBus.Application.Common;
+using MiBus.Application.Identity;
+using MiBus.Application.Persistence;
+using MiBus.Application.Tracking.Ingestion;
+using MiBus.Domain.Fleet;
+using MiBus.Domain.Shifts;
+using Microsoft.EntityFrameworkCore;
+
+namespace MiBus.Application.Shifts;
+
+public sealed class DriverShiftService(
+    IAppDbContext db,
+    ICurrentDriver currentDriver,
+    ShiftStarter starter,
+    IActiveShiftCache cache,
+    TimeProvider timeProvider)
+{
+    public async Task<DriverAssignmentResponse?> GetAssignmentAsync(CancellationToken cancellationToken)
+    {
+        var driverId = currentDriver.DriverId;
+        var driver = await db.Drivers.AsNoTracking()
+            .Where(d => d.Id == driverId)
+            .Select(d => new { d.FullName, d.LicenseExpiresOn })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (driver is null)
+        {
+            return null;
+        }
+
+        var today = BoliviaTime.Today(timeProvider);
+        var activeShift = await ShiftQueries
+            .DriverShifts(db, OwnShifts().Where(s => s.Status == ShiftStatus.Active))
+            .FirstOrDefaultAsync(cancellationToken);
+        var lastBusId = await OwnShifts()
+            .OrderByDescending(s => s.StartedAt)
+            .Select(s => (Guid?)s.BusId)
+            .FirstOrDefaultAsync(cancellationToken);
+        var suggestedBus = lastBusId is { } busId
+            ? await AvailableBuses(busId, code: null).FirstOrDefaultAsync(cancellationToken)
+            : null;
+
+        return new DriverAssignmentResponse(
+            new AssignedDriverResponse(
+                driver.FullName,
+                driver.LicenseExpiresOn,
+                Driver.IsLicenseExpiringSoon(driver.LicenseExpiresOn, today),
+                Driver.IsLicenseExpired(driver.LicenseExpiresOn, today)),
+            activeShift,
+            suggestedBus);
+    }
+
+    public Task<PagedResult<DriverBusOptionResponse>> ListBusesAsync(string? q, PageRequest page, CancellationToken cancellationToken)
+    {
+        var term = RequestErrors.SearchTerm(q);
+        return AvailableBuses(busId: null, term is null ? null : RequestErrors.CompactCode(term))
+            .ToPagedResultAsync(page, cancellationToken);
+    }
+
+    public async Task<DriverShiftResponse> StartAsync(StartDriverShiftRequest request, CancellationToken cancellationToken)
+    {
+        var shiftId = await starter.StartAsync(
+            new ShiftOpening(currentDriver.DriverId, request.BusId, request.Direction, request.Takeover, OpenedByUserId: null),
+            cancellationToken);
+        return (await GetAsync(shiftId, cancellationToken))!;
+    }
+
+    public Task<DriverShiftResponse?> GetAsync(Guid id, CancellationToken cancellationToken) =>
+        ShiftQueries.DriverShifts(db, OwnShifts().Where(s => s.Id == id)).SingleOrDefaultAsync(cancellationToken);
+
+    public async Task<DriverShiftResponse?> SwitchDirectionAsync(
+        Guid id,
+        SwitchDirectionRequest request,
+        CancellationToken cancellationToken)
+    {
+        var shift = await db.Shifts
+            .Include(s => s.Trips)
+            .SingleOrDefaultAsync(s => s.Id == id && s.DriverId == currentDriver.DriverId, cancellationToken);
+        if (shift is null)
+        {
+            return null;
+        }
+
+        if (!shift.IsActive)
+        {
+            throw ShiftRuleException.ShiftClosed();
+        }
+
+        if (shift.CurrentTrip?.Direction != request.Direction)
+        {
+            var routeId = await ShiftQueries.PublishedRouteAsync(db, shift.LineId, request.Direction, cancellationToken)
+                ?? throw ShiftRuleException.NoPublishedRoute(request.Direction);
+            shift.SwitchDirection(request.Direction, routeId, timeProvider.GetUtcNow());
+            db.Entry(shift).Property(s => s.UpdatedAt).IsModified = true;
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException)
+            {
+                if (!await IsAlreadyInDirectionAsync(id, request, cancellationToken))
+                {
+                    throw;
+                }
+            }
+
+            cache.Invalidate(shift.DriverId);
+        }
+
+        return await GetAsync(id, cancellationToken);
+    }
+
+    public async Task<DriverShiftResponse?> EndAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var shift = await db.Shifts
+            .Include(s => s.Trips)
+            .SingleOrDefaultAsync(s => s.Id == id && s.DriverId == currentDriver.DriverId, cancellationToken);
+        if (shift is null)
+        {
+            return null;
+        }
+
+        if (shift.End(timeProvider.GetUtcNow()))
+        {
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+            }
+
+            cache.Invalidate(shift.DriverId);
+        }
+
+        return await GetAsync(id, cancellationToken);
+    }
+
+    public async Task<DriverShiftHistoryResponse> GetHistoryAsync(
+        ShiftPeriod period,
+        PageRequest page,
+        CancellationToken cancellationToken)
+    {
+        if (!Enum.IsDefined(period))
+        {
+            throw RequestErrors.Invalid("period", "El período no es válido. Use today, week o month.");
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var today = BoliviaTime.Today(timeProvider);
+        var firstDay = period switch
+        {
+            ShiftPeriod.Week => today.AddDays(-(((int)today.DayOfWeek + 6) % 7)),
+            ShiftPeriod.Month => new DateOnly(today.Year, today.Month, 1),
+            _ => today,
+        };
+        var from = BoliviaTime.StartOfDay(firstDay);
+        var inPeriod = OwnShifts().Where(s => s.StartedAt >= from);
+
+        var rows = await inPeriod
+            .Select(s => new
+            {
+                s.StartedAt,
+                s.EndedAt,
+                Trips = s.Trips.Count(),
+                DistanceM = s.Trips.Sum(t => t.DistanceM),
+            })
+            .ToListAsync(cancellationToken);
+        var totalDistance = rows.Sum(r => r.DistanceM);
+        var totals = new DriverShiftTotalsResponse(
+            rows.Count,
+            rows.Sum(r => r.Trips),
+            rows.Sum(r => Minutes(r.StartedAt, r.EndedAt, now)),
+            totalDistance is > 0 ? Kilometers(totalDistance) : null);
+
+        var shifts = await (
+                from shift in inPeriod
+                join bus in db.Buses on shift.BusId equals bus.Id
+                join line in db.Lines on shift.LineId equals line.Id
+                orderby shift.StartedAt descending, shift.Id descending
+                select new
+                {
+                    shift.Id,
+                    shift.Status,
+                    Bus = new ShiftBusResponse(bus.Id, bus.InternalNumber, bus.Plate),
+                    Line = new ShiftLineResponse(line.Id, line.Code, line.Name),
+                    shift.StartedAt,
+                    shift.EndedAt,
+                    Trips = shift.Trips.Count(),
+                    DistanceM = shift.Trips.Sum(t => t.DistanceM),
+                })
+            .ToPagedResultAsync(page, cancellationToken);
+
+        return new DriverShiftHistoryResponse(
+            period,
+            from,
+            totals,
+            new PagedResult<DriverShiftSummaryResponse>(
+                [.. shifts.Items.Select(s => new DriverShiftSummaryResponse(
+                    s.Id,
+                    s.Status,
+                    s.Bus,
+                    s.Line,
+                    s.StartedAt,
+                    s.EndedAt,
+                    s.Trips,
+                    Minutes(s.StartedAt, s.EndedAt, now),
+                    s.DistanceM is > 0 ? Kilometers(s.DistanceM) : null))],
+                shifts.Total,
+                shifts.Page,
+                shifts.PageSize));
+    }
+
+    private IQueryable<Shift> OwnShifts() =>
+        db.Shifts.AsNoTracking().Where(s => s.DriverId == currentDriver.DriverId);
+
+    private IQueryable<DriverBusOptionResponse> AvailableBuses(Guid? busId, string? code)
+    {
+        var buses =
+            from bus in db.Buses.AsNoTracking()
+            join line in db.Lines on bus.LineId equals line.Id
+            where bus.Status == BusStatus.Active && line.Active
+            select new { Bus = bus, Line = line };
+        if (busId is { } id)
+        {
+            buses = buses.Where(b => b.Bus.Id == id);
+        }
+
+        if (code is not null)
+        {
+            buses = buses.Where(b => b.Bus.Plate.ToLower().Contains(code) || b.Bus.InternalNumber.ToLower().Contains(code));
+        }
+
+        return buses
+            .OrderBy(b => b.Line.Code)
+            .ThenBy(b => b.Bus.InternalNumber)
+            .ThenBy(b => b.Bus.Id)
+            .Select(b => new DriverBusOptionResponse(
+                b.Bus.Id,
+                b.Bus.InternalNumber,
+                b.Bus.Plate,
+                b.Line.Id,
+                b.Line.Code,
+                db.Shifts.Any(s => s.BusId == b.Bus.Id && s.Status == ShiftStatus.Active)));
+    }
+
+    private async Task<bool> IsAlreadyInDirectionAsync(Guid id, SwitchDirectionRequest request, CancellationToken cancellationToken) =>
+        await db.Trips.AsNoTracking()
+            .AnyAsync(t => t.ShiftId == id && t.EndedAt == null && t.Direction == request.Direction, cancellationToken);
+
+    private static int Minutes(DateTimeOffset startedAt, DateTimeOffset? endedAt, DateTimeOffset now) =>
+        (int)Math.Max(0, ((endedAt ?? now) - startedAt).TotalMinutes);
+
+    private static double Kilometers(int? meters) => Math.Round((meters ?? 0) / 1000.0, 1);
+}

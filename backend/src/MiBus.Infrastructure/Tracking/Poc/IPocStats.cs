@@ -18,7 +18,10 @@ public sealed record PocStatsSnapshot(
 public sealed record PocDeviceStats(
     Guid BusId,
     Guid LineId,
-    Direction Direction,
+    Guid DriverId,
+    Guid ShiftId,
+    Direction? Direction,
+    bool ShiftActive,
     PositionTransport Transport,
     long Batches,
     long Received,
@@ -28,6 +31,7 @@ public sealed record PocDeviceStats(
     long RejectedFutureTimestamp,
     long RejectedInvalidCoordinates,
     long RejectedLowAccuracy,
+    long RejectedOutsideShift,
     long Broadcast,
     long SanitizedFields,
     int Gaps,
@@ -42,6 +46,8 @@ public sealed record PocLatencyStats(int Samples, double P50Ms, double P95Ms, do
 public sealed record PocPositionLogEntry(
     DateTimeOffset ReceivedAt,
     Guid BusId,
+    Guid ShiftId,
+    Direction? Direction,
     PositionTransport Transport,
     Guid SessionId,
     long Seq,

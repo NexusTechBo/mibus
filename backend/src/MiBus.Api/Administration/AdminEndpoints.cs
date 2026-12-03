@@ -5,6 +5,7 @@ using MiBus.Api.Identity;
 using MiBus.Api.Organization;
 using MiBus.Api.Platform;
 using MiBus.Api.Routes;
+using MiBus.Api.Shifts;
 using MiBus.Api.Validation;
 using MiBus.Api.Zones;
 
@@ -23,6 +24,7 @@ internal static class AdminEndpoints
         admin.MapRouteEndpoints();
         admin.MapZoneEndpoints();
         admin.MapFareEndpoints();
+        admin.MapShiftEndpoints();
 
         app.MapGroup("/platform").RequireAuthorization(AuthPolicies.Platform).MapTenantEndpoints();
         return app;

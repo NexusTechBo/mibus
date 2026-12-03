@@ -8,6 +8,7 @@ public sealed class Driver : Entity, ITenantOwned
     public const int PinHashMaxLength = 512;
     public const int DeviceIdMaxLength = 128;
     public const int DeviceModelMaxLength = 120;
+    public const int LicenseWarningDays = 30;
 
     private Driver()
     {
@@ -85,7 +86,12 @@ public sealed class Driver : Entity, ITenantOwned
         LicenseExpiresOn = licenseExpiresOn;
     }
 
-    public bool IsLicenseExpired(DateOnly today) => LicenseExpiresOn < today;
+    public bool IsLicenseExpired(DateOnly today) => IsLicenseExpired(LicenseExpiresOn, today);
+
+    public static bool IsLicenseExpired(DateOnly licenseExpiresOn, DateOnly today) => licenseExpiresOn < today;
+
+    public static bool IsLicenseExpiringSoon(DateOnly licenseExpiresOn, DateOnly today) =>
+        licenseExpiresOn <= today.AddDays(LicenseWarningDays);
 
     public void ResetPin(string pinHash)
     {

@@ -27,7 +27,7 @@ public sealed class InMemoryPocStats(
             var key = (batch.Sender.BusId, batch.Transport);
             if (!_devices.TryGetValue(key, out var device))
             {
-                device = new DeviceAccumulator(batch.Sender.LineId, batch.Sender.Direction);
+                device = new DeviceAccumulator();
                 _devices[key] = device;
             }
 
@@ -39,6 +39,8 @@ public sealed class InMemoryPocStats(
                 _log.Enqueue(new PocPositionLogEntry(
                     batch.ReceivedAt,
                     batch.Sender.BusId,
+                    batch.Sender.ShiftId,
+                    processed.Direction,
                     batch.Transport,
                     batch.SessionId,
                     position.Seq,
@@ -92,7 +94,7 @@ public sealed class InMemoryPocStats(
         return sorted[Math.Clamp(rank, 1, sorted.Count) - 1];
     }
 
-    private sealed class DeviceAccumulator(Guid lineId, Direction direction)
+    private sealed class DeviceAccumulator
     {
         private readonly Queue<double> _latenciesMs = new();
         private readonly Queue<DateTimeOffset> _acceptedRecordedAt = new();
@@ -102,7 +104,13 @@ public sealed class InMemoryPocStats(
         private long _rejectedFuture;
         private long _rejectedCoordinates;
         private long _rejectedAccuracy;
+        private long _rejectedOutsideShift;
         private long _broadcast;
+        private Guid _lineId;
+        private Guid _driverId;
+        private Guid _shiftId;
+        private Direction? _direction;
+        private bool _shiftActive;
         private long _sanitizedFields;
         private DateTimeOffset? _lastReceivedAt;
 
@@ -110,6 +118,13 @@ public sealed class InMemoryPocStats(
         {
             _batches++;
             _lastReceivedAt = batch.ReceivedAt;
+            _lineId = batch.Sender.LineId;
+            _driverId = batch.Sender.DriverId;
+            _shiftId = batch.Sender.ShiftId;
+            _shiftActive = batch.ShiftActive;
+            _direction = batch.Positions
+                .Where(p => p.Outcome == PositionOutcome.Accepted && p.Direction is not null)
+                .MaxBy(p => p.Position.RecordedAt)?.Direction ?? _direction;
 
             foreach (var processed in batch.Positions)
             {
@@ -131,6 +146,9 @@ public sealed class InMemoryPocStats(
                         break;
                     case PositionOutcome.RejectedLowAccuracy:
                         _rejectedAccuracy++;
+                        break;
+                    case PositionOutcome.RejectedOutsideShift:
+                        _rejectedOutsideShift++;
                         break;
                 }
 
@@ -164,11 +182,14 @@ public sealed class InMemoryPocStats(
                 }
             }
 
-            var rejected = _rejectedFuture + _rejectedCoordinates + _rejectedAccuracy;
+            var rejected = _rejectedFuture + _rejectedCoordinates + _rejectedAccuracy + _rejectedOutsideShift;
             return new PocDeviceStats(
                 busId,
-                lineId,
-                direction,
+                _lineId,
+                _driverId,
+                _shiftId,
+                _direction,
+                _shiftActive,
                 transport,
                 _batches,
                 _accepted + _duplicates + rejected,
@@ -178,6 +199,7 @@ public sealed class InMemoryPocStats(
                 _rejectedFuture,
                 _rejectedCoordinates,
                 _rejectedAccuracy,
+                _rejectedOutsideShift,
                 _broadcast,
                 _sanitizedFields,
                 gaps,

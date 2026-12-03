@@ -42,7 +42,7 @@ public sealed class DatabaseCatalogTests(PostgresFixture database)
             new HashSet<string>
             {
                 "tenants", "lines", "users", "owners", "buses", "drivers", "audit_logs", "routes", "route_landmarks",
-                "zones", "fare_tables", "fare_categories", "fare_rules",
+                "zones", "fare_tables", "fare_categories", "fare_rules", "shifts", "trips", "occupancy_reports",
             },
             tables.ToHashSet());
     }
@@ -245,11 +245,12 @@ public sealed class DatabaseCatalogTests(PostgresFixture database)
             WHERE n.nspname = 'public'
               AND c.relname IN ('tenants', 'lines', 'users', 'owners', 'buses', 'drivers', 'audit_logs',
                                 'refresh_tokens', 'user_recovery_codes', 'routes', 'route_landmarks',
-                                'zones', 'fare_tables', 'fare_categories', 'fare_rules')
+                                'zones', 'fare_tables', 'fare_categories', 'fare_rules',
+                                'shifts', 'trips', 'occupancy_reports')
               AND pg_get_userbyid(c.relowner) = 'mibus_migrator'
             """);
 
-        Assert.Equal(15L, await command.ExecuteScalarAsync(_ct));
+        Assert.Equal(18L, await command.ExecuteScalarAsync(_ct));
     }
 
     [Fact]

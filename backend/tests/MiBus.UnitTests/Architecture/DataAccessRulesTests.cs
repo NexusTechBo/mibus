@@ -2,6 +2,7 @@ using System.Reflection;
 using MiBus.Application.Platform;
 using MiBus.Application.Platform.Bootstrap;
 using MiBus.Application.Public;
+using MiBus.Application.Tenancy;
 using MiBus.Domain.Identity;
 using MiBus.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -41,6 +42,12 @@ public sealed class DataAccessRulesTests
     ];
 
     private static readonly string[] InterceptorNamespaces = ["MiBus.Infrastructure.Persistence.Interceptors"];
+
+    private static readonly string[] TenantOverrideNamespaces =
+    [
+        "MiBus.Application.Tracking.Ingestion",
+        "MiBus.Worker",
+    ];
 
     private static Assembly Api => Assembly.Load("MiBus.Api");
 
@@ -106,8 +113,21 @@ public sealed class DataAccessRulesTests
     }
 
     [Fact]
+    public void TenantContextOverride_IsOnlyUsedByIngestionAndWorkerJobs()
+    {
+        var offending = FindCallers(
+            TypesIn(Api, Worker, ApplicationLayer, Infrastructure),
+            IsTenantOverride,
+            type => IsInNamespace(type, TenantOverrideNamespaces));
+
+        Assert.Empty(offending);
+    }
+
+    [Fact]
     public void Inspector_DetectsForbiddenUsages()
     {
+        Assert.NotEmpty(FindCallers([typeof(TenantOverrideSample)], IsTenantOverride, _ => false));
+        Assert.Empty(FindCallers([typeof(RawSqlSample)], IsTenantOverride, _ => false));
         Assert.NotEmpty(FindRawSqlIn([typeof(RawSqlSample)], allowedNamespaces: []));
         Assert.NotEmpty(FindCallers([typeof(IgnoreFiltersSample)], IsIgnoreQueryFilters, _ => false));
         Assert.NotEmpty(FindPlatformUsers([typeof(ConstructorSample)]));
@@ -177,6 +197,11 @@ public sealed class DataAccessRulesTests
     private static bool IsIgnoreQueryFilters(MethodBase method) =>
         method.Name == nameof(EntityFrameworkQueryableExtensions.IgnoreQueryFilters) && IsEntityFramework(method);
 
+    private static bool IsTenantOverride(MethodBase method) =>
+        method.Name == nameof(ITenantContextOverride.Override)
+        && method.DeclaringType is { } declaring
+        && typeof(ITenantContextOverride).IsAssignableFrom(declaring);
+
     private static bool IsEntityFramework(MethodBase method) =>
         method.DeclaringType?.Namespace?.StartsWith("Microsoft.EntityFrameworkCore", StringComparison.Ordinal) == true;
 
@@ -223,6 +248,14 @@ public sealed class DataAccessRulesTests
     private sealed class LambdaSample
     {
         public static Delegate Endpoint() => (IPlatformDbContext platform) => platform.Users.Count();
+    }
+
+    private sealed class TenantOverrideSample
+    {
+        public static void Run(ITenantContextOverride tenant, Guid tenantId)
+        {
+            using var scope = tenant.Override(tenantId);
+        }
     }
 
     private sealed class PublicSample

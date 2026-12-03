@@ -24,6 +24,7 @@ internal sealed class DriverConfiguration : IEntityTypeConfiguration<Driver>
         builder.Property(d => d.SecurityStamp).HasMaxLength(SecurityStamp.MaxLength);
         builder.HasTextEnum(d => d.Status, "status");
 
+        builder.HasAlternateKey(d => new { d.TenantId, d.Id });
         builder.HasIndex(d => new { d.TenantId, d.Ci }).IsUnique();
         builder.HasIndex(d => d.DeviceId);
 

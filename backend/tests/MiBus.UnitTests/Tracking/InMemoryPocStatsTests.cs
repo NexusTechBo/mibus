@@ -17,6 +17,7 @@ public sealed class InMemoryPocStatsTests
             transport,
             Guid.NewGuid(),
             receivedAt,
+            true,
             [.. positions.Select(p => new ProcessedPosition(Position(p.Seq, p.RecordedAt), p.Outcome, p.Broadcast))]);
 
     [Fact]
@@ -30,7 +31,8 @@ public sealed class InMemoryPocStatsTests
             (1, Now.AddSeconds(-3), PositionOutcome.Duplicate, false),
             (2, Now.AddSeconds(90), PositionOutcome.RejectedFutureTimestamp, false),
             (3, Now, PositionOutcome.RejectedInvalidCoordinates, false),
-            (4, Now, PositionOutcome.RejectedLowAccuracy, false)));
+            (4, Now, PositionOutcome.RejectedLowAccuracy, false),
+            (6, Now.AddHours(-9), PositionOutcome.RejectedOutsideShift, false)));
         stats.OnBatchProcessed(Processed(PositionTransport.Hub, Now, (5, Now.AddSeconds(-1), PositionOutcome.Accepted, true)));
 
         var device = Assert.Single(stats.GetSnapshot().Devices);
@@ -38,10 +40,12 @@ public sealed class InMemoryPocStatsTests
         Assert.Equal(Bus1.BusId, device.BusId);
         Assert.Equal(PositionTransport.Hub, device.Transport);
         Assert.Equal(2, device.Batches);
-        Assert.Equal(6, device.Received);
+        Assert.Equal(7, device.Received);
         Assert.Equal(2, device.Accepted);
         Assert.Equal(1, device.Duplicates);
-        Assert.Equal(3, device.Rejected);
+        Assert.Equal(4, device.Rejected);
+        Assert.Equal(1, device.RejectedOutsideShift);
+        Assert.Equal((Driver1.DriverId, Shift1.ShiftId, true), (device.DriverId, device.ShiftId, device.ShiftActive));
         Assert.Equal(1, device.RejectedFutureTimestamp);
         Assert.Equal(1, device.RejectedInvalidCoordinates);
         Assert.Equal(1, device.RejectedLowAccuracy);
@@ -97,6 +101,7 @@ public sealed class InMemoryPocStatsTests
             PositionTransport.Hub,
             Guid.NewGuid(),
             Now,
+            true,
             [
                 new ProcessedPosition(Position(1, speedKmh: null, heading: null), PositionOutcome.Accepted, false, 2),
                 new ProcessedPosition(Position(2, speedKmh: null), PositionOutcome.Accepted, true, 1),
@@ -116,6 +121,7 @@ public sealed class InMemoryPocStatsTests
             PositionTransport.Hub,
             Guid.NewGuid(),
             Now,
+            true,
             [new ProcessedPosition(Position(1, speedKmh: null, heading: null), PositionOutcome.Accepted, true)]));
 
         var entry = Assert.Single(stats.GetPositionLog());

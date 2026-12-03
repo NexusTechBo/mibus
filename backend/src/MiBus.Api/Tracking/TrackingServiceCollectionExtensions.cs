@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using FluentValidation;
 using MiBus.Application.Tracking;
 using MiBus.Application.Tracking.Contracts;
+using MiBus.Application.Tracking.Ingestion;
 using MiBus.Infrastructure.Tracking;
 using MiBus.Infrastructure.Tracking.Poc;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -17,6 +18,9 @@ internal static class TrackingServiceCollectionExtensions
         services.AddSingleton<IValidator<PositionBatch>, PositionBatchValidator>();
         services.AddSingleton<ILiveBusStore, InMemoryLiveBusStore>();
         services.AddSingleton<IBusPositionNotifier, SignalRBusPositionNotifier>();
+        services.TryAddSingleton<ActiveShiftCache>();
+        services.TryAddSingleton<IActiveShiftCache>(provider => provider.GetRequiredService<ActiveShiftCache>());
+        services.AddSingleton<IActiveShiftResolver, ActiveShiftResolver>();
         services.AddSingleton<IPositionIngestionService, PositionIngestionService>();
 
         if (environment.IsDevelopment())

@@ -1,6 +1,8 @@
 using FluentValidation;
+using MiBus.Api.Shifts;
 using MiBus.Api.Validation;
 using MiBus.Application.Common;
+using MiBus.Application.Shifts;
 using MiBus.Domain.Common;
 using MiBus.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Diagnostics;
@@ -39,6 +41,7 @@ internal sealed partial class ApiExceptionHandler(
             Status = StatusCodes.Status400BadRequest,
             Title = ValidationFilter<object>.Title,
         },
+        ShiftRuleException rule => ShiftProblems.For(rule),
         ConflictException conflict => Problem(StatusCodes.Status409Conflict, ApiProblems.Conflict, "No se puede completar la operación", conflict.Message),
         DomainException domain => Problem(StatusCodes.Status422UnprocessableEntity, ApiProblems.BusinessRule, "Datos no aceptados", domain.Message),
         DbUpdateConcurrencyException => Problem(
@@ -127,6 +130,10 @@ internal static class UniqueConstraints
         ["ix_fare_tables_line_id_draft"] = ("lineId", "Ya existe un borrador de tarifas para esta línea."),
         ["ix_fare_tables_line_id_version"] = ("lineId", "Otra persona creó una versión de esta tarifa al mismo tiempo. Vuelva a intentar."),
         ["ix_fare_rules_segment_category"] = ("rules", "Otra persona modificó esta tarifa al mismo tiempo. Vuelva a cargarla."),
+        ["ix_shifts_bus_id_active"] = ("busId", "El bus ya tiene un turno activo."),
+        ["ix_shifts_driver_id_active"] = ("driverId", "El chofer ya tiene un turno activo."),
+        ["ix_trips_shift_id_open"] = ("direction", "Otra solicitud cambió el sentido al mismo tiempo. Vuelva a cargar el turno."),
+        ["ix_trips_shift_id_sequence"] = ("direction", "Otra solicitud cambió el sentido al mismo tiempo. Vuelva a cargar el turno."),
     };
 
     public static (string? Field, string Message) Describe(string? constraintName) =>

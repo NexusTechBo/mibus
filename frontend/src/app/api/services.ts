@@ -3,6 +3,7 @@
 
 export { AuthService } from './services/auth.service';
 export { DriverAuthService } from './services/driver-auth.service';
+export { DriverShiftsService } from './services/driver-shifts.service';
 export { LinesService } from './services/lines.service';
 export { OwnersService } from './services/owners.service';
 export { BusesService } from './services/buses.service';
@@ -11,5 +12,6 @@ export { UsersService } from './services/users.service';
 export { RoutesService } from './services/routes.service';
 export { ZonesService } from './services/zones.service';
 export { FaresService } from './services/fares.service';
+export { ShiftsService } from './services/shifts.service';
 export { PlatformTenantsService } from './services/platform-tenants.service';
 export { PublicService } from './services/public.service';

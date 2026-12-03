@@ -7,6 +7,7 @@ using MiBus.Domain.Fares;
 using MiBus.Domain.Fleet;
 using MiBus.Domain.Identity;
 using MiBus.Domain.Routes;
+using MiBus.Domain.Shifts;
 using MiBus.Domain.Tenancy;
 using MiBus.Domain.Zones;
 using MiBus.Infrastructure.Persistence.Configurations;
@@ -44,6 +45,12 @@ public sealed class MiBusDbContext(DbContextOptions<MiBusDbContext> options, ITe
 
     public DbSet<FareRule> FareRules => Set<FareRule>();
 
+    public DbSet<Shift> Shifts => Set<Shift>();
+
+    public DbSet<Trip> Trips => Set<Trip>();
+
+    public DbSet<OccupancyReport> OccupancyReports => Set<OccupancyReport>();
+
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
     public Guid? CurrentTenantId => tenantContext.IsResolved ? tenantContext.TenantId : null;
@@ -69,6 +76,9 @@ public sealed class MiBusDbContext(DbContextOptions<MiBusDbContext> options, ITe
         modelBuilder.ApplyConfiguration(new FareTableConfiguration());
         modelBuilder.ApplyConfiguration(new FareCategoryConfiguration());
         modelBuilder.ApplyConfiguration(new FareRuleConfiguration());
+        modelBuilder.ApplyConfiguration(new ShiftConfiguration());
+        modelBuilder.ApplyConfiguration(new TripConfiguration());
+        modelBuilder.ApplyConfiguration(new OccupancyReportConfiguration());
 
         foreach (var entityType in modelBuilder.Model.GetEntityTypes().ToList())
         {

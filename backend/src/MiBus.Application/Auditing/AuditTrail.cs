@@ -10,6 +10,9 @@ public static class AuditTrail
     public static AuditLog BySystem(string action, string entity, Guid entityId, object? data = null, Guid? tenantId = null) =>
         AuditLog.Record(ActorType.System, null, action, entity, entityId, data is null ? null : JsonSerializer.Serialize(data, Json), tenantId);
 
+    public static AuditLog ByDriver(Guid driverId, string action, string entity, Guid entityId, object? data = null) =>
+        AuditLog.Record(ActorType.Driver, driverId, action, entity, entityId, data is null ? null : JsonSerializer.Serialize(data, Json));
+
     public static AuditLog ByUser(Guid actorId, string action, string entity, Guid entityId, object? data = null, Guid? tenantId = null) =>
         AuditLog.Record(ActorType.User, actorId, action, entity, entityId, data is null ? null : JsonSerializer.Serialize(data, Json), tenantId);
 }
@@ -23,6 +26,7 @@ public static class AuditEntities
     public const string Route = "route";
     public const string Zone = "zone";
     public const string FareTable = "fare_table";
+    public const string Shift = "shift";
 }
 
 public static class AuditActions
@@ -59,4 +63,8 @@ public static class AuditActions
 
     public const string FareTablePublished = "fare_table.published";
     public const string FareTableArchived = "fare_table.archived";
+
+    public const string ShiftCreatedByCentral = "shift.created_by_central";
+    public const string ShiftForceClosed = "shift.force_closed";
+    public const string ShiftTakenOver = "shift.taken_over";
 }

@@ -2,7 +2,7 @@
 
 import 'package:json_annotation/json_annotation.dart';
 
-import 'direction.dart';
+import '../../driver_shifts/models/direction.dart';
 import 'route_status.dart';
 
 part 'route_summary_response.g.dart';

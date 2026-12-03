@@ -11,4 +11,6 @@ public enum PositionOutcome
     RejectedInvalidCoordinates,
 
     RejectedLowAccuracy,
+
+    RejectedOutsideShift,
 }

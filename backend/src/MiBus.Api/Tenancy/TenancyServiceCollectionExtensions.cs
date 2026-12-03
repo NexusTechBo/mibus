@@ -8,7 +8,9 @@ internal static class TenancyServiceCollectionExtensions
     public static IServiceCollection AddTenancyAndPersistence(this IServiceCollection services)
     {
         services.AddHttpContextAccessor();
-        services.AddScoped<ITenantContext, HttpTenantContext>();
+        services.AddScoped<HttpTenantContext>();
+        services.AddScoped<ITenantContext>(provider => provider.GetRequiredService<HttpTenantContext>());
+        services.AddScoped<ITenantContextOverride>(provider => provider.GetRequiredService<HttpTenantContext>());
         services.AddMiBusPersistence();
         return services;
     }

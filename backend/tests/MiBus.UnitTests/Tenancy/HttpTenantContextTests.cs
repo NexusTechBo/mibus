@@ -48,6 +48,56 @@ public sealed class HttpTenantContextTests
         AssertNotResolved(For(authenticated: true, Tenant.ToString(), Guid.CreateVersion7().ToString()));
     }
 
+    [Fact]
+    public void Override_WithoutHttpContext_ResolvesTheTenantOnlyInsideItsScope()
+    {
+        var context = new HttpTenantContext(new HttpContextAccessor());
+
+        using (context.Override(Tenant))
+        {
+            Assert.Equal(Tenant, context.TenantId);
+            Assert.True(context.IsResolved);
+        }
+
+        AssertNotResolved(context);
+    }
+
+    [Fact]
+    public void Override_CannotBeNestedOrEmpty()
+    {
+        var context = new HttpTenantContext(new HttpContextAccessor());
+
+        Assert.Throws<ArgumentException>(() => context.Override(Guid.Empty));
+        using var scope = context.Override(Tenant);
+        Assert.Throws<InvalidOperationException>(() => context.Override(Tenant));
+        Assert.Throws<InvalidOperationException>(() => context.Override(Guid.CreateVersion7()));
+        Assert.Equal(Tenant, context.TenantId);
+    }
+
+    [Fact]
+    public void Override_WithTheSameTenantAsTheClaim_IsAllowed_ButAnotherTenantIsRejected()
+    {
+        var context = For(authenticated: true, Tenant.ToString());
+
+        Assert.Throws<InvalidOperationException>(() => context.Override(Guid.CreateVersion7()));
+        using var scope = context.Override(Tenant);
+        Assert.Equal(Tenant, context.TenantId);
+    }
+
+    [Fact]
+    public void Override_DisposedTwice_DoesNotClearALaterOverride()
+    {
+        var context = new HttpTenantContext(new HttpContextAccessor());
+        var other = Guid.CreateVersion7();
+
+        var first = context.Override(Tenant);
+        first.Dispose();
+        using var second = context.Override(other);
+        first.Dispose();
+
+        Assert.Equal(other, context.TenantId);
+    }
+
     private static void AssertNotResolved(HttpTenantContext context)
     {
         Assert.Null(context.TenantId);

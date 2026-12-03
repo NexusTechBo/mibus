@@ -832,6 +832,493 @@
         }
       }
     },
+    "/driver/me/assignment": {
+      "get": {
+        "tags": [
+          "DriverShifts"
+        ],
+        "summary": "Datos del chofer para iniciar o retomar su turno",
+        "description": "Devuelve el nombre y la licencia del chofer (licenseExpiringSoon desde 30 días antes del vencimiento, fecha de Bolivia), su turno activo si lo tiene y el último bus que usó como sugerencia (solo si sigue activo).",
+        "operationId": "GetDriverAssignment",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriverAssignmentResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/driver/buses": {
+      "get": {
+        "tags": [
+          "DriverShifts"
+        ],
+        "summary": "Buses activos de la central para elegir al iniciar turno",
+        "description": "Paginado (page, pageSize hasta 100). Filtro q: placa o número interno. inShift indica si otro chofer lo tiene en turno.",
+        "operationId": "ListDriverBuses",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResultOfDriverBusOptionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/driver/shifts": {
+      "post": {
+        "tags": [
+          "DriverShifts"
+        ],
+        "summary": "Inicia un turno del chofer con el bus y el sentido elegidos",
+        "description": "La línea sale del bus y la primera vuelta usa la ruta publicada del sentido. Errores: 422 license-expired, 422 driver-unavailable, 409 driver-in-shift (shiftId), 409 bus-in-shift (internalNumber, driverName; reenviar con takeover = true cierra ese turno como Replaced), 422 bus-unavailable, 422 no-published-route.",
+        "operationId": "StartDriverShift",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartDriverShiftRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriverShiftResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "DriverShifts"
+        ],
+        "summary": "Resumen y turnos del chofer en el período",
+        "description": "period: Today (por defecto), Week (desde el lunes) o Month (desde el día 1), en fecha de Bolivia. Totales de turnos, vueltas y minutos; distanceKm es null mientras no se calcule la distancia. Lista paginada.",
+        "operationId": "ListDriverShifts",
+        "parameters": [
+          {
+            "name": "period",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/ShiftPeriod"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriverShiftHistoryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/driver/shifts/{id}": {
+      "get": {
+        "tags": [
+          "DriverShifts"
+        ],
+        "summary": "Devuelve un turno del chofer",
+        "description": "404 si el turno no existe o es de otro chofer.",
+        "operationId": "GetDriverShift",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriverShiftResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/driver/shifts/{id}/trips/switch-direction": {
+      "post": {
+        "tags": [
+          "DriverShifts"
+        ],
+        "summary": "Cierra la vuelta en curso y abre la del sentido indicado",
+        "description": "Idempotente: si la vuelta en curso ya va en ese sentido no cambia nada. 409 shift-closed si el turno terminó; 422 no-published-route si el sentido no tiene ruta publicada.",
+        "operationId": "SwitchDriverShiftDirection",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SwitchDirectionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriverShiftResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/driver/shifts/{id}/end": {
+      "post": {
+        "tags": [
+          "DriverShifts"
+        ],
+        "summary": "Termina el turno del chofer",
+        "description": "Idempotente: si el turno ya terminó (por el chofer o por la central) devuelve su estado actual.",
+        "operationId": "EndDriverShift",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriverShiftResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
     "/admin/lines": {
       "get": {
         "tags": [
@@ -4290,6 +4777,363 @@
         }
       }
     },
+    "/admin/shifts": {
+      "get": {
+        "tags": [
+          "Shifts"
+        ],
+        "summary": "Lista los turnos de la central",
+        "description": "TenantAdmin y TenantOperator. Paginado (page, pageSize hasta 100), del más reciente al más antiguo. Filtros: status, busId, driverId, from/to (inicio del turno, from incluido y to excluido) y q (interno, placa o chofer).",
+        "operationId": "ListShifts",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/ShiftStatus"
+            }
+          },
+          {
+            "name": "busId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "driverId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResultOfShiftSummaryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Shifts"
+        ],
+        "summary": "Abre un turno por un chofer",
+        "description": "TenantAdmin y TenantOperator. Mismas reglas que el inicio desde la app (license-expired, driver-unavailable, driver-in-shift, bus-in-shift, bus-unavailable, no-published-route), sin relevo. Se audita como shift.created_by_central.",
+        "operationId": "StartShift",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartShiftRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/shifts/{id}": {
+      "get": {
+        "tags": [
+          "Shifts"
+        ],
+        "summary": "Devuelve un turno con sus vueltas",
+        "operationId": "GetShift",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/admin/shifts/{id}/force-close": {
+      "post": {
+        "tags": [
+          "Shifts"
+        ],
+        "summary": "Cierra a la fuerza un turno activo",
+        "description": "TenantAdmin y TenantOperator. Cierra la vuelta en curso y deja el turno ForceClosed con la nota opcional (auditado como shift.force_closed). 409 shift-closed si el turno ya terminó.",
+        "operationId": "ForceCloseShift",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForceCloseShiftRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/platform/tenants": {
       "get": {
         "tags": [
@@ -4918,6 +5762,32 @@
   },
   "components": {
     "schemas": {
+      "AssignedDriverResponse": {
+        "required": [
+          "name",
+          "licenseExpiresOn",
+          "licenseExpiringSoon",
+          "licenseExpired"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "licenseExpiresOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "licenseExpiringSoon": {
+            "type": "boolean",
+            "description": "La licencia vence en 30 días o menos (o ya venció)."
+          },
+          "licenseExpired": {
+            "type": "boolean",
+            "description": "La licencia ya venció (fecha de Bolivia): no se puede iniciar turno."
+          }
+        }
+      },
       "BusResponse": {
         "required": [
           "id",
@@ -5185,11 +6055,113 @@
           }
         }
       },
+      "CurrentTripResponse": {
+        "required": [
+          "id",
+          "sequence",
+          "direction",
+          "routeId",
+          "startedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sequence": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "direction": {
+            "$ref": "#/components/schemas/Direction"
+          },
+          "routeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "Direction": {
         "enum": [
           "Outbound",
           "Inbound"
         ]
+      },
+      "DriverAssignmentResponse": {
+        "required": [
+          "driver",
+          "activeShift",
+          "suggestedBus"
+        ],
+        "type": "object",
+        "properties": {
+          "driver": {
+            "$ref": "#/components/schemas/AssignedDriverResponse"
+          },
+          "activeShift": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DriverShiftResponse"
+              },
+              {
+                "enum": [
+                  null
+                ]
+              }
+            ]
+          },
+          "suggestedBus": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DriverBusOptionResponse"
+              },
+              {
+                "enum": [
+                  null
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "DriverBusOptionResponse": {
+        "required": [
+          "id",
+          "internalNumber",
+          "plate",
+          "lineId",
+          "lineCode",
+          "inShift"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "internalNumber": {
+            "type": "string"
+          },
+          "plate": {
+            "type": "string"
+          },
+          "lineId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lineCode": {
+            "type": "string"
+          },
+          "inShift": {
+            "type": "boolean",
+            "description": "El bus tiene un turno activo de otro chofer."
+          }
+        }
       },
       "DriverDetailResponse": {
         "required": [
@@ -5449,6 +6421,164 @@
           },
           "driver": {
             "$ref": "#/components/schemas/DriverProfile"
+          }
+        }
+      },
+      "DriverShiftHistoryResponse": {
+        "required": [
+          "period",
+          "from",
+          "totals",
+          "shifts"
+        ],
+        "type": "object",
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/ShiftPeriod"
+          },
+          "from": {
+            "type": "string",
+            "description": "Inicio del período en UTC (medianoche de Bolivia).",
+            "format": "date-time"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/DriverShiftTotalsResponse"
+          },
+          "shifts": {
+            "$ref": "#/components/schemas/PagedResultOfDriverShiftSummaryResponse"
+          }
+        }
+      },
+      "DriverShiftResponse": {
+        "required": [
+          "id",
+          "status",
+          "bus",
+          "line",
+          "startedAt",
+          "endedAt",
+          "currentTrip",
+          "tripCount"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ShiftStatus"
+          },
+          "bus": {
+            "$ref": "#/components/schemas/ShiftBusResponse"
+          },
+          "line": {
+            "$ref": "#/components/schemas/ShiftLineResponse"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "currentTrip": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CurrentTripResponse"
+              },
+              {
+                "enum": [
+                  null
+                ]
+              }
+            ]
+          },
+          "tripCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "DriverShiftSummaryResponse": {
+        "required": [
+          "id",
+          "status",
+          "bus",
+          "line",
+          "startedAt",
+          "endedAt",
+          "tripCount",
+          "durationMinutes",
+          "distanceKm"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ShiftStatus"
+          },
+          "bus": {
+            "$ref": "#/components/schemas/ShiftBusResponse"
+          },
+          "line": {
+            "$ref": "#/components/schemas/ShiftLineResponse"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "tripCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "durationMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "distanceKm": {
+            "type": "number",
+            "description": "Kilómetros recorridos; null mientras no se calcule la distancia de las vueltas.",
+            "format": "double",
+            "nullable": true
+          }
+        }
+      },
+      "DriverShiftTotalsResponse": {
+        "required": [
+          "shifts",
+          "trips",
+          "durationMinutes",
+          "distanceKm"
+        ],
+        "type": "object",
+        "properties": {
+          "shifts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "trips": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "durationMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "distanceKm": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
           }
         }
       },
@@ -5786,6 +6916,15 @@
           }
         },
         "description": "Advertencia que no impide guardar ni publicar la tarifa. code: zone-off-route | no-published-routes."
+      },
+      "ForceCloseShiftRequest": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "nullable": true
+          }
+        }
       },
       "GeoJsonLineStringInputType": {
         "enum": [
@@ -6287,6 +7426,35 @@
           }
         }
       },
+      "PagedResultOfDriverBusOptionResponse": {
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DriverBusOptionResponse"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "PagedResultOfDriverResponse": {
         "required": [
           "items",
@@ -6300,6 +7468,35 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/DriverResponse"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PagedResultOfDriverShiftSummaryResponse": {
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DriverShiftSummaryResponse"
             }
           },
           "total": {
@@ -6416,6 +7613,35 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/RouteSummaryResponse"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PagedResultOfShiftSummaryResponse": {
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShiftSummaryResponse"
             }
           },
           "total": {
@@ -7283,6 +8509,294 @@
           }
         }
       },
+      "ShiftBusResponse": {
+        "required": [
+          "id",
+          "internalNumber",
+          "plate"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "internalNumber": {
+            "type": "string"
+          },
+          "plate": {
+            "type": "string"
+          }
+        }
+      },
+      "ShiftDetailResponse": {
+        "required": [
+          "id",
+          "status",
+          "bus",
+          "line",
+          "driver",
+          "startedAt",
+          "endedAt",
+          "startedByUserId",
+          "closedByUserId",
+          "closeNote",
+          "trips"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ShiftStatus"
+          },
+          "bus": {
+            "$ref": "#/components/schemas/ShiftBusResponse"
+          },
+          "line": {
+            "$ref": "#/components/schemas/ShiftLineResponse"
+          },
+          "driver": {
+            "$ref": "#/components/schemas/ShiftDriverResponse"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "startedByUserId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "closedByUserId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "closeNote": {
+            "type": "string",
+            "nullable": true
+          },
+          "trips": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShiftTripResponse"
+            }
+          }
+        }
+      },
+      "ShiftDriverResponse": {
+        "required": [
+          "id",
+          "fullName"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fullName": {
+            "type": "string"
+          }
+        }
+      },
+      "ShiftLineResponse": {
+        "required": [
+          "id",
+          "code",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "ShiftPeriod": {
+        "enum": [
+          "Today",
+          "Week",
+          "Month"
+        ]
+      },
+      "ShiftStatus": {
+        "enum": [
+          "Active",
+          "Ended",
+          "ForceClosed",
+          "AutoClosed",
+          "Replaced"
+        ]
+      },
+      "ShiftSummaryResponse": {
+        "required": [
+          "id",
+          "status",
+          "bus",
+          "line",
+          "driver",
+          "startedAt",
+          "endedAt",
+          "currentDirection",
+          "tripCount"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ShiftStatus"
+          },
+          "bus": {
+            "$ref": "#/components/schemas/ShiftBusResponse"
+          },
+          "line": {
+            "$ref": "#/components/schemas/ShiftLineResponse"
+          },
+          "driver": {
+            "$ref": "#/components/schemas/ShiftDriverResponse"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "currentDirection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Direction"
+              },
+              {
+                "enum": [
+                  null
+                ]
+              }
+            ]
+          },
+          "tripCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ShiftTripResponse": {
+        "required": [
+          "id",
+          "sequence",
+          "direction",
+          "routeId",
+          "startedAt",
+          "endedAt",
+          "distanceM"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sequence": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "direction": {
+            "$ref": "#/components/schemas/Direction"
+          },
+          "routeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "distanceM": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          }
+        }
+      },
+      "StartDriverShiftRequest": {
+        "required": [
+          "busId",
+          "direction"
+        ],
+        "type": "object",
+        "properties": {
+          "busId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "direction": {
+            "$ref": "#/components/schemas/Direction"
+          },
+          "takeover": {
+            "type": "boolean",
+            "description": "true para relevar al chofer que tiene el bus en turno (cierra su turno como Replaced).",
+            "default": false
+          }
+        }
+      },
+      "StartShiftRequest": {
+        "required": [
+          "driverId",
+          "busId",
+          "direction"
+        ],
+        "type": "object",
+        "properties": {
+          "driverId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "busId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "direction": {
+            "$ref": "#/components/schemas/Direction"
+          }
+        }
+      },
+      "SwitchDirectionRequest": {
+        "required": [
+          "direction"
+        ],
+        "type": "object",
+        "properties": {
+          "direction": {
+            "$ref": "#/components/schemas/Direction"
+          }
+        }
+      },
       "TemporaryPasswordResponse": {
         "required": [
           "temporaryPassword"
@@ -7717,6 +9231,9 @@
       "name": "DriverAuth"
     },
     {
+      "name": "DriverShifts"
+    },
+    {
       "name": "Drivers"
     },
     {
@@ -7736,6 +9253,9 @@
     },
     {
       "name": "Routes"
+    },
+    {
+      "name": "Shifts"
     },
     {
       "name": "Users"

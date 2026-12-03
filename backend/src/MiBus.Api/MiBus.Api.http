@@ -1,4 +1,6 @@
 @baseUrl = http://localhost:5080
+@driverToken = salida-de-dev-driver-token--ci-7000001
+@shiftId = 00000000-0000-0000-0000-000000000000
 
 ### Estado de salud
 GET {{baseUrl}}/health
@@ -6,7 +8,7 @@ GET {{baseUrl}}/health
 ### Documento OpenAPI (solo Development)
 GET {{baseUrl}}/openapi/v1.json
 
-### Estadísticas de la PoC (solo Development)
+### Estadísticas de la PoC por bus y turno (solo Development; se quitan en el Hito 4c)
 GET {{baseUrl}}/poc/stats
 
 ### Registro de posiciones en CSV (solo Development)
@@ -83,3 +85,75 @@ GET {{baseUrl}}/public/lines?q=105
 
 ### Detalle público de la línea 105 (repetir con If-None-Match para obtener 304)
 GET {{baseUrl}}/public/lines/00000000-0000-0000-0000-000000000105
+
+### Chofer: datos para iniciar o retomar el turno (licencia, turno activo, bus sugerido)
+GET {{baseUrl}}/driver/me/assignment
+Authorization: Bearer {{driverToken}}
+
+### Chofer: buses activos de la central (inShift = otro chofer lo tiene en turno)
+GET {{baseUrl}}/driver/buses?q=12
+Authorization: Bearer {{driverToken}}
+
+### Chofer: iniciar turno con el bus 12 hacia ida (copiar el id devuelto en @shiftId)
+POST {{baseUrl}}/driver/shifts
+Authorization: Bearer {{driverToken}}
+Content-Type: application/json
+
+{
+  "busId": "00000000-0000-0000-0000-00000000b001",
+  "direction": "Outbound"
+}
+
+### Chofer: relevar al chofer que tiene el bus en turno (tras un 409 bus-in-shift)
+POST {{baseUrl}}/driver/shifts
+Authorization: Bearer {{driverToken}}
+Content-Type: application/json
+
+{
+  "busId": "00000000-0000-0000-0000-00000000b001",
+  "direction": "Outbound",
+  "takeover": true
+}
+
+### Chofer: llegué al extremo, iniciar la vuelta (idempotente)
+POST {{baseUrl}}/driver/shifts/{{shiftId}}/trips/switch-direction
+Authorization: Bearer {{driverToken}}
+Content-Type: application/json
+
+{
+  "direction": "Inbound"
+}
+
+### Chofer: terminar el turno (idempotente)
+POST {{baseUrl}}/driver/shifts/{{shiftId}}/end
+Authorization: Bearer {{driverToken}}
+
+### Chofer: resumen y turnos de la semana (Today, Week o Month)
+GET {{baseUrl}}/driver/shifts?period=Week
+Authorization: Bearer {{driverToken}}
+
+### Panel: turnos activos de la central (TenantAdmin o TenantOperator; cookie de sesión)
+GET {{baseUrl}}/admin/shifts?status=Active
+
+### Panel: detalle de un turno con sus vueltas
+GET {{baseUrl}}/admin/shifts/{{shiftId}}
+
+### Panel: abrir un turno por un chofer (se audita como shift.created_by_central)
+POST {{baseUrl}}/admin/shifts
+Content-Type: application/json
+Origin: http://localhost:4200
+
+{
+  "driverId": "00000000-0000-0000-0000-000000000000",
+  "busId": "00000000-0000-0000-0000-00000000b002",
+  "direction": "Inbound"
+}
+
+### Panel: cerrar a la fuerza un turno activo
+POST {{baseUrl}}/admin/shifts/{{shiftId}}/force-close
+Content-Type: application/json
+Origin: http://localhost:4200
+
+{
+  "note": "Bus con falla mecánica"
+}
