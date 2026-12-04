@@ -43,9 +43,9 @@ Una tabla publicada no se modifica: se crea una nueva versión (trigger de inmut
 ## Operación
 | Tabla | Columnas clave |
 |---|---|
-| `shifts` | id, tenant_id, line_id, bus_id, driver_id, started_at, ended_at, status (`Active`/`Ended`/`ForceClosed`) |
-| `trips` | id, tenant_id, shift_id, direction, started_at, ended_at, distance_m |
-| `occupancy_reports` | id, tenant_id, shift_id, level (`Empty`/`Seats`/`Full`), reported_at |
+| `shifts` | id, tenant_id, line_id, bus_id, driver_id, started_at, ended_at, status (`Active`/`Ended`/`ForceClosed`/`AutoClosed`/`Replaced`), started_by_user_id, closed_by_user_id, close_note, created_at, updated_at. CHECK `ended_at IS NULL` ⇔ `Active`; únicos parciales `(bus_id)` y `(driver_id)` `WHERE status = 'Active'`; versión de fila `xmin`; una vuelta abierta exige turno activo (triggers diferidos, `MB002`) |
+| `trips` | id, tenant_id, shift_id, sequence, direction, **route_id** (ruta publicada al abrir la vuelta), started_at, ended_at, distance_m. Únicos `(shift_id, sequence)` y parcial `(shift_id) WHERE ended_at IS NULL` |
+| `occupancy_reports` | id, tenant_id, shift_id, level (`Empty`/`Seats`/`Full`), reported_at; índice `(shift_id, reported_at desc)` (el endpoint llega en el Hito 4b) |
 | `positions` | id (bigint), tenant_id, bus_id, shift_id, recorded_at, received_at, geom `Point`, speed_kmh, heading, accuracy_m, route_progress (0–1), off_route_m. **Particionada por mes**; retención 90 días |
 | `alerts` | id, tenant_id, bus_id, shift_id, type (`OffRoute`/`Stopped`/`NoSignal`), opened_at, closed_at, acknowledged_by, acknowledged_at, note |
 
@@ -57,7 +57,7 @@ Una tabla publicada no se modifica: se crea una nueva versión (trigger de inmut
 | `refresh_tokens` | id, family_id, subject_type (`User`/`Driver`), subject_id, tenant_id, token_hash (`bytea`, SHA-256, único), device_id, security_stamp, created_at, expires_at, absolute_expires_at, replaced_by_id, rotated_at, revoked_at. **Solo `mibus_platform`** (sin DELETE; UPDATE solo de rotación/revocación) |
 | `user_recovery_codes` | id, user_id (cascade), code_hash (SHA-256), used_at, created_at. **Solo `mibus_platform`** |
 
-Se auditan: publicar tarifas o rutas, cambios de choferes y buses, cierres forzados de turno y gestión de usuarios. Acciones implementadas en el Hito 2: `tenant.*`, `user.created|updated|role_changed|disabled|enabled|access_reset`, `driver.created|updated|suspended|reactivated|pin_reset|device_unlinked|device_bound`, `bus.created|updated|retired`, `route.published|archived`, `zone.created|updated|archived`, `fare_table.published|archived` (con la diferencia de montos General respecto de la versión anterior), además de los eventos de login (bloqueos, MFA, replay de refresh). Las acciones de plataforma llevan `tenant_id` null y la central afectada en `entity_id`/`data`. `data` nunca contiene PIN, contraseñas, hashes ni el CI del chofer. Los eventos `*.updated` solo se registran si algo cambió. La creación de PlatformAdmins (`create-platform-admin`) no se audita en la base porque corre como `mibus_migrator`; queda en el registro del despliegue.
+Se auditan: publicar tarifas o rutas, cambios de choferes y buses, cierres forzados de turno y gestión de usuarios. Acciones implementadas en el Hito 2: `tenant.*`, `user.created|updated|role_changed|disabled|enabled|access_reset`, `driver.created|updated|suspended|reactivated|pin_reset|device_unlinked|device_bound`, `bus.created|updated|retired`, `route.published|archived`, `shift.force_closed|taken_over|created_by_central`, `zone.created|updated|archived`, `fare_table.published|archived` (con la diferencia de montos General respecto de la versión anterior), además de los eventos de login (bloqueos, MFA, replay de refresh). Las acciones de plataforma llevan `tenant_id` null y la central afectada en `entity_id`/`data`. `data` nunca contiene PIN, contraseñas, hashes ni el CI del chofer. Los eventos `*.updated` solo se registran si algo cambió. La creación de PlatformAdmins (`create-platform-admin`) no se audita en la base porque corre como `mibus_migrator`; queda en el registro del despliegue.
 
 ## Índices importantes
 - `GIST` en `routes.geom`, `zones.geom`, `positions.geom`.

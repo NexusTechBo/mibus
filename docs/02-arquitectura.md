@@ -62,7 +62,7 @@ Un solo backend .NET desplegado en **dos procesos** (`Api` y `Worker`). Sin micr
 
 ### Detalle de la implementación (PoC del Hito 1)
 - Sin backplane de Redis ni base de datos todavía: estado vivo en memoria detrás de `ILiveBusStore` (Redis en el Hito 4).
-- **Identidad del emisor sin JWT:** esquema de autenticación `PocDevice`, registrado **solo en Development** (el arranque falla si se configura en otro entorno). Lee `Authorization: Bearer <token>` (o `access_token` en la query para el hub) y mapea tokens de `Poc:Devices` (`appsettings.Development.json`) a claims `tenant_id`, `bus_id`, `line_id`, `direction` y rol `Driver`. **El servidor nunca toma tenant ni bus del payload.** En el Hito 2 se reemplaza por JWT sin tocar hub ni lógica.
+- **Identidad del emisor (desde el Hito 4a):** JWT de chofer (política `Driver`, que exige `tenant_id` y `driver_id`), por `Authorization: Bearer` o `access_token` en la query del hub. En cada lote se resuelve el **turno activo** del `driver_id` (caché en memoria de 15 s, invalidada en el mismo proceso al abrir, cambiar o cerrar; con varios nodos puede desfasarse hasta 15 s; si no está, se lee como `mibus_app` con el tenant del claim fijado con la anulación de tenant con alcance, que solo pueden usar `Tracking/Ingestion` y el Worker). **Bus, línea y sentido salen del turno**, nunca del token ni del payload. El esquema `PocDevice` del Hito 1 se eliminó. El hub cierra la conexión al vencer el JWT (`CloseOnAuthenticationExpiration`); el panel conectado por cookie (Hito 7) debe reconectarse al renovar.
 
 **Contratos** (JSON camelCase, fechas ISO-8601 UTC):
 ```jsonc
@@ -79,24 +79,22 @@ Un solo backend .NET desplegado en **dos procesos** (`Api` y `Worker`). Sin micr
 ```
 | Canal | Contrato |
 |---|---|
-| Hub (chofer → servidor) | `SendPositions(Lote) → Confirmación` (requiere `PocDevice`) |
+| Hub (chofer → servidor) | `SendPositions(Lote) → Confirmación` (JWT de chofer con turno activo) |
 | Hub (cliente → servidor, anónimo) | `JoinLine(lineId, direction) → BusMoved[]` (foto actual) · `LeaveLine(lineId, direction)` |
 | Hub (servidor → cliente) | `BusMoved` al grupo `line:{lineId}:{outbound\|inbound}` |
 | Solo Development | `GET /poc/stats` (por dispositivo: recibidas, duplicadas, rechazadas, huecos > 15 s, latencia p50/p95/máx de `receivedAt - recordedAt`) · `GET /poc/positions.csv` |
 
 `direction`: `"Outbound"` (ida) / `"Inbound"` (vuelta).
 
-**Datos ficticios de la PoC** (solo `appsettings.Development.json`): tenant `00000000-0000-0000-0000-000000000001`; línea 105 `00000000-0000-0000-0000-000000000105`; dispositivos `poc-bus-1` → bus `00000000-0000-0000-0000-00000000b001` (Outbound) y `poc-bus-2` → bus `00000000-0000-0000-0000-00000000b002` (Inbound), ambos en la línea 105.
+**Probar sin la pantalla de login (hasta el Hito 5):** `dotnet run --project backend/src/MiBus.Api -- dev-driver-token --ci 7000001 [--tenant central-prueba] [--hours 72]` (solo Development, base local y la clave de firma de desarrollo; la vinculación se audita como `System` con `source = dev-driver-token`) imprime en stdout un **JWT real** de chofer de larga duración; si el chofer no tiene celular, vincula `mibus-dev-device` (auditado). Se abre el turno con `POST /driver/shifts` (curl, `MiBus.Api.http` o el panel con `POST /admin/shifts`) y la app del chofer se lanza con `--dart-define=MIBUS_DEVICE_TOKEN=<jwt>`. Antes de usar el túnel, reemplazar `Auth:Jwt:SigningKey` con user-secrets: la clave de desarrollo está en el repo y con ella cualquiera podría firmar tokens.
 
 **Campos opcionales:** `speedKmh` (0–200) y `heading` (0–<360) pueden ser `null` en Posición y en `BusMoved` (el GPS no siempre los entrega). Un valor fuera de rango no invalida nada: el servidor lo trata como `null` y lo cuenta.
 
-**Errores:** `HubException` con el texto `invalid-batch:` (SignalR antepone su propio texto, así que el cliente lo busca *dentro* del mensaje) solo por errores estructurales del lote: vacío, > 500, `sessionId` vacío, `seq` decreciente, campos obligatorios ausentes (`RespectRequiredConstructorParameters`) o `recordedAt` sin valor. El chofer **descarta** ese lote y lo registra; cualquier otro error ("unauthorized", identidad incompleta, timeout, red) se reintenta con backoff. El timeout de 10 s es del sender, que reinicia la conexión antes de reintentar.
+**Errores:** `HubException` con el texto `invalid-batch:` (SignalR antepone su propio texto, así que el cliente lo busca *dentro* del mensaje) solo por errores estructurales del lote: vacío, > 500, `sessionId` vacío, `seq` decreciente, campos obligatorios ausentes (`RespectRequiredConstructorParameters`) o `recordedAt` sin valor. El chofer **descarta** ese lote y lo registra; cualquier otro error ("unauthorized", identidad incompleta, timeout, red) se reintenta con backoff. El timeout de 10 s es del sender, que reinicia la conexión antes de reintentar. **`no-active-shift:`** (Hito 4a): el chofer no tiene turno activo ni uno cerrado hace menos de 30 min; el cliente **descarta** el lote (no lo reintenta) y debe pedir "inicie turno".
 
-**Seguridad de la PoC:** `/poc/*` existe solo en Development y solo responde desde loopback y sin cabeceras de proxy (`Cf-Connecting-Ip`, `X-Forwarded-For`, `Forwarded`), así que el túnel no lo publica. `Poc:Devices` es una lista (`Poc:Devices:0:Token`…); los tokens cortos de `appsettings.Development.json` sirven en local, y **antes de usar el túnel** se reemplazan con user-secrets (la API avisa al arrancar si hay tokens de menos de 32 caracteres):
-```bash
-dotnet user-secrets set "Poc:Devices:0:Token" "$(openssl rand -hex 24)" --project backend/src/MiBus.Api
-dotnet user-secrets set "Poc:Devices:1:Token" "$(openssl rand -hex 24)" --project backend/src/MiBus.Api
-```
+**Turno y vueltas en la recepción (Hito 4a):** cada posición se asigna a la vuelta por `recordedAt`; fuera de `[started_at − 1 min, ended_at]` se rechaza y se cuenta (`RejectedOutsideShift`). Posiciones de un turno cerrado hace menos de 30 min (`Ended`, `ForceClosed`, `Replaced`) se aceptan pero **no se difunden**; si el chofer ya abrió otro turno, se compara solo contra ese. La deduplicación por `seq` es por `(driverId, sessionId)`.
+
+**`/poc/*`** (hasta el Hito 4c): solo en Development, desde loopback y sin cabeceras de proxy (el túnel no lo publica); estadísticas por turno (`shiftId`, `rejectedOutsideShift`…).
 
 **Receptores:** los `BusMoved` pueden llegar fuera de orden (foto de `JoinLine` vs. evento simultáneo, reconexiones); el receptor guarda el último `recordedAt` por bus y descarta los iguales o más viejos, también al aplicar la foto.
 
@@ -141,8 +139,14 @@ Hallazgos que pasan a otros hitos:
 | Sin señal | > 2 min sin posiciones con turno activo |
 Se cierran solas cuando la condición desaparece; el panel puede marcarlas como atendidas con una nota.
 
-## Vueltas
-Una vuelta (`Trip`) empieza al iniciar el turno o al cambiar de sentido y termina cuando el chofer toca "Llegué · cambiar sentido" o al terminar el turno. Se guarda la distancia recorrida.
+## Turnos y vueltas (Hito 4a)
+- El chofer **elige cualquier bus `Active`** de su central sin turno activo (`GET /driver/buses`); la línea sale del bus. `GET /driver/me/assignment` sugiere el último bus que usó y avisa la licencia (`licenseExpired`, `licenseExpiringSoon` desde 30 días). La central (TenantAdmin u operador) también puede abrir un turno por un chofer (`POST /admin/shifts`).
+- Un turno activo por bus y por chofer (índices únicos parciales). **Licencia vencida** (fecha de La Paz) → 422 `license-expired`.
+- **Relevo:** si el bus tiene turno de otro chofer → 409 `bus-in-shift` con interno y chofer; reenviando con `takeover: true` el turno anterior pasa a `Replaced` (auditado `shift.taken_over`).
+- Una vuelta (`Trip`) empieza al iniciar el turno o al cambiar de sentido (`switch-direction`, idempotente) y fija la **ruta publicada** de ese sentido (`route_id`; 422 `no-published-route` si no hay). Termina al cambiar de sentido o al cerrar el turno. La distancia se calcula en el Hito 4c.
+- Cierre: `end` (idempotente) por el chofer, `force-close` por la central (`ForceClosed`, auditado) y automático al suspender al chofer o pasar el bus a `Workshop`/`Retired`. El cierre automático por inactividad llega en el Hito 4c.
+- Errores: `license-expired`, `driver-in-shift` (con `shiftId`), `bus-in-shift` (también al cambiar la línea de un bus con turno activo), `bus-unavailable`, `driver-unavailable`, `no-published-route`, `shift-closed` (también ante un cierre concurrente y por `MB002`), `line-has-active-shifts` (desactivar una línea con turnos activos, con `activeShifts`) y `conflict` (otra solicitud cambió el turno al mismo tiempo).
+- **Concurrencia:** `shifts` usa `xmin` como versión de fila (un cambio de sentido invalida un cierre cargado antes y viceversa). Triggers diferidos `trips_require_active_shift` y `shifts_close_open_trips_first` (código `MB002`) impiden una vuelta abierta en un turno no activo. El inicio de turno relee chofer, bus y línea con `FOR SHARE` dentro de su transacción; suspender un chofer, cambiar un bus o desactivar una línea toman `FOR UPDATE` antes de buscar turnos activos (`IRowLocks`). Se aceptan posiciones hasta 10 s después de `ended_at` por el desfase del reloj del celular. `GET /driver/shifts?period=Today|Week|Month` (semana desde el lunes, fechas de La Paz) devuelve el resumen y la lista.
 
 ## Autenticación y roles
 | Usuario | Método |
@@ -169,7 +173,7 @@ Roles: `PlatformAdmin`, `TenantAdmin`, `TenantOperator`, `Driver`. Autorización
 - **Administración (Hito 2c):** el CRUD de la central (`/admin/*`) usa `MiBusDbContext` (`mibus_app`, filtro + RLS): un recurso de otra central responde **404**. Las lecturas de flota y líneas admiten `TenantStaff`; las mutaciones y **todo `/admin/users`** exigen `TenantAdmin` (el operador no ve usuarios, como dice `04-panel-web.md`). `/platform/tenants*` exige `Platform` y usa `PlatformDbContext`. `POST /admin/users/{id}/reset-access` también corre como plataforma (borra los códigos de recuperación, tabla exclusiva de `mibus_platform`), filtrando explícitamente por el `tenant_id` del claim y excluyendo PlatformAdmins.
 - **Credenciales mostradas una sola vez:** el PIN del chofer (6 dígitos, RNG criptográfico) al crearlo o restablecerlo y la contraseña temporal del usuario al crearlo o restablecer su acceso. Nunca se guardan en claro ni en la auditoría.
 - **Riesgos aceptados de administración:** (1) al deshabilitar, degradar, restablecer el acceso o suspender una central, el access token vigente sigue valiendo hasta 15 min (el refresh se corta de inmediato). (2) La regla "no quitar al último TenantAdmin" tiene una carrera posible (dos admins que se deshabilitan entre sí a la vez); se recupera con `POST /platform/tenants/{id}/admins`. (3) El correo y la placa son únicos globales: el 409 `duplicate` revela que un correo o una placa existen en otra central (la placa es pública; el correo solo lo prueba un TenantAdmin).
-- **Hub y PoC:** en Development, un token con forma de JWT va al esquema `Bearer` y cualquier otro a `PocDevice`; fuera de Development solo `Bearer`. Un JWT de chofer se autentica en el hub, pero `SendPositions` sigue usando los claims de la PoC hasta el Hito 4.
+- **Hub:** solo JWT (`Bearer`) en todos los entornos desde el Hito 4a.
 
 ### Datos de desarrollo (seed)
 `dotnet run --project backend/src/MiBus.Api -- seed` (solo Development, **solo contra una base local** y con `ConnectionStrings__Migrator` definida, porque crea su PlatformAdmin por el mismo camino que `create-platform-admin`; idempotente; con los ids de la PoC del Hito 1). Credenciales **solo de desarrollo**:
@@ -215,7 +219,7 @@ Central `central-prueba` (`…0001`), línea 105 (`…0105`) con su ruta de ida 
 | Consumidor | Endpoints |
 |---|---|
 | Público (pasajero) | `GET /public/lines?lat&lng&radiusM&q` (cercanas: `radiusM` 800 por defecto, máximo 2000, tope 50; o búsqueda por código/nombre) · `GET /public/lines/{id}` (rutas publicadas con geometría simplificada y puntos de referencia; tarifas en el Hito 3b) · `GET /public/lines/{id}/buses?dir=` · hub: `JoinLine(lineId, dir)` |
-| Chofer | `POST /driver/auth/login` · `GET /driver/me/assignment` · `POST /driver/shifts` · `POST /driver/shifts/{id}/trips/switch-direction` · `POST /driver/shifts/{id}/end` · `PUT /driver/shifts/{id}/occupancy` · `GET /driver/shifts?period=` · hub: `SendPositions` (lotes) |
+| Chofer | `GET /driver/buses` · `GET /driver/shifts/{id}` · `POST /driver/auth/login` · `GET /driver/me/assignment` · `POST /driver/shifts` · `POST /driver/shifts/{id}/trips/switch-direction` · `POST /driver/shifts/{id}/end` · `PUT /driver/shifts/{id}/occupancy` · `GET /driver/shifts?period=` · hub: `SendPositions` (lotes) |
 | Panel | CRUD `/admin/buses`, `/admin/drivers` (incluye `pin/reset` y `device/unlink`), `/admin/owners`, `/admin/lines` (Hito 2c) · `/admin/routes` y `/admin/zones` (GeoJSON) · `/admin/fares` (borrador, publicar, programar, archivar, versiones; Hito 3) · `/admin/shifts` · `GET /admin/live` · `/admin/alerts` · `/admin/reports/operations` · `/admin/users` |
 | Plataforma | `/platform/tenants` (alta con primer admin, suspensión, `/{id}/admins`) |
 

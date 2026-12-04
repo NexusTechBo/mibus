@@ -99,7 +99,7 @@ cd mobile && flutter analyze
 cd mobile && dart format .
 cd mobile/packages/mibus_core && flutter test         # ídem en pasajero/ y chofer/
 cd mobile/pasajero && flutter run --dart-define=MIBUS_API_URL=http://10.0.2.2:5080
-cd mobile/chofer && flutter run --dart-define=MIBUS_DEVICE_TOKEN=poc-bus-1
+cd mobile/chofer && flutter run --dart-define=MIBUS_DEVICE_TOKEN=<jwt>   # jwt de: dotnet run --project backend/src/MiBus.Api -- dev-driver-token --ci 7000001 (y un turno abierto)
 # Pruebas de campo: --profile y --dart-define=MIBUS_API_URL=https://<túnel>.trycloudflare.com
 # Panel de prueba del tiempo real: http://localhost:4200/dev/tracking
 
