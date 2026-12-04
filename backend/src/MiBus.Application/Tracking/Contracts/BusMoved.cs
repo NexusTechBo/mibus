@@ -1,4 +1,5 @@
 using MiBus.Domain;
+using MiBus.Domain.Shifts;
 
 namespace MiBus.Application.Tracking.Contracts;
 
@@ -10,4 +11,10 @@ public sealed record BusMoved(
     double Lng,
     double? SpeedKmh,
     double? Heading,
-    DateTimeOffset RecordedAt);
+    DateTimeOffset RecordedAt,
+    string? InternalNumber = null,
+    string? Plate = null,
+    int? ProgressM = null,
+    int? RouteLengthM = null,
+    double? AvgSpeedKmh = null,
+    OccupancyLevel? Occupancy = null);

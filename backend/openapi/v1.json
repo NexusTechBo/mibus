@@ -1319,6 +1319,85 @@
         }
       }
     },
+    "/driver/shifts/{id}/occupancy": {
+      "put": {
+        "tags": [
+          "DriverShifts"
+        ],
+        "summary": "Marca qué tan lleno va el bus",
+        "description": "level: Empty (vacío), Seats (con asientos) o Full (lleno). Se guarda en el historial del turno y se difunde a los pasajeros con la siguiente foto del bus; repetir el mismo nivel antes de 10 s no agrega otra fila. 404 si el turno no existe o es de otro chofer; 409 shift-closed si el turno terminó.",
+        "operationId": "ReportDriverShiftOccupancy",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportOccupancyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/lines": {
       "get": {
         "tags": [
@@ -5134,6 +5213,88 @@
         }
       }
     },
+    "/admin/live": {
+      "get": {
+        "tags": [
+          "Live"
+        ],
+        "summary": "Buses de la central en servicio con su última posición",
+        "description": "TenantAdmin y TenantOperator. Filtros opcionales lineId y dir. Además de los datos públicos incluye la distancia a la ruta (offRouteM), cuándo se marcó la ocupación y llegó la posición, el turno, la vuelta, la línea y el chofer. 503 live-unavailable con Retry-After si la ubicación en vivo no está disponible.",
+        "operationId": "ListLiveBuses",
+        "parameters": [
+          {
+            "name": "lineId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "dir",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/Direction"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminLiveBusResponse"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/platform/tenants": {
       "get": {
         "tags": [
@@ -5758,10 +5919,211 @@
           }
         }
       }
+    },
+    "/public/lines/{id}/buses": {
+      "get": {
+        "tags": [
+          "Public"
+        ],
+        "summary": "Buses en servicio de una línea con su última posición",
+        "description": "Anónimo. dir: Outbound o Inbound (sin dir, ambos sentidos). Los mismos datos que el evento BusMoved del hub: posición, avance sobre la ruta (progressM de routeLengthM), velocidad promedio y ocupación (null si no hay dato o tiene más de 20 min). 404 si la línea no es pública; 503 live-unavailable con Retry-After si la ubicación en vivo no está disponible. Cache-Control: no-store.",
+        "operationId": "ListPublicLineBuses",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "dir",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/Direction"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PublicLiveBusResponse"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AdminLiveBusResponse": {
+        "required": [
+          "busId",
+          "lineId",
+          "direction",
+          "lat",
+          "lng",
+          "speedKmh",
+          "heading",
+          "recordedAt",
+          "internalNumber",
+          "plate",
+          "progressM",
+          "routeLengthM",
+          "avgSpeedKmh",
+          "occupancy",
+          "offRouteM",
+          "occupancyReportedAt",
+          "receivedAt",
+          "shiftId",
+          "tripSequence",
+          "lineCode",
+          "driver"
+        ],
+        "type": "object",
+        "properties": {
+          "busId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lineId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "direction": {
+            "$ref": "#/components/schemas/Direction"
+          },
+          "lat": {
+            "type": "number",
+            "format": "double"
+          },
+          "lng": {
+            "type": "number",
+            "format": "double"
+          },
+          "speedKmh": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "heading": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "internalNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "plate": {
+            "type": "string",
+            "nullable": true
+          },
+          "progressM": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "routeLengthM": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "avgSpeedKmh": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "occupancy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OccupancyLevel"
+              },
+              {
+                "enum": [
+                  null
+                ]
+              }
+            ]
+          },
+          "offRouteM": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "occupancyReportedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "receivedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "shiftId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tripSequence": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lineCode": {
+            "type": "string"
+          },
+          "driver": {
+            "$ref": "#/components/schemas/ShiftDriverResponse"
+          }
+        }
+      },
       "AssignedDriverResponse": {
         "required": [
           "name",
@@ -6458,7 +6820,8 @@
           "startedAt",
           "endedAt",
           "currentTrip",
-          "tripCount"
+          "tripCount",
+          "occupancy"
         ],
         "type": "object",
         "properties": {
@@ -6499,6 +6862,18 @@
           "tripCount": {
             "type": "integer",
             "format": "int32"
+          },
+          "occupancy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ShiftOccupancyResponse"
+              },
+              {
+                "enum": [
+                  null
+                ]
+              }
+            ]
           }
         }
       },
@@ -7279,6 +7654,13 @@
             "type": "string"
           }
         }
+      },
+      "OccupancyLevel": {
+        "enum": [
+          "Empty",
+          "Seats",
+          "Full"
+        ]
       },
       "OwnerBusSummary": {
         "required": [
@@ -8126,6 +8508,95 @@
           }
         }
       },
+      "PublicLiveBusResponse": {
+        "required": [
+          "busId",
+          "lineId",
+          "direction",
+          "lat",
+          "lng",
+          "speedKmh",
+          "heading",
+          "recordedAt",
+          "internalNumber",
+          "plate",
+          "progressM",
+          "routeLengthM",
+          "avgSpeedKmh",
+          "occupancy"
+        ],
+        "type": "object",
+        "properties": {
+          "busId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lineId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "direction": {
+            "$ref": "#/components/schemas/Direction"
+          },
+          "lat": {
+            "type": "number",
+            "format": "double"
+          },
+          "lng": {
+            "type": "number",
+            "format": "double"
+          },
+          "speedKmh": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "heading": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "internalNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "plate": {
+            "type": "string",
+            "nullable": true
+          },
+          "progressM": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "routeLengthM": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "avgSpeedKmh": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "occupancy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OccupancyLevel"
+              },
+              {
+                "enum": [
+                  null
+                ]
+              }
+            ]
+          }
+        }
+      },
       "PublicRouteResponse": {
         "required": [
           "direction",
@@ -8232,6 +8703,17 @@
         "properties": {
           "code": {
             "type": "string"
+          }
+        }
+      },
+      "ReportOccupancyRequest": {
+        "required": [
+          "level"
+        ],
+        "type": "object",
+        "properties": {
+          "level": {
+            "$ref": "#/components/schemas/OccupancyLevel"
           }
         }
       },
@@ -8625,6 +9107,22 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "ShiftOccupancyResponse": {
+        "required": [
+          "level",
+          "reportedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "level": {
+            "$ref": "#/components/schemas/OccupancyLevel"
+          },
+          "reportedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -9241,6 +9739,9 @@
     },
     {
       "name": "Lines"
+    },
+    {
+      "name": "Live"
     },
     {
       "name": "Owners"

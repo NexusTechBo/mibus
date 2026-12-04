@@ -3,6 +3,7 @@ using MiBus.Application.Platform;
 using MiBus.Application.Platform.Bootstrap;
 using MiBus.Application.Public;
 using MiBus.Application.Tenancy;
+using MiBus.Application.Tracking.Ingestion;
 using MiBus.Domain.Identity;
 using MiBus.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -42,6 +43,8 @@ public sealed class DataAccessRulesTests
     ];
 
     private static readonly string[] InterceptorNamespaces = ["MiBus.Infrastructure.Persistence.Interceptors"];
+
+    private static readonly string[] ShiftCacheNamespaces = ["MiBus.Application.Tracking"];
 
     private static readonly string[] TenantOverrideNamespaces =
     [
@@ -124,8 +127,20 @@ public sealed class DataAccessRulesTests
     }
 
     [Fact]
+    public void ActiveShiftCacheInvalidation_IsOnlyCalledFromTracking()
+    {
+        var offending = FindCallers(
+            TypesIn(Api, Worker, ApplicationLayer, Infrastructure),
+            IsShiftCacheInvalidation,
+            type => IsInNamespace(type, ShiftCacheNamespaces));
+
+        Assert.Empty(offending);
+    }
+
+    [Fact]
     public void Inspector_DetectsForbiddenUsages()
     {
+        Assert.NotEmpty(FindCallers([typeof(ShiftCacheSample)], IsShiftCacheInvalidation, _ => false));
         Assert.NotEmpty(FindCallers([typeof(TenantOverrideSample)], IsTenantOverride, _ => false));
         Assert.Empty(FindCallers([typeof(RawSqlSample)], IsTenantOverride, _ => false));
         Assert.NotEmpty(FindRawSqlIn([typeof(RawSqlSample)], allowedNamespaces: []));
@@ -202,6 +217,11 @@ public sealed class DataAccessRulesTests
         && method.DeclaringType is { } declaring
         && typeof(ITenantContextOverride).IsAssignableFrom(declaring);
 
+    private static bool IsShiftCacheInvalidation(MethodBase method) =>
+        method.Name == nameof(IActiveShiftCache.Invalidate)
+        && method.DeclaringType is { } declaring
+        && typeof(IActiveShiftCache).IsAssignableFrom(declaring);
+
     private static bool IsEntityFramework(MethodBase method) =>
         method.DeclaringType?.Namespace?.StartsWith("Microsoft.EntityFrameworkCore", StringComparison.Ordinal) == true;
 
@@ -256,6 +276,11 @@ public sealed class DataAccessRulesTests
         {
             using var scope = tenant.Override(tenantId);
         }
+    }
+
+    private sealed class ShiftCacheSample
+    {
+        public static void Run(IActiveShiftCache cache, Guid driverId) => cache.Invalidate(driverId);
     }
 
     private sealed class PublicSample

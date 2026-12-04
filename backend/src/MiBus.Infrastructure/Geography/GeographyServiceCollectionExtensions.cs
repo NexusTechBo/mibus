@@ -1,4 +1,5 @@
 using MiBus.Application.Geography;
+using MiBus.Application.Tracking.Projection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -14,6 +15,7 @@ public static class GeographyServiceCollectionExtensions
             .ValidateOnStart();
         services.TryAddSingleton<IRouteGeometryCalculator, ProjNetRouteGeometryCalculator>();
         services.TryAddSingleton<IZoneGeometryCalculator, ProjNetZoneGeometryCalculator>();
+        services.TryAddSingleton<IRouteProjector, Utm19SRouteProjector>();
         return services;
     }
 }

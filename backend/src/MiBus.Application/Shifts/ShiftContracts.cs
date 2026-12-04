@@ -31,7 +31,10 @@ public sealed record DriverShiftResponse(
     DateTimeOffset StartedAt,
     DateTimeOffset? EndedAt,
     [property: Description("Vuelta en curso; null si el turno terminó.")] CurrentTripResponse? CurrentTrip,
-    int TripCount);
+    int TripCount,
+    [property: Description("Última ocupación marcada por el chofer en este turno; null si todavía no la marcó.")] ShiftOccupancyResponse? Occupancy);
+
+public sealed record ShiftOccupancyResponse(OccupancyLevel Level, DateTimeOffset ReportedAt);
 
 public sealed record AssignedDriverResponse(
     string Name,
@@ -115,6 +118,8 @@ public sealed record StartShiftRequest(Guid DriverId, Guid BusId, Direction Dire
 
 public sealed record ForceCloseShiftRequest(string? Note = null);
 
+public sealed record ReportOccupancyRequest([property: Description("Empty (vacío), Seats (con asientos) o Full (lleno).")] OccupancyLevel Level);
+
 public sealed class StartDriverShiftRequestValidator : AbstractValidator<StartDriverShiftRequest>
 {
     public StartDriverShiftRequestValidator()
@@ -149,6 +154,14 @@ public sealed class ForceCloseShiftRequestValidator : AbstractValidator<ForceClo
         RuleFor(r => r.Note)
             .MaximumLength(Shift.CloseNoteMaxLength)
             .WithMessage($"La nota no puede tener más de {Shift.CloseNoteMaxLength} caracteres.");
+    }
+}
+
+public sealed class ReportOccupancyRequestValidator : AbstractValidator<ReportOccupancyRequest>
+{
+    public ReportOccupancyRequestValidator()
+    {
+        RuleFor(r => r.Level).IsInEnum().WithMessage("El nivel de ocupación no es válido. Use Empty, Seats o Full.");
     }
 }
 

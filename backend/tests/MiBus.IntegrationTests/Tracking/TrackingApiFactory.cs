@@ -1,4 +1,5 @@
 using System.Net;
+using MiBus.IntegrationTests.Database;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -14,6 +15,8 @@ internal sealed class TrackingApiFactory(
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment(environment);
+        builder.UseSetting("ConnectionStrings:Redis", RedisFixture.Current.ConnectionString);
+        builder.UseSetting("Redis:KeyPrefix", RedisFixture.NewKeyPrefix());
         if (environment != "Development")
         {
             builder.UseSetting("Auth:Jwt:SigningKey", TestKeys.JwtSigningKey);

@@ -11,6 +11,7 @@ import 'package:retrofit/retrofit.dart'
         CancelRequest,
         GET,
         POST,
+        PUT,
         ParseErrorLogger,
         Body,
         Headers,
@@ -24,6 +25,7 @@ import 'models/driver_shift_history_response.dart'
 import 'models/driver_shift_response.dart' show DriverShiftResponse;
 import 'models/paged_result_of_driver_bus_option_response.dart'
     show PagedResultOfDriverBusOptionResponse;
+import 'models/report_occupancy_request.dart' show ReportOccupancyRequest;
 import 'models/shift_period.dart' as models show ShiftPeriod;
 import 'models/start_driver_shift_request.dart' show StartDriverShiftRequest;
 import 'models/switch_direction_request.dart' show SwitchDirectionRequest;
@@ -281,6 +283,45 @@ abstract class DriverShiftsClient {
     Options? options,
     @Path('id') required String id,
   });
+  Future<void> _reportDriverShiftOccupancyWithOptions({
+    Map<String, Object?> extra = const {},
+    CancelToken? cancelToken,
+    Options? options,
+    required String id,
+    required ReportOccupancyRequest body,
+  }) async {
+    final _options = (options ?? Options()).copyWith(
+      method: "PUT",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      contentType: "application/json",
+      headers: {
+        for (final entry
+            in (options?.headers ?? const <String, Object?>{}).entries)
+          if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
+        'Accept': "application/json",
+      },
+    );
+    await _transport.request<dynamic>(
+      "/driver/shifts/" + id.toString() + "/occupancy",
+      options: _options,
+      data: convert.jsonEncode(body),
+      cancelToken: cancelToken,
+    );
+  }
+
+  /// Marca qué tan lleno va el bus
+  ///
+  /// level: Empty (vacío), Seats (con asientos) o Full (lleno). Se guarda en el historial del turno y se difunde a los pasajeros con la siguiente foto del bus; repetir el mismo nivel antes de 10 s no agrega otra fila. 404 si el turno no existe o es de otro chofer; 409 shift-closed si el turno terminó.
+  @PUT('/driver/shifts/{id}/occupancy')
+  @Headers({'Content-Type': 'application/json'})
+  Future<void> reportDriverShiftOccupancy({
+    @Extras() Map<String, Object?> extra = const {},
+    @CancelRequest() CancelToken? cancelToken,
+    Options? options,
+    @Path('id') required String id,
+    @Body() required ReportOccupancyRequest body,
+  });
 }
 
 class _DriverShiftsClientWithOptions extends _DriverShiftsClient {
@@ -421,6 +462,31 @@ class _DriverShiftsClientWithOptions extends _DriverShiftsClient {
             cancelToken: cancelToken,
             options: options,
             id: id,
+          );
+  }
+
+  @override
+  Future<void> reportDriverShiftOccupancy({
+    Map<String, Object?> extra = const {},
+    CancelToken? cancelToken,
+    Options? options,
+    required String id,
+    required ReportOccupancyRequest body,
+  }) {
+    return options == null
+        ? super.reportDriverShiftOccupancy(
+            extra: extra,
+            cancelToken: cancelToken,
+            options: options,
+            id: id,
+            body: body,
+          )
+        : _reportDriverShiftOccupancyWithOptions(
+            extra: extra,
+            cancelToken: cancelToken,
+            options: options,
+            id: id,
+            body: body,
           );
   }
 }

@@ -23,7 +23,12 @@ internal static class ShiftQueries
                 .Where(trip => trip.EndedAt == null)
                 .Select(trip => new CurrentTripResponse(trip.Id, trip.Sequence, trip.Direction, trip.RouteId, trip.StartedAt))
                 .FirstOrDefault(),
-            shift.Trips.Count());
+            shift.Trips.Count(),
+            db.OccupancyReports
+                .Where(report => report.ShiftId == shift.Id)
+                .OrderByDescending(report => report.ReportedAt)
+                .Select(report => new ShiftOccupancyResponse(report.Level, report.ReportedAt))
+                .FirstOrDefault());
 
     public static IQueryable<ShiftSummaryResponse> Summaries(IAppDbContext db, IQueryable<Shift> shifts) =>
         from shift in shifts

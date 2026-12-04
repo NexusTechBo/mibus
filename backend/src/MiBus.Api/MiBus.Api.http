@@ -2,8 +2,11 @@
 @driverToken = salida-de-dev-driver-token--ci-7000001
 @shiftId = 00000000-0000-0000-0000-000000000000
 
-### Estado de salud
+### Estado de salud (liveness, sin dependencias)
 GET {{baseUrl}}/health
+
+### Disponibilidad: Postgres (503 si falla) y Redis (Degraded con 200 si falla)
+GET {{baseUrl}}/health/ready
 
 ### Documento OpenAPI (solo Development)
 GET {{baseUrl}}/openapi/v1.json
@@ -86,6 +89,12 @@ GET {{baseUrl}}/public/lines?q=105
 ### Detalle público de la línea 105 (repetir con If-None-Match para obtener 304)
 GET {{baseUrl}}/public/lines/00000000-0000-0000-0000-000000000105
 
+### Buses en servicio de la línea 105 hacia ida (anónimo; sin dir, ambos sentidos; 503 si Redis no responde)
+GET {{baseUrl}}/public/lines/00000000-0000-0000-0000-000000000105/buses?dir=Outbound
+
+### Buses de una línea inexistente o no pública (404)
+GET {{baseUrl}}/public/lines/00000000-0000-0000-0000-000000000000/buses
+
 ### Chofer: datos para iniciar o retomar el turno (licencia, turno activo, bus sugerido)
 GET {{baseUrl}}/driver/me/assignment
 Authorization: Bearer {{driverToken}}
@@ -124,6 +133,24 @@ Content-Type: application/json
   "direction": "Inbound"
 }
 
+### Chofer: marcar la ocupación del bus (Empty, Seats o Full; 204)
+PUT {{baseUrl}}/driver/shifts/{{shiftId}}/occupancy
+Authorization: Bearer {{driverToken}}
+Content-Type: application/json
+
+{
+  "level": "Seats"
+}
+
+### Chofer: ocupación con un nivel inválido (400)
+PUT {{baseUrl}}/driver/shifts/{{shiftId}}/occupancy
+Authorization: Bearer {{driverToken}}
+Content-Type: application/json
+
+{
+  "level": "Medio"
+}
+
 ### Chofer: terminar el turno (idempotente)
 POST {{baseUrl}}/driver/shifts/{{shiftId}}/end
 Authorization: Bearer {{driverToken}}
@@ -157,3 +184,9 @@ Origin: http://localhost:4200
 {
   "note": "Bus con falla mecánica"
 }
+
+### Panel: buses de la central en servicio con chofer y distancia a la ruta (cookie de sesión)
+GET {{baseUrl}}/admin/live
+
+### Panel: en vivo filtrado por línea y sentido
+GET {{baseUrl}}/admin/live?lineId=00000000-0000-0000-0000-000000000105&dir=Inbound

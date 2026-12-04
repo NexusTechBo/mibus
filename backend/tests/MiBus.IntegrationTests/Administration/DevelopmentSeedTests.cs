@@ -5,6 +5,7 @@ using MiBus.Api.Bootstrap;
 using MiBus.Api.Identity;
 using MiBus.Api.Seeding;
 using MiBus.Api.Tenancy;
+using MiBus.Api.Tracking;
 using MiBus.Application;
 using MiBus.Application.Identity;
 using MiBus.Application.Identity.Login.Contracts;
@@ -231,6 +232,7 @@ public sealed partial class DevelopmentSeedTests(PostgresFixture database)
         builder.Services.AddTenancyAndPersistence();
         builder.Services.AddGeography();
         builder.Services.AddCentralAdministration();
+        builder.Services.AddTracking(builder.Environment, builder.Configuration);
         builder.Services.AddIdentityInfrastructure();
         builder.Services.Configure<TotpEncryptionOptions>(options => options.TotpEncryptionKey = TestKeys.TotpEncryptionKey);
         builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();

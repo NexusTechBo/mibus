@@ -1,5 +1,6 @@
 using FluentValidation;
 using FluentValidation.Results;
+using MiBus.Domain;
 
 namespace MiBus.Application.Common;
 
@@ -11,6 +12,14 @@ public static class RequestErrors
 
     public static ValidationException Invalid(string property, string message) =>
         new([new ValidationFailure(property, message)]);
+
+    public static void EnsureDefinedDirection(Direction? direction, string property = "dir")
+    {
+        if (direction is { } value && !Enum.IsDefined(value))
+        {
+            throw Invalid(property, "El sentido no es válido. Use Outbound (ida) o Inbound (vuelta).");
+        }
+    }
 
     public static string? SearchTerm(string? q)
     {

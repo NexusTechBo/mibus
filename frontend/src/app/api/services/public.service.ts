@@ -14,9 +14,12 @@ import { findPublicLines } from '../fn/public/find-public-lines';
 import { FindPublicLines$Params } from '../fn/public/find-public-lines';
 import { getPublicLine } from '../fn/public/get-public-line';
 import { GetPublicLine$Params } from '../fn/public/get-public-line';
+import { listPublicLineBuses } from '../fn/public/list-public-line-buses';
+import { ListPublicLineBuses$Params } from '../fn/public/list-public-line-buses';
 import { PublicFareQuoteResponse } from '../models/public-fare-quote-response';
 import { PublicLineDetailResponse } from '../models/public-line-detail-response';
 import { PublicLineSummaryResponse } from '../models/public-line-summary-response';
+import { PublicLiveBusResponse } from '../models/public-live-bus-response';
 import { quotePublicFare } from '../fn/public/quote-public-fare';
 import { QuotePublicFare$Params } from '../fn/public/quote-public-fare';
 
@@ -128,6 +131,41 @@ export class PublicService extends BaseService {
     const resp = this.quotePublicFare$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<PublicFareQuoteResponse>): PublicFareQuoteResponse => r.body)
+    );
+  }
+
+  /** Path part for operation `listPublicLineBuses()` */
+  static readonly ListPublicLineBusesPath = '/public/lines/{id}/buses';
+
+  /**
+   * Buses en servicio de una línea con su última posición.
+   *
+   * Anónimo. dir: Outbound o Inbound (sin dir, ambos sentidos). Los mismos datos que el evento BusMoved del hub: posición, avance sobre la ruta (progressM de routeLengthM), velocidad promedio y ocupación (null si no hay dato o tiene más de 20 min). 404 si la línea no es pública; 503 live-unavailable con Retry-After si la ubicación en vivo no está disponible. Cache-Control: no-store.
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `listPublicLineBuses()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  listPublicLineBuses$Response(params: ListPublicLineBuses$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<PublicLiveBusResponse>>> {
+    const obs = listPublicLineBuses(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Buses en servicio de una línea con su última posición.
+   *
+   * Anónimo. dir: Outbound o Inbound (sin dir, ambos sentidos). Los mismos datos que el evento BusMoved del hub: posición, avance sobre la ruta (progressM de routeLengthM), velocidad promedio y ocupación (null si no hay dato o tiene más de 20 min). 404 si la línea no es pública; 503 live-unavailable con Retry-After si la ubicación en vivo no está disponible. Cache-Control: no-store.
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `listPublicLineBuses$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  listPublicLineBuses(params: ListPublicLineBuses$Params, context?: HttpContext): Observable<Array<PublicLiveBusResponse>> {
+    const resp = this.listPublicLineBuses$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<Array<PublicLiveBusResponse>>): Array<PublicLiveBusResponse> => r.body)
     );
   }
 

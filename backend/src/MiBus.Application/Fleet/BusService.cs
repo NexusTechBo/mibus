@@ -3,7 +3,7 @@ using MiBus.Application.Common;
 using MiBus.Application.Identity;
 using MiBus.Application.Persistence;
 using MiBus.Application.Shifts;
-using MiBus.Application.Tracking.Ingestion;
+using MiBus.Application.Tracking.Live;
 using MiBus.Domain.Fleet;
 using Microsoft.EntityFrameworkCore;
 
@@ -14,7 +14,7 @@ public sealed class BusService(
     ICurrentUser currentUser,
     IRowLocks rowLocks,
     ShiftClosures shiftClosures,
-    IActiveShiftCache shiftCache)
+    IShiftLiveEvents liveEvents)
 {
     public Task<PagedResult<BusResponse>> ListAsync(
         Guid? lineId,
@@ -114,7 +114,7 @@ public sealed class BusService(
         await transaction.CommitAsync(cancellationToken);
         if (closedShift is not null)
         {
-            shiftCache.Invalidate(closedShift.DriverId);
+            await liveEvents.ShiftClosedAsync(closedShift);
         }
 
         return await GetAsync(id, cancellationToken);

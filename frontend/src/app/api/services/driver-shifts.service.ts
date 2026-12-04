@@ -24,6 +24,8 @@ import { ListDriverBuses$Params } from '../fn/driver-shifts/list-driver-buses';
 import { listDriverShifts } from '../fn/driver-shifts/list-driver-shifts';
 import { ListDriverShifts$Params } from '../fn/driver-shifts/list-driver-shifts';
 import { PagedResultOfDriverBusOptionResponse } from '../models/paged-result-of-driver-bus-option-response';
+import { reportDriverShiftOccupancy } from '../fn/driver-shifts/report-driver-shift-occupancy';
+import { ReportDriverShiftOccupancy$Params } from '../fn/driver-shifts/report-driver-shift-occupancy';
 import { startDriverShift } from '../fn/driver-shifts/start-driver-shift';
 import { StartDriverShift$Params } from '../fn/driver-shifts/start-driver-shift';
 import { switchDriverShiftDirection } from '../fn/driver-shifts/switch-driver-shift-direction';
@@ -277,6 +279,41 @@ export class DriverShiftsService extends BaseService {
     const resp = this.endDriverShift$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<DriverShiftResponse>): DriverShiftResponse => r.body)
+    );
+  }
+
+  /** Path part for operation `reportDriverShiftOccupancy()` */
+  static readonly ReportDriverShiftOccupancyPath = '/driver/shifts/{id}/occupancy';
+
+  /**
+   * Marca qué tan lleno va el bus.
+   *
+   * level: Empty (vacío), Seats (con asientos) o Full (lleno). Se guarda en el historial del turno y se difunde a los pasajeros con la siguiente foto del bus; repetir el mismo nivel antes de 10 s no agrega otra fila. 404 si el turno no existe o es de otro chofer; 409 shift-closed si el turno terminó.
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `reportDriverShiftOccupancy()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  reportDriverShiftOccupancy$Response(params: ReportDriverShiftOccupancy$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+    const obs = reportDriverShiftOccupancy(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Marca qué tan lleno va el bus.
+   *
+   * level: Empty (vacío), Seats (con asientos) o Full (lleno). Se guarda en el historial del turno y se difunde a los pasajeros con la siguiente foto del bus; repetir el mismo nivel antes de 10 s no agrega otra fila. 404 si el turno no existe o es de otro chofer; 409 shift-closed si el turno terminó.
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `reportDriverShiftOccupancy$Response()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  reportDriverShiftOccupancy(params: ReportDriverShiftOccupancy$Params, context?: HttpContext): Observable<void> {
+    const resp = this.reportDriverShiftOccupancy$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<void>): void => r.body)
     );
   }
 

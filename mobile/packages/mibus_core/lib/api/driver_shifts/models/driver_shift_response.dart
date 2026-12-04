@@ -5,6 +5,7 @@ import 'package:json_annotation/json_annotation.dart';
 import 'current_trip_response.dart';
 import 'shift_bus_response.dart';
 import 'shift_line_response.dart';
+import 'shift_occupancy_response.dart';
 import 'shift_status.dart';
 
 part 'driver_shift_response.g.dart';
@@ -24,6 +25,7 @@ class DriverShiftResponse {
     required this.endedAt,
     required this.currentTrip,
     required this.tripCount,
+    required this.occupancy,
     this.additionalProperties = const {},
   });
 
@@ -73,6 +75,9 @@ class DriverShiftResponse {
   )
   final int tripCount;
 
+  @JsonKey(required: true)
+  final ShiftOccupancyResponse? occupancy;
+
   static const _knownKeys = <String>{
     "id",
     "status",
@@ -82,6 +87,7 @@ class DriverShiftResponse {
     "endedAt",
     "currentTrip",
     "tripCount",
+    "occupancy",
   };
 
   @JsonKey(

@@ -1,7 +1,11 @@
 using MiBus.Application.Tracking;
+using MiBus.Application.Tracking.Contracts;
 using MiBus.Application.Tracking.Ingestion;
+using MiBus.Application.Tracking.Live;
+using MiBus.Application.Tracking.Projection;
 using MiBus.Domain;
-using MiBus.Infrastructure.Tracking;
+using MiBus.Domain.Shifts;
+using Microsoft.Extensions.Logging.Abstractions;
 using static MiBus.UnitTests.Tracking.TrackingData;
 
 namespace MiBus.UnitTests.Tracking;
@@ -13,12 +17,30 @@ public sealed class PositionIngestionServiceTests
     private readonly RecordingNotifier _notifier = new();
     private readonly RecordingObserver _observer = new();
     private readonly FakeShiftResolver _shifts = new();
+    private readonly FakeRouteSource _routes = new();
     private readonly CancellationToken _ct = TestContext.Current.CancellationToken;
 
-    public PositionIngestionServiceTests() => _shifts.Set(Shift1);
+    public PositionIngestionServiceTests()
+    {
+        _shifts.Set(Shift1);
+        _routes.Add(OutboundRouteId, TestRoutes.Project(TestRoutes.Northward(RouteLongitude, RouteLatitude, 3000), 3000));
+    }
 
     private PositionIngestionService CreateService(PositionIngestionOptions? options = null) =>
-        new(new PositionBatchValidator(), _shifts, _store, _notifier, _observer, _time, options ?? new PositionIngestionOptions());
+        new(
+            new PositionBatchValidator(),
+            _shifts,
+            _store,
+            _notifier,
+            _routes,
+            _observer,
+            _time,
+            options ?? new PositionIngestionOptions(),
+            new ProjectionOptions(),
+            new LiveBusOptions(),
+            NullLogger<PositionIngestionService>.Instance);
+
+    private async Task<IReadOnlyList<LiveBusState>> LineAsync() => (await _store.GetLineAsync(LineId, Direction.Outbound, _ct)).Value;
 
     [Fact]
     public async Task Ingest_ValidBatch_AcceptsAndBroadcastsNewestWithSenderIdentity()
@@ -90,8 +112,7 @@ public sealed class PositionIngestionServiceTests
         await service.IngestAsync(
             Driver1, Batch(Guid.NewGuid(), Position(1, speedKmh: 500, heading: 720)), PositionTransport.Hub, _ct);
 
-        var snapshot = await _store.GetLineSnapshotAsync(LineId, Direction.Outbound, _ct);
-        var bus = Assert.Single(snapshot);
+        var bus = Assert.Single(await LineAsync());
         Assert.Null(bus.SpeedKmh);
         Assert.Null(bus.Heading);
     }
@@ -368,7 +389,7 @@ public sealed class PositionIngestionServiceTests
 
         Assert.Equal(new(2, 0, 1, 3), outcome.Result);
         Assert.Empty(_notifier.Sent);
-        Assert.Empty(await _store.GetLineSnapshotAsync(LineId, Direction.Outbound, _ct));
+        Assert.Empty(await LineAsync());
         var batch = Assert.Single(_observer.Batches);
         Assert.False(batch.ShiftActive);
         Assert.All(batch.Positions, p => Assert.False(p.Broadcast));
@@ -383,7 +404,7 @@ public sealed class PositionIngestionServiceTests
             Trips =
             [
                 Shift1.Trips[0],
-                new ShiftTripWindow(Guid.NewGuid(), 2, Direction.Inbound, switchedAt),
+                new ShiftTripWindow(Guid.NewGuid(), 2, Direction.Inbound, InboundRouteId, switchedAt),
             ],
         });
         var service = CreateService();
@@ -413,5 +434,152 @@ public sealed class PositionIngestionServiceTests
         var moved = Assert.Single(_notifier.Sent);
         Assert.Equal((otherBus, otherLine), (moved.BusId, moved.LineId));
         Assert.Equal(otherBus, Assert.Single(_observer.Batches).Sender.BusId);
+    }
+    [Fact]
+    public async Task Ingest_LiveStateUnavailable_ConfirmsWithoutBroadcast()
+    {
+        _store.Available = false;
+        var service = CreateService();
+
+        var outcome = await service.IngestAsync(Driver1, Batch(Guid.NewGuid(), Position(1), Position(2, Now.AddSeconds(-5))), PositionTransport.Hub, _ct);
+
+        Assert.Equal(new(2, 0, 0, 2), outcome.Result);
+        Assert.Empty(_notifier.Sent);
+        var batch = Assert.Single(_observer.Batches);
+        Assert.All(batch.Positions, p => Assert.False(p.Broadcast));
+        Assert.All(batch.Positions, p => Assert.NotNull(p.ProgressM));
+    }
+
+    [Fact]
+    public async Task Ingest_StaleWrite_IsNotBroadcast()
+    {
+        var service = CreateService();
+        await service.IngestAsync(Driver1, Batch(Guid.NewGuid(), OnRoute(1, Now.AddSeconds(-5), 500)), PositionTransport.Hub, _ct);
+
+        await service.IngestAsync(Driver1, Batch(Guid.NewGuid(), OnRoute(1, Now.AddSeconds(-5), 520)), PositionTransport.Hub, _ct);
+
+        Assert.Single(_notifier.Sent);
+        Assert.Equal(1, _store.Writes);
+    }
+
+    [Fact]
+    public async Task Ingest_BroadcastsProgressRouteLengthBusIdentityAndTenant()
+    {
+        var service = CreateService();
+
+        await service.IngestAsync(Driver1, Batch(Guid.NewGuid(), OnRoute(1, Now.AddSeconds(-5), 1830, eastM: 20)), PositionTransport.Hub, _ct);
+
+        var moved = Assert.Single(_notifier.Sent);
+        Assert.InRange(moved.ProgressM!.Value, 1828, 1832);
+        Assert.Equal(3000, moved.RouteLengthM);
+        Assert.Equal(("12", "9001XYZ"), (moved.InternalNumber, moved.Plate));
+        Assert.Null(moved.AvgSpeedKmh);
+        Assert.Equal(TenantId, Assert.Single(_notifier.Tenants));
+        var stored = Assert.Single(await LineAsync());
+        Assert.Equal(20, stored.OffRouteM!.Value, 1.0);
+        Assert.Equal(Now, stored.ReceivedAt);
+    }
+
+    [Fact]
+    public async Task Ingest_ChainsProjectionsAndComputesAverageSpeedAcrossBatches()
+    {
+        var service = CreateService();
+        var start = Now.AddMinutes(-3);
+        var session = Guid.NewGuid();
+
+        await service.IngestAsync(
+            Driver1,
+            Batch(session, OnRoute(1, start, 100), OnRoute(2, start.AddSeconds(30), 250), OnRoute(3, start.AddSeconds(60), 400)),
+            PositionTransport.Hub,
+            _ct);
+        await service.IngestAsync(Driver1, Batch(session, OnRoute(4, start.AddSeconds(90), 550)), PositionTransport.Hub, _ct);
+
+        Assert.Equal([100.0, 250, 400], _observer.Batches[0].Positions.Select(p => Math.Round(p.ProgressM!.Value)));
+        var last = _notifier.Sent[^1];
+        Assert.Equal(550, last.ProgressM);
+        Assert.Equal(450 / 90.0 * 3.6, last.AvgSpeedKmh!.Value, 1);
+        Assert.Equal(4, (await _store.GetAsync(BusId, _ct)).Value!.Samples.Count);
+    }
+
+    [Fact]
+    public async Task Ingest_NewTrip_ResetsSamplesAndUsesTheTripStartWindow()
+    {
+        var switchedAt = Now.AddMinutes(-1);
+        _routes.Add(InboundRouteId, TestRoutes.Project(TestRoutes.Northward(RouteLongitude, RouteLatitude, 3000), 3000));
+        var service = CreateService();
+        await service.IngestAsync(
+            Driver1,
+            Batch(Guid.NewGuid(), OnRoute(1, switchedAt.AddMinutes(-2), 2500), OnRoute(2, switchedAt.AddSeconds(-5), 2900)),
+            PositionTransport.Hub,
+            _ct);
+        _shifts.Set(Shift1 with
+        {
+            Trips = [Shift1.Trips[0], new ShiftTripWindow(Guid.NewGuid(), 2, Direction.Inbound, InboundRouteId, switchedAt)],
+        });
+
+        await service.IngestAsync(Driver1, Batch(Guid.NewGuid(), OnRoute(3, switchedAt.AddSeconds(10), 50)), PositionTransport.Hub, _ct);
+
+        var moved = _notifier.Sent[^1];
+        Assert.Equal(Direction.Inbound, moved.Direction);
+        Assert.InRange(moved.ProgressM!.Value, 48, 52);
+        var state = (await _store.GetAsync(BusId, _ct)).Value!;
+        Assert.Equal(2, state.TripSequence);
+        Assert.Single(state.Samples);
+    }
+
+    [Fact]
+    public async Task Ingest_CarriesTheOccupancyOfTheShiftIntoBusMoved()
+    {
+        var service = CreateService();
+        await service.IngestAsync(Driver1, Batch(Guid.NewGuid(), OnRoute(1, Now.AddSeconds(-20), 100)), PositionTransport.Hub, _ct);
+        await _store.SetOccupancyAsync(new LiveOccupancy(BusId, Shift1.ShiftId, OccupancyLevel.Full, Now.AddSeconds(-10)), _ct);
+
+        await service.IngestAsync(Driver1, Batch(Guid.NewGuid(), OnRoute(1, Now.AddSeconds(-5), 150)), PositionTransport.Hub, _ct);
+
+        Assert.Equal(OccupancyLevel.Full, _notifier.Sent[^1].Occupancy);
+    }
+
+    [Fact]
+    public async Task Ingest_RouteNotAvailable_StillBroadcastsWithoutProgress()
+    {
+        _shifts.Set(Shift1 with { Trips = [Shift1.Trips[0] with { RouteId = Guid.NewGuid() }] });
+        var service = CreateService();
+
+        await service.IngestAsync(Driver1, Batch(Guid.NewGuid(), Position(1)), PositionTransport.Hub, _ct);
+
+        var moved = Assert.Single(_notifier.Sent);
+        Assert.Null(moved.ProgressM);
+        Assert.Null(moved.RouteLengthM);
+    }
+
+    [Fact]
+    public async Task Ingest_FirstPositionOfTheNewTripBeforeStartTrip_BroadcastsBusRemovedForTheOldDirection()
+    {
+        var switchedAt = Now.AddMinutes(-1);
+        _routes.Add(InboundRouteId, TestRoutes.Project(TestRoutes.Northward(RouteLongitude, RouteLatitude, 3000), 3000));
+        var service = CreateService();
+        await service.IngestAsync(Driver1, Batch(Guid.NewGuid(), OnRoute(1, switchedAt.AddSeconds(-5), 2900)), PositionTransport.Hub, _ct);
+        _shifts.Set(Shift1 with
+        {
+            Trips = [Shift1.Trips[0], new ShiftTripWindow(Guid.NewGuid(), 2, Direction.Inbound, InboundRouteId, switchedAt)],
+        });
+
+        await service.IngestAsync(Driver1, Batch(Guid.NewGuid(), OnRoute(2, switchedAt.AddSeconds(5), 30)), PositionTransport.Hub, _ct);
+
+        var (tenantId, removed) = Assert.Single(_notifier.Removed);
+        Assert.Equal(TenantId, tenantId);
+        Assert.Equal(new BusRemoved(BusId, LineId, Direction.Outbound, BusRemovedReason.DirectionChanged), removed);
+        Assert.Equal(Direction.Inbound, _notifier.Sent[^1].Direction);
+    }
+
+    [Fact]
+    public async Task Ingest_OccupancyMarkedBeforeTheFirstPosition_IsInTheFirstBusMoved()
+    {
+        await _store.SetOccupancyAsync(new LiveOccupancy(BusId, Shift1.ShiftId, OccupancyLevel.Seats, Now.AddSeconds(-30)), _ct);
+        var service = CreateService();
+
+        await service.IngestAsync(Driver1, Batch(Guid.NewGuid(), OnRoute(1, Now.AddSeconds(-5), 100)), PositionTransport.Hub, _ct);
+
+        Assert.Equal(OccupancyLevel.Seats, Assert.Single(_notifier.Sent).Occupancy);
     }
 }

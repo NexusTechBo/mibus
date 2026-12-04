@@ -1,7 +1,7 @@
 using MiBus.Application.Auditing;
 using MiBus.Application.Common;
 using MiBus.Application.Persistence;
-using MiBus.Application.Tracking.Ingestion;
+using MiBus.Application.Tracking.Live;
 using MiBus.Domain;
 using MiBus.Domain.Auditing;
 using MiBus.Domain.Fleet;
@@ -12,7 +12,7 @@ namespace MiBus.Application.Shifts;
 
 public sealed record ShiftOpening(Guid DriverId, Guid BusId, Direction Direction, bool Takeover, Guid? OpenedByUserId);
 
-public sealed class ShiftStarter(IAppDbContext db, IRowLocks rowLocks, IActiveShiftCache cache, TimeProvider timeProvider)
+public sealed class ShiftStarter(IAppDbContext db, IRowLocks rowLocks, IShiftLiveEvents liveEvents, TimeProvider timeProvider)
 {
     public async Task<Guid> StartAsync(ShiftOpening opening, CancellationToken cancellationToken)
     {
@@ -28,7 +28,7 @@ public sealed class ShiftStarter(IAppDbContext db, IRowLocks rowLocks, IActiveSh
             ?? throw ShiftRuleException.NoPublishedRoute(opening.Direction);
 
         var now = timeProvider.GetUtcNow();
-        Guid? replacedDriverId = null;
+        Shift? replaced = null;
         Shift shift;
         await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
         {
@@ -59,7 +59,7 @@ public sealed class ShiftStarter(IAppDbContext db, IRowLocks rowLocks, IActiveSh
                     }
 
                     current.Replace(now, opening.OpenedByUserId);
-                    replacedDriverId = current.DriverId;
+                    replaced = current;
                     db.AuditLogs.Add(Audit(
                         opening,
                         AuditActions.ShiftTakenOver,
@@ -95,11 +95,12 @@ public sealed class ShiftStarter(IAppDbContext db, IRowLocks rowLocks, IActiveSh
             }
         }
 
-        cache.Invalidate(opening.DriverId);
-        if (replacedDriverId is { } replaced)
+        if (replaced is not null)
         {
-            cache.Invalidate(replaced);
+            await liveEvents.ShiftClosedAsync(replaced);
         }
+
+        await liveEvents.ShiftOpenedAsync(opening.DriverId);
 
         return shift.Id;
     }

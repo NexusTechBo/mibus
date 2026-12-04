@@ -1,7 +1,7 @@
 using MiBus.Application.Common;
 using MiBus.Application.Identity;
 using MiBus.Application.Persistence;
-using MiBus.Application.Tracking.Ingestion;
+using MiBus.Application.Tracking.Live;
 using MiBus.Domain.Shifts;
 using Microsoft.EntityFrameworkCore;
 
@@ -20,7 +20,7 @@ public sealed class ShiftAdministrationService(
     ICurrentUser currentUser,
     ShiftStarter starter,
     ShiftClosures closures,
-    IActiveShiftCache cache)
+    IShiftLiveEvents liveEvents)
 {
     public Task<PagedResult<ShiftSummaryResponse>> ListAsync(ShiftListFilter filter, PageRequest page, CancellationToken cancellationToken)
     {
@@ -104,7 +104,7 @@ public sealed class ShiftAdministrationService(
             throw new ConflictException("Otra solicitud modificó el turno al mismo tiempo. Vuelva a cargarlo e intente de nuevo.");
         }
 
-        cache.Invalidate(shift.DriverId);
+        await liveEvents.ShiftClosedAsync(shift);
         return await GetAsync(id, cancellationToken);
     }
 }

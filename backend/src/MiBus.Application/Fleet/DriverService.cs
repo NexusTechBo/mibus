@@ -3,8 +3,9 @@ using MiBus.Application.Common;
 using MiBus.Application.Identity;
 using MiBus.Application.Persistence;
 using MiBus.Application.Shifts;
-using MiBus.Application.Tracking.Ingestion;
+using MiBus.Application.Tracking.Live;
 using MiBus.Domain.Fleet;
+using MiBus.Domain.Shifts;
 using Microsoft.EntityFrameworkCore;
 
 namespace MiBus.Application.Fleet;
@@ -15,7 +16,7 @@ public sealed class DriverService(
     ICurrentUser currentUser,
     IRowLocks rowLocks,
     ShiftClosures shiftClosures,
-    IActiveShiftCache shiftCache,
+    IShiftLiveEvents liveEvents,
     TimeProvider timeProvider)
 {
     public const int MaxLicenseWindowDays = 3650;
@@ -120,14 +121,14 @@ public sealed class DriverService(
             Audit(AuditActions.DriverUpdated, driver, Snapshot(driver));
         }
 
-        var closedShift = false;
+        Shift? closedShift = null;
         if (request.Status != driver.Status)
         {
             if (request.Status == DriverStatus.Suspended)
             {
                 driver.Suspend();
                 Audit(AuditActions.DriverSuspended, driver);
-                closedShift = await shiftClosures.ForceCloseForDriverAsync(driver.Id, ShiftClosures.DriverSuspendedNote, cancellationToken) is not null;
+                closedShift = await shiftClosures.ForceCloseForDriverAsync(driver.Id, ShiftClosures.DriverSuspendedNote, cancellationToken);
             }
             else
             {
@@ -138,9 +139,9 @@ public sealed class DriverService(
 
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        if (closedShift)
+        if (closedShift is not null)
         {
-            shiftCache.Invalidate(driver.Id);
+            await liveEvents.ShiftClosedAsync(closedShift);
         }
 
         return ToDetail(driver);

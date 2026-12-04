@@ -5,11 +5,15 @@ import 'package:dio/dio.dart'
 import 'package:retrofit/retrofit.dart'
     show RestApi, Extras, CancelRequest, GET, ParseErrorLogger, Path, Query;
 
+import '../driver_shifts/models/direction.dart' as models show Direction;
 import 'models/public_fare_quote_response.dart' show PublicFareQuoteResponse;
 import 'models/public_line_detail_response.dart' show PublicLineDetailResponse;
 import 'models/public_line_summary_response.dart'
     as models
     show PublicLineSummaryResponse;
+import 'models/public_live_bus_response.dart'
+    as models
+    show PublicLiveBusResponse;
 
 part 'public_client.g.dart';
 
@@ -138,6 +142,41 @@ abstract class PublicClient {
     @Query('toLat') num? toLat,
     @Query('toLng') num? toLng,
   });
+
+  /// Buses en servicio de una línea con su última posición
+  ///
+  /// Anónimo. dir: Outbound o Inbound (sin dir, ambos sentidos). Los mismos datos que el evento BusMoved del hub: posición, avance sobre la ruta (progressM de routeLengthM), velocidad promedio y ocupación (null si no hay dato o tiene más de 20 min). 404 si la línea no es pública; 503 live-unavailable con Retry-After si la ubicación en vivo no está disponible. Cache-Control: no-store.
+  Future<List<models.PublicLiveBusResponse>> listPublicLineBuses({
+    Map<String, Object?> extra = const {},
+    CancelToken? cancelToken,
+    Options? options,
+    required String id,
+    models.Direction? dir,
+  }) async {
+    if (const {'', '.', '..'}.contains(Uri.encodeComponent(id))) {
+      throw ArgumentError('Invalid path segment.');
+    }
+    final _options = (options ?? Options()).copyWith(
+      method: "GET",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      headers: {...?options?.headers, 'Accept': "application/json"},
+      validateStatus: (status) => status != null && (status == 200),
+    );
+    final response = await _transport.request<dynamic>(
+      "/public/lines/" + Uri.encodeComponent(id) + "/buses",
+      options: _options,
+      queryParameters: <String, Object?>{if (dir != null) "dir": dir.toJson()},
+      cancelToken: cancelToken,
+    );
+    return (response.data as List<Object?>)
+        .map(
+          (item) => models.PublicLiveBusResponse.fromJson(
+            item as Map<String, Object?>,
+          ),
+        )
+        .toList();
+  }
 }
 
 class _PublicClientWithOptions extends _PublicClient {

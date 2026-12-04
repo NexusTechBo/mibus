@@ -1,6 +1,8 @@
 using FluentValidation;
 using MiBus.Application.Public;
+using MiBus.Domain;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.Net.Http.Headers;
 
 namespace MiBus.Api.Public;
 
@@ -52,7 +54,30 @@ internal static class PublicEndpoints
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
+        group.MapGet("/lines/{id:guid}/buses", ListLiveBusesAsync)
+            .WithName("ListPublicLineBuses")
+            .WithSummary("Buses en servicio de una línea con su última posición")
+            .WithDescription(
+                "Anónimo. dir: Outbound o Inbound (sin dir, ambos sentidos). Los mismos datos que el evento BusMoved del hub: " +
+                "posición, avance sobre la ruta (progressM de routeLengthM), velocidad promedio y ocupación (null si no hay dato " +
+                "o tiene más de 20 min). 404 si la línea no es pública; 503 live-unavailable con Retry-After si la ubicación en " +
+                "vivo no está disponible. Cache-Control: no-store.")
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+
         return app;
+    }
+
+    private static async Task<Results<Ok<IReadOnlyList<PublicLiveBusResponse>>, NotFound>> ListLiveBusesAsync(
+        Guid id,
+        PublicLiveBusService service,
+        HttpResponse response,
+        CancellationToken cancellationToken,
+        Direction? dir = null)
+    {
+        response.Headers[HeaderNames.CacheControl] = "no-store";
+        return await service.ListAsync(id, dir, cancellationToken) is { } buses ? TypedResults.Ok(buses) : TypedResults.NotFound();
     }
 
     private static async Task<Ok<IReadOnlyList<PublicLineSummaryResponse>>> FindLinesAsync(
