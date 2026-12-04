@@ -2,6 +2,7 @@ using FluentValidation;
 using MiBus.Application.Tracking.Contracts;
 using MiBus.Application.Tracking.Ingestion;
 using MiBus.Application.Tracking.Live;
+using MiBus.Application.Tracking.Neighbors;
 using MiBus.Application.Tracking.Projection;
 using Microsoft.Extensions.Logging;
 
@@ -14,6 +15,8 @@ public sealed partial class PositionIngestionService(
     ILiveBusNotifier notifier,
     IRouteProjectionSource routes,
     IPositionIngestionObserver observer,
+    INeighborService neighbors,
+    ILiveSignals signals,
     TimeProvider timeProvider,
     PositionIngestionOptions options,
     ProjectionOptions projectionOptions,
@@ -49,6 +52,11 @@ public sealed partial class PositionIngestionService(
         cancellationToken.ThrowIfCancellationRequested();
 
         var receivedAt = timeProvider.GetUtcNow();
+        if (shift.IsActive)
+        {
+            signals.MarkSeen(shift.ShiftId, receivedAt);
+        }
+
         var sender = new PositionSender(driver.TenantId, driver.DriverId, shift.ShiftId, shift.BusId, shift.LineId);
         var (outcomes, trips) = Classify(driver, shift, batch, receivedAt);
 
@@ -74,27 +82,33 @@ public sealed partial class PositionIngestionService(
 
         var progress = new double?[outcomes.Length];
         var offRoute = new double?[outcomes.Length];
-        var broadcastIndex = -1;
-        if (accepted > 0 && shift.IsActive)
-        {
-            broadcastIndex = await UpdateLiveStateAsync(shift, positions, outcomes, trips, receivedAt, progress, offRoute);
-        }
+        var (broadcastIndex, current) = accepted > 0
+            ? await ProjectAndPublishAsync(shift, positions, outcomes, trips, receivedAt, progress, offRoute)
+            : (-1, null);
 
         var processed = new ProcessedPosition[outcomes.Length];
         for (var i = 0; i < outcomes.Length; i++)
         {
             processed[i] = new ProcessedPosition(
-                positions[i], outcomes[i], i == broadcastIndex, sanitizedFields[i], trips[i]?.Direction, progress[i], offRoute[i]);
+                positions[i],
+                outcomes[i],
+                i == broadcastIndex,
+                sanitizedFields[i],
+                trips[i]?.Direction,
+                progress[i],
+                offRoute[i],
+                trips[i]?.TripId);
         }
 
         observer.OnBatchProcessed(new ProcessedBatch(sender, transport, batch.SessionId, receivedAt, shift.IsActive, processed));
 
+        var busNeighbors = current is not null ? await NeighborsAsync(current) : null;
         var rejected = outcomes.Length - accepted - duplicates;
         var lastSeq = batch.Positions.Max(position => position.Seq);
-        return PositionIngestionOutcome.Success(new PositionBatchResult(accepted, duplicates, rejected, lastSeq));
+        return PositionIngestionOutcome.Success(new PositionBatchResult(accepted, duplicates, rejected, lastSeq, busNeighbors));
     }
 
-    private async Task<int> UpdateLiveStateAsync(
+    private async Task<(int BroadcastIndex, LiveBusState? Current)> ProjectAndPublishAsync(
         ShiftAssignment shift,
         PositionDto[] positions,
         PositionOutcome[] outcomes,
@@ -110,16 +124,22 @@ public sealed partial class PositionIngestionService(
             .ToArray();
         if (order.Length == 0)
         {
-            return -1;
+            return (-1, null);
+        }
+
+        if (!shift.IsActive)
+        {
+            await ProjectAsync(shift, positions, trips, order, state: null, receivedAt, progress, offRoute);
+            return (-1, null);
         }
 
         var previous = await liveBusStore.GetAsync(shift.BusId, CancellationToken.None);
-        var state = previous is { IsAvailable: true, Value: { } current } && current.ShiftId == shift.ShiftId ? current : null;
+        var state = previous is { IsAvailable: true, Value: { } stored } && stored.ShiftId == shift.ShiftId ? stored : null;
         var newest = await ProjectAsync(shift, positions, trips, order, state, receivedAt, progress, offRoute);
         if (!previous.IsAvailable)
         {
             ReportUnavailable();
-            return -1;
+            return (-1, null);
         }
 
         var write = await liveBusStore.TryUpdatePositionAsync(newest, CancellationToken.None);
@@ -133,14 +153,27 @@ public sealed partial class PositionIngestionService(
                         new BusRemoved(shift.BusId, shift.LineId, previousDirection, BusRemovedReason.DirectionChanged));
                 }
 
-                var stored = newest with { Occupancy = write.Occupancy, OccupancyAt = write.OccupancyAt };
-                await notifier.BusMovedAsync(shift.TenantId, LiveBusMessages.ToBusMoved(stored, receivedAt, liveOptions.OccupancyStaleAfter));
-                return order[^1];
+                var written = newest with { Occupancy = write.Occupancy, OccupancyAt = write.OccupancyAt };
+                await notifier.BusMovedAsync(shift.TenantId, LiveBusMessages.ToBusMoved(written, receivedAt, liveOptions.OccupancyStaleAfter));
+                return (order[^1], written);
             case LiveWriteResult.Unavailable:
                 ReportUnavailable();
-                return -1;
+                return (-1, null);
             default:
-                return -1;
+                return (-1, state);
+        }
+    }
+
+    private async Task<BusNeighbors?> NeighborsAsync(LiveBusState current)
+    {
+        try
+        {
+            return await neighbors.ForBatchAsync(current, CancellationToken.None);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            LogNeighborsFailed(logger, exception, current.BusId);
+            return null;
         }
     }
 
@@ -330,6 +363,9 @@ public sealed partial class PositionIngestionService(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "El estado vivo (Redis) no está disponible: las posiciones se confirman sin difundirse.")]
     private static partial void LogLiveUnavailable(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "No se pudieron calcular los buses vecinos del bus {BusId}.")]
+    private static partial void LogNeighborsFailed(ILogger logger, Exception exception, Guid busId);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "No se pudo cargar la ruta {RouteId} para proyectar posiciones.")]
     private static partial void LogRouteUnavailable(ILogger logger, Exception exception, Guid routeId);

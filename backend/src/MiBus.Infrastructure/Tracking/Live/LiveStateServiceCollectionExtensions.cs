@@ -2,6 +2,7 @@ using MiBus.Application.Tracking.Live;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 namespace MiBus.Infrastructure.Tracking.Live;
@@ -25,6 +26,15 @@ public static class LiveStateServiceCollectionExtensions
             .ValidateOnStart();
         services.TryAddSingleton(provider => new RedisConnection(provider.GetRequiredService<IOptions<RedisConnectionOptions>>().Value));
         services.TryAddSingleton<ILiveBusStore, RedisLiveBusStore>();
+        services.TryAddSingleton<ILiveEventRelay, RedisLiveEventRelay>();
+        services.TryAddSingleton<ILiveSignals, RedisLiveSignals>();
         return redis;
+    }
+
+    public static IServiceCollection AddLiveEventSubscriber(this IServiceCollection services)
+    {
+        services.AddSingleton<LiveEventRelaySubscriber>();
+        services.AddSingleton<IHostedService>(provider => provider.GetRequiredService<LiveEventRelaySubscriber>());
+        return services;
     }
 }

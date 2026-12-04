@@ -18,4 +18,5 @@ public sealed record ProcessedPosition(
     int SanitizedFields = 0,
     Direction? Direction = null,
     double? ProgressM = null,
-    double? OffRouteM = null);
+    double? OffRouteM = null,
+    Guid? TripId = null);

@@ -1,7 +1,9 @@
 using MiBus.Application.Common;
 using MiBus.Application.Identity;
 using MiBus.Application.Persistence;
+using MiBus.Application.Tracking.Contracts;
 using MiBus.Application.Tracking.Live;
+using MiBus.Application.Tracking.Neighbors;
 using MiBus.Domain.Fleet;
 using MiBus.Domain.Shifts;
 using Microsoft.EntityFrameworkCore;
@@ -13,6 +15,8 @@ public sealed class DriverShiftService(
     ICurrentDriver currentDriver,
     ShiftStarter starter,
     IShiftLiveEvents liveEvents,
+    ILiveBusStore liveBusStore,
+    INeighborService neighbors,
     TimeProvider timeProvider)
 {
     public const string InvalidPeriodMessage = "El período no es válido. Use Today, Week o Month.";
@@ -52,7 +56,16 @@ public sealed class DriverShiftService(
                 Driver.IsLicenseExpiringSoon(driver.LicenseExpiresOn, today),
                 Driver.IsLicenseExpired(driver.LicenseExpiresOn, today)),
             activeShift,
-            suggestedBus);
+            suggestedBus,
+            activeShift is null ? null : await NeighborsAsync(activeShift, cancellationToken));
+    }
+
+    private async Task<BusNeighbors?> NeighborsAsync(DriverShiftResponse shift, CancellationToken cancellationToken)
+    {
+        var live = await liveBusStore.GetAsync(shift.Bus.Id, cancellationToken);
+        return live is { IsAvailable: true, Value: { } state } && state.ShiftId == shift.Id
+            ? await neighbors.ComputeAsync(state, cancellationToken)
+            : null;
     }
 
     public Task<PagedResult<DriverBusOptionResponse>> ListBusesAsync(string? q, PageRequest page, CancellationToken cancellationToken)

@@ -93,6 +93,7 @@ internal sealed class TripConfiguration : IEntityTypeConfiguration<Trip>
     public const string Table = "trips";
     public const string OpenTripIndex = "ix_trips_shift_id_open";
     public const string SequenceIndex = "ix_trips_shift_id_sequence";
+    public const string PendingDistanceIndex = "ix_trips_pending_distance";
 
     public void Configure(EntityTypeBuilder<Trip> builder)
     {
@@ -112,6 +113,9 @@ internal sealed class TripConfiguration : IEntityTypeConfiguration<Trip>
             .HasDatabaseName(OpenTripIndex)
             .IsUnique()
             .HasFilter("ended_at IS NULL");
+        builder.HasIndex(t => new { t.TenantId, t.EndedAt }, PendingDistanceIndex)
+            .HasDatabaseName(PendingDistanceIndex)
+            .HasFilter("distance_m IS NULL AND ended_at IS NOT NULL");
 
         builder.HasOne<Tenant>()
             .WithMany()

@@ -53,7 +53,6 @@ jobs:
         working-directory: mobile/chofer
         run: flutter test
 
-  # Compilar APKs es lento: solo en push a main, no en cada PR.
   build-apk:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: analyze-test

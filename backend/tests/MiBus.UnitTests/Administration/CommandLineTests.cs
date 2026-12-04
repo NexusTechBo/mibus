@@ -44,12 +44,21 @@ public sealed class CommandLineTests
     [Fact]
     public void DevDriverToken_ParsesCiTenantAndHours_WithDefaults()
     {
-        Assert.True(DevDriverTokenCommand.TryParse(["dev-driver-token", "--ci", "7000001"], out var ci, out var tenant, out var hours));
-        Assert.Equal(("7000001", "central-prueba", 72), (ci, tenant, hours));
+        Assert.True(DevDriverTokenCommand.TryParse(["dev-driver-token", "--ci", "7000001"], out var request));
+        Assert.Equal(new DevDriverTokenRequest("7000001", "central-prueba", 72, false, null), request);
 
         Assert.True(DevDriverTokenCommand.TryParse(
-            ["dev-driver-token", "--tenant", "otra", "--hours", "720", "--ci", "123"], out ci, out tenant, out hours));
-        Assert.Equal(("123", "otra", 720), (ci, tenant, hours));
+            ["dev-driver-token", "--tenant", "otra", "--hours", "720", "--ci", "123"], out request));
+        Assert.Equal(new DevDriverTokenRequest("123", "otra", 720, false, null), request);
+    }
+
+    [Fact]
+    public void DevDriverToken_ParsesAllWithOutputFile()
+    {
+        Assert.True(DevDriverTokenCommand.TryParse(
+            ["dev-driver-token", "--tenant", "central-carga", "--all", "--hours", "2", "--out", "tokens.txt"], out var request));
+
+        Assert.Equal(new DevDriverTokenRequest(null, "central-carga", 2, true, "tokens.txt"), request);
     }
 
     [Theory]
@@ -60,6 +69,9 @@ public sealed class CommandLineTests
     [InlineData("dev-driver-token", "--ci", "1", "--hours", "721")]
     [InlineData("dev-driver-token", "--ci", "1", "--hours", "-5")]
     [InlineData("dev-driver-token", "--ci", "1", "--bus", "12")]
+    [InlineData("dev-driver-token", "--all")]
+    [InlineData("dev-driver-token", "--all", "--ci", "1", "--out", "tokens.txt")]
+    [InlineData("dev-driver-token", "--ci", "1", "--out", "tokens.txt")]
     public void DevDriverToken_RejectsInvalidArguments(params string[] args) =>
-        Assert.False(DevDriverTokenCommand.TryParse(args, out _, out _, out _));
+        Assert.False(DevDriverTokenCommand.TryParse(args, out _));
 }

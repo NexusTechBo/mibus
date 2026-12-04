@@ -11,6 +11,9 @@
     <Project Path="src/MiBus.Infrastructure/MiBus.Infrastructure.csproj" />
     <Project Path="src/MiBus.Worker/MiBus.Worker.csproj" />
   </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/MiBus.LoadSim/MiBus.LoadSim.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/MiBus.IntegrationTests/MiBus.IntegrationTests.csproj" />
     <Project Path="tests/MiBus.UnitTests/MiBus.UnitTests.csproj" />

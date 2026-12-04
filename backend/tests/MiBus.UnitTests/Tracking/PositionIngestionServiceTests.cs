@@ -18,6 +18,7 @@ public sealed class PositionIngestionServiceTests
     private readonly RecordingObserver _observer = new();
     private readonly FakeShiftResolver _shifts = new();
     private readonly FakeRouteSource _routes = new();
+    private readonly RecordingSignals _signals = new();
     private readonly CancellationToken _ct = TestContext.Current.CancellationToken;
 
     public PositionIngestionServiceTests()
@@ -34,6 +35,8 @@ public sealed class PositionIngestionServiceTests
             _notifier,
             _routes,
             _observer,
+            NullNeighborService.Instance,
+            _signals,
             _time,
             options ?? new PositionIngestionOptions(),
             new ProjectionOptions(),
@@ -581,5 +584,27 @@ public sealed class PositionIngestionServiceTests
         await service.IngestAsync(Driver1, Batch(Guid.NewGuid(), OnRoute(1, Now.AddSeconds(-5), 100)), PositionTransport.Hub, _ct);
 
         Assert.Equal(OccupancyLevel.Seats, Assert.Single(_notifier.Sent).Occupancy);
+    }
+
+    [Fact]
+    public async Task Ingest_ABatchRejectedForAccuracy_StillMarksTheShiftAsSeen()
+    {
+        var service = CreateService();
+
+        var outcome = await service.IngestAsync(Driver1, Batch(Guid.NewGuid(), Position(1, accuracyM: 99)), PositionTransport.Hub, _ct);
+
+        Assert.Equal(1, outcome.Result!.Rejected);
+        Assert.Equal(Now, _signals.Seen[Shift1.ShiftId]);
+    }
+
+    [Fact]
+    public async Task Ingest_ForAClosedShift_DoesNotMarkItAsSeen()
+    {
+        _shifts.Set(Shift1 with { EndedAt = Now.AddMinutes(-5) });
+        var service = CreateService();
+
+        await service.IngestAsync(Driver1, Batch(Guid.NewGuid(), Position(1, Now.AddMinutes(-6))), PositionTransport.Hub, _ct);
+
+        Assert.Empty(_signals.Seen);
     }
 }

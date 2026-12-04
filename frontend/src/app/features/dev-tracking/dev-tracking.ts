@@ -6,14 +6,9 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { HttpErrorResponse, httpResource } from '@angular/common/http';
-import { API_BASE_URL } from '../../core/config/api-base-url';
 import { LiveTrackingService } from './live-tracking.service';
-import { toStatsView } from './stats-view';
 import { toBusRow } from './bus-row';
 import { ConnectionStatus } from './tracking.models';
-
-const STATS_POLL_MS = 5000;
 
 const STATUS_LABELS: Record<ConnectionStatus, string> = {
   disconnected: 'Desconectado',
@@ -52,23 +47,9 @@ export class DevTracking {
     return this.tracking.buses().map((bus) => toBusRow(bus, now));
   });
 
-  protected readonly statsUrl = `${inject(API_BASE_URL)}/poc/stats`;
-  protected readonly stats = httpResource<unknown>(() => this.statsUrl);
-  protected readonly statsView = computed(() =>
-    this.stats.hasValue() ? toStatsView(this.stats.value()) : null,
-  );
-  protected readonly statsUnavailable = computed(() => {
-    const error = this.stats.error();
-    return error instanceof HttpErrorResponse && error.status === 404;
-  });
-
   constructor() {
     void this.tracking.start();
     const clock = setInterval(() => this.now.set(Date.now()), 1000);
-    const poll = setInterval(() => this.stats.reload(), STATS_POLL_MS);
-    inject(DestroyRef).onDestroy(() => {
-      clearInterval(clock);
-      clearInterval(poll);
-    });
+    inject(DestroyRef).onDestroy(() => clearInterval(clock));
   }
 }

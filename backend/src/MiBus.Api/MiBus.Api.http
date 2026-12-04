@@ -5,17 +5,11 @@
 ### Estado de salud (liveness, sin dependencias)
 GET {{baseUrl}}/health
 
-### Disponibilidad: Postgres (503 si falla) y Redis (Degraded con 200 si falla)
+### Disponibilidad: Postgres (503 si falla), Redis y positions-writer (Degraded con 200 si fallan)
 GET {{baseUrl}}/health/ready
 
 ### Documento OpenAPI (solo Development)
 GET {{baseUrl}}/openapi/v1.json
-
-### Estadísticas de la PoC por bus y turno (solo Development; se quitan en el Hito 4c)
-GET {{baseUrl}}/poc/stats
-
-### Registro de posiciones en CSV (solo Development)
-GET {{baseUrl}}/poc/positions.csv
 
 ### Iniciar sesión con el TenantAdmin del seed (paso 1; el paso 2 es POST /auth/login/mfa con el TOTP)
 POST {{baseUrl}}/auth/login
@@ -95,7 +89,7 @@ GET {{baseUrl}}/public/lines/00000000-0000-0000-0000-000000000105/buses?dir=Outb
 ### Buses de una línea inexistente o no pública (404)
 GET {{baseUrl}}/public/lines/00000000-0000-0000-0000-000000000000/buses
 
-### Chofer: datos para iniciar o retomar el turno (licencia, turno activo, bus sugerido)
+### Chofer: datos para iniciar o retomar el turno (licencia, turno activo, bus sugerido y buses vecinos)
 GET {{baseUrl}}/driver/me/assignment
 Authorization: Bearer {{driverToken}}
 
@@ -190,3 +184,15 @@ GET {{baseUrl}}/admin/live
 
 ### Panel: en vivo filtrado por línea y sentido
 GET {{baseUrl}}/admin/live?lineId=00000000-0000-0000-0000-000000000105&dir=Inbound
+
+### Pasajero: ETA de los buses de la 105 (ida) hacia un punto sobre la ruta
+GET {{baseUrl}}/public/lines/00000000-0000-0000-0000-000000000105/eta?dir=Outbound&lat=-17.3935&lng=-66.1570
+
+### Pasajero: ETA sin sentido (400)
+GET {{baseUrl}}/public/lines/00000000-0000-0000-0000-000000000105/eta?lat=-17.3935&lng=-66.1570
+
+### Pasajero: ETA fuera del área de servicio (400)
+GET {{baseUrl}}/public/lines/00000000-0000-0000-0000-000000000105/eta?dir=Outbound&lat=-16.5&lng=-68.15
+
+### Pasajero: ETA de una línea que no es pública (404)
+GET {{baseUrl}}/public/lines/00000000-0000-0000-0000-000000000000/eta?dir=Outbound&lat=-17.3935&lng=-66.1570

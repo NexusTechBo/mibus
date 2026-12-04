@@ -22,6 +22,22 @@ public sealed class ReadinessTests(PostgresFixture database)
         Assert.Equal("Healthy", body.RootElement.GetProperty("status").GetString());
         Assert.Equal("Healthy", body.RootElement.GetProperty("checks").GetProperty("postgres").GetString());
         Assert.Equal("Healthy", body.RootElement.GetProperty("checks").GetProperty("redis").GetString());
+        Assert.Equal("Healthy", body.RootElement.GetProperty("checks").GetProperty("positions-partitions").GetString());
+    }
+
+    [Fact]
+    public async Task Ready_WithoutNextMonthsPositionsPartition_IsDegraded()
+    {
+        await using var api = new IdentityApiFactory(database);
+        using var client = api.CreateApiClient();
+        api.Clock.Advance(TimeSpan.FromDays(400));
+
+        using var response = await client.GetAsync("/health/ready", _ct);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(_ct));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("Degraded", body.RootElement.GetProperty("status").GetString());
+        Assert.Equal("Degraded", body.RootElement.GetProperty("checks").GetProperty("positions-partitions").GetString());
     }
 
     [Fact]

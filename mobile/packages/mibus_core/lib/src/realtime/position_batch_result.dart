@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import '../../api/driver_shifts/models/bus_neighbors.dart';
 import 'json_fields.dart';
 
 final class PositionBatchResult {
@@ -6,6 +9,7 @@ final class PositionBatchResult {
     required this.duplicates,
     required this.rejected,
     required this.lastSeq,
+    this.neighbors,
   });
 
   factory PositionBatchResult.fromJson(Map<String, Object?> json) =>
@@ -14,6 +18,7 @@ final class PositionBatchResult {
         duplicates: readInt(json, 'duplicates'),
         rejected: readInt(json, 'rejected'),
         lastSeq: readInt(json, 'lastSeq'),
+        neighbors: _tryReadNeighbors(json['neighbors']),
       );
 
   final int accepted;
@@ -24,11 +29,14 @@ final class PositionBatchResult {
 
   final int lastSeq;
 
+  final BusNeighbors? neighbors;
+
   Map<String, Object?> toJson() => {
     'accepted': accepted,
     'duplicates': duplicates,
     'rejected': rejected,
     'lastSeq': lastSeq,
+    if (neighbors case final value?) 'neighbors': value.toJson(),
   };
 
   @override
@@ -37,7 +45,8 @@ final class PositionBatchResult {
       other.accepted == accepted &&
       other.duplicates == duplicates &&
       other.rejected == rejected &&
-      other.lastSeq == lastSeq;
+      other.lastSeq == lastSeq &&
+      jsonEncode(other.neighbors?.toJson()) == jsonEncode(neighbors?.toJson());
 
   @override
   int get hashCode => Object.hash(accepted, duplicates, rejected, lastSeq);
@@ -45,5 +54,24 @@ final class PositionBatchResult {
   @override
   String toString() =>
       'PositionBatchResult(accepted: $accepted, duplicates: $duplicates, '
-      'rejected: $rejected, lastSeq: $lastSeq)';
+      'rejected: $rejected, lastSeq: $lastSeq, '
+      'neighbors: ${jsonEncode(neighbors?.toJson())})';
 }
+
+BusNeighbors? _tryReadNeighbors(Object? value) {
+  if (value is! Map) return null;
+  try {
+    return BusNeighbors.fromJson(_jsonTree(value) as Map<String, Object?>);
+  } on Object {
+    return null;
+  }
+}
+
+Object? _jsonTree(Object? value) => switch (value) {
+  final Map<Object?, Object?> map => {
+    for (final MapEntry(:key, :value) in map.entries)
+      key.toString(): _jsonTree(value),
+  },
+  final List<Object?> list => [for (final item in list) _jsonTree(item)],
+  _ => value,
+};

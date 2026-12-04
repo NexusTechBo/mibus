@@ -36,6 +36,7 @@ public static class PersistenceServiceCollectionExtensions
         services.AddScoped<IAppDbContext>(provider => provider.GetRequiredService<MiBusDbContext>());
         services.AddScoped<IRowLocks, RowLocks>();
         services.TryAddSingleton<PostgresReadinessProbe>();
+        services.TryAddSingleton<PositionPartitionProbe>();
 
         services.AddDbContext<PlatformDbContext>((provider, options) => options
             .UseMiBusNpgsql(provider.GetRequiredKeyedService<NpgsqlDataSource>(MiBusDataSources.PlatformKey))

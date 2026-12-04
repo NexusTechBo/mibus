@@ -1,6 +1,7 @@
 using System.Reflection;
 using MiBus.Application.Platform;
 using MiBus.Application.Platform.Bootstrap;
+using MiBus.Application.Platform.Maintenance;
 using MiBus.Application.Public;
 using MiBus.Application.Tenancy;
 using MiBus.Application.Tracking.Ingestion;
@@ -13,6 +14,20 @@ namespace MiBus.UnitTests.Architecture;
 public sealed class DataAccessRulesTests
 {
     private static readonly string[] RawSqlMethods = ["FromSqlRaw", "ExecuteSqlRaw", "ExecuteSqlRawAsync", "SqlQueryRaw"];
+
+    private static readonly string[] AnySqlMethods =
+    [
+        .. RawSqlMethods,
+        "FromSql",
+        "FromSqlInterpolated",
+        "ExecuteSql",
+        "ExecuteSqlAsync",
+        "ExecuteSqlInterpolated",
+        "ExecuteSqlInterpolatedAsync",
+        "SqlQuery",
+    ];
+
+    private const string EtaNamespace = "MiBus.Application.Tracking.Eta";
 
     private static readonly string[] PlatformNamespaces =
     [
@@ -66,6 +81,32 @@ public sealed class DataAccessRulesTests
         var offending = FindRawSql([Api, Worker, ApplicationLayer], allowedNamespaces: []);
 
         Assert.Empty(offending);
+    }
+
+    [Fact]
+    public void ApiWorkerAndApplication_DoNotWriteSqlAtAll()
+    {
+        var offending = FindCallers(TypesIn(Api, Worker, ApplicationLayer), IsAnySql, _ => false);
+
+        Assert.Empty(offending);
+    }
+
+    [Fact]
+    public void PlatformMaintenance_IsAllowedToUseThePlatformContext()
+    {
+        Assert.Empty(FindPlatformUsers([typeof(PlatformMaintenanceService)]));
+        Assert.NotEmpty(FindUsers([typeof(PlatformMaintenanceService)], IsPlatformType, [], []));
+    }
+
+    [Fact]
+    public void Eta_DoesNotUseThePublicContextNorTheTenantOverride()
+    {
+        var eta = TypesIn(ApplicationLayer).Where(type => IsInNamespace(IlInspector.OwnerOf(type), [EtaNamespace])).ToList();
+
+        Assert.NotEmpty(eta);
+        Assert.Empty(FindUsers(eta, IsPublicType, [], []));
+        Assert.Empty(FindUsers(eta, type => type == typeof(ITenantContextOverride), [], []));
+        Assert.Empty(FindCallers(eta, IsTenantOverride, _ => false));
     }
 
     [Fact]
@@ -144,6 +185,8 @@ public sealed class DataAccessRulesTests
         Assert.NotEmpty(FindCallers([typeof(TenantOverrideSample)], IsTenantOverride, _ => false));
         Assert.Empty(FindCallers([typeof(RawSqlSample)], IsTenantOverride, _ => false));
         Assert.NotEmpty(FindRawSqlIn([typeof(RawSqlSample)], allowedNamespaces: []));
+        Assert.NotEmpty(FindCallers([typeof(InterpolatedSqlSample)], IsAnySql, _ => false));
+        Assert.Empty(FindCallers([typeof(InterpolatedSqlSample)], IsRawSql, _ => false));
         Assert.NotEmpty(FindCallers([typeof(IgnoreFiltersSample)], IsIgnoreQueryFilters, _ => false));
         Assert.NotEmpty(FindPlatformUsers([typeof(ConstructorSample)]));
         Assert.NotEmpty(FindPlatformUsers(NestedTypes(typeof(LambdaSample))));
@@ -209,6 +252,9 @@ public sealed class DataAccessRulesTests
     private static bool IsRawSql(MethodBase method) =>
         RawSqlMethods.Contains(method.Name, StringComparer.Ordinal) && IsEntityFramework(method);
 
+    private static bool IsAnySql(MethodBase method) =>
+        AnySqlMethods.Contains(method.Name, StringComparer.Ordinal) && IsEntityFramework(method);
+
     private static bool IsIgnoreQueryFilters(MethodBase method) =>
         method.Name == nameof(EntityFrameworkQueryableExtensions.IgnoreQueryFilters) && IsEntityFramework(method);
 
@@ -253,6 +299,11 @@ public sealed class DataAccessRulesTests
     private sealed class RawSqlSample
     {
         public static int Run(MiBusDbContext db) => db.Database.ExecuteSqlRaw("SELECT 1");
+    }
+
+    private sealed class InterpolatedSqlSample
+    {
+        public static IQueryable<int> Run(MiBusDbContext db, int value) => db.Database.SqlQuery<int>($"SELECT {value}");
     }
 
     private sealed class IgnoreFiltersSample

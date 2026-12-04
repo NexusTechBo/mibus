@@ -1,5 +1,6 @@
 using FluentValidation;
 using MiBus.Application.Public;
+using MiBus.Application.Tracking.Eta;
 using MiBus.Domain;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Net.Http.Headers;
@@ -66,7 +67,35 @@ internal static class PublicEndpoints
             .ProducesProblem(StatusCodes.Status429TooManyRequests)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
+        group.MapGet("/lines/{id:guid}/eta", GetEtaAsync)
+            .WithName("GetPublicLineEta")
+            .WithSummary("Estima cuánto tardan en llegar los buses que vienen hacia el pasajero")
+            .WithDescription(
+                "Anónimo. dir (Outbound o Inbound), lat y lng obligatorios, dentro del área de servicio. Proyecta al pasajero sobre la " +
+                "ruta y devuelve hasta 5 buses que vienen detrás de él (reportaron en los últimos 2 min y no están a más de 300 m de la " +
+                "ruta), con la distancia por la ruta y el tiempo estimado con su velocidad promedio reciente (entre 10 y 60 km/h). " +
+                "Sin buses en servicio devuelve buses vacío y los datos de la ruta en null. 404 si la línea no es pública; 503 " +
+                "live-unavailable con Retry-After si la ubicación en vivo no está disponible. Cache-Control: no-store.")
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+
         return app;
+    }
+
+    private static async Task<Results<Ok<LineEtaResponse>, NotFound>> GetEtaAsync(
+        Guid id,
+        EtaService service,
+        HttpResponse response,
+        CancellationToken cancellationToken,
+        Direction? dir = null,
+        double? lat = null,
+        double? lng = null)
+    {
+        response.Headers[HeaderNames.CacheControl] = "no-store";
+        return await service.GetAsync(id, new LineEtaQuery(dir, lat, lng), cancellationToken) is { } eta
+            ? TypedResults.Ok(eta)
+            : TypedResults.NotFound();
     }
 
     private static async Task<Results<Ok<IReadOnlyList<PublicLiveBusResponse>>, NotFound>> ListLiveBusesAsync(

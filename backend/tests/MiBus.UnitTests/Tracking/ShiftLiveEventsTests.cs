@@ -2,6 +2,7 @@ using MiBus.Application.Tracking.Contracts;
 using MiBus.Application.Tracking.Live;
 using MiBus.Domain;
 using MiBus.Domain.Shifts;
+using Microsoft.Extensions.Logging.Abstractions;
 using static MiBus.UnitTests.Tracking.TrackingData;
 
 namespace MiBus.UnitTests.Tracking;
@@ -11,10 +12,12 @@ public sealed class ShiftLiveEventsTests
     private readonly InMemoryLiveBusStore _store = new();
     private readonly RecordingNotifier _notifier = new();
     private readonly RecordingShiftCache _cache = new();
+    private readonly RecordingRelay _relay = new();
+    private readonly FakeShiftStatus _status = new();
     private readonly CancellationToken _ct = TestContext.Current.CancellationToken;
 
     private ShiftLiveEvents CreateEvents() =>
-        new(_cache, _store, _notifier, new ManualTimeProvider(Now), new LiveBusOptions());
+        new(_cache, _store, _notifier, _relay, _status, new ManualTimeProvider(Now), new LiveBusOptions(), NullLogger<ShiftLiveEvents>.Instance);
 
     [Fact]
     public async Task TripStarted_MovesTheBusOutOfTheOldDirection_AndInvalidatesTheCache()
@@ -146,4 +149,35 @@ public sealed class ShiftLiveEventsTests
         RecordedAt = Now.AddSeconds(-2),
         ProgressM = 700,
     };
+
+    [Fact]
+    public async Task ShiftClosedElsewhere_WhenTheShiftIsClosed_InvalidatesAndBroadcastsOnce()
+    {
+        var relay = Relayed(Direction.Outbound);
+        var events = CreateEvents();
+
+        await events.ShiftClosedElsewhereAsync(relay);
+        await events.ShiftClosedElsewhereAsync(relay);
+
+        var (tenantId, removed) = Assert.Single(_notifier.Removed);
+        Assert.Equal(TenantId, tenantId);
+        Assert.Equal(new BusRemoved(BusId, LineId, Direction.Outbound, BusRemovedReason.ShiftEnded), removed);
+        Assert.Equal([Driver1.DriverId, Driver1.DriverId], _cache.Invalidated);
+    }
+
+    [Fact]
+    public async Task ShiftClosedElsewhere_WhenTheDatabaseStillHasItActiveOrFails_OnlyInvalidates()
+    {
+        _status.Active = true;
+        await CreateEvents().ShiftClosedElsewhereAsync(Relayed(Direction.Outbound));
+        _status.Fails = true;
+        await CreateEvents().ShiftClosedElsewhereAsync(Relayed(Direction.Outbound));
+        await CreateEvents().ShiftClosedElsewhereAsync(Relayed(null));
+
+        Assert.Empty(_notifier.Removed);
+        Assert.Equal(3, _cache.Invalidated.Count);
+    }
+
+    private static ShiftClosedRelay Relayed(Direction? direction) =>
+        new(Guid.NewGuid(), TenantId, Shift1.ShiftId, Driver1.DriverId, BusId, LineId, direction, ShiftAutoCloseReason.Inactivity);
 }

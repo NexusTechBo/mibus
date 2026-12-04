@@ -11,7 +11,7 @@ public sealed class PublicCatalogTests(PostgresFixture database)
     private static readonly string[] TenantTables =
     [
         "audit_logs", "buses", "drivers", "fare_categories", "fare_rules", "fare_tables", "lines", "occupancy_reports", "owners",
-        "route_landmarks", "routes", "shifts", "tenants", "trips", "users", "zones",
+        "positions", "route_landmarks", "routes", "shifts", "tenants", "trips", "users", "zones",
     ];
 
     private static readonly string[] PlatformOnlyTables = ["refresh_tokens", "user_recovery_codes"];
@@ -56,7 +56,7 @@ public sealed class PublicCatalogTests(PostgresFixture database)
     {
         await using var command = database.Admin.CreateCommand("""
             SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-            WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'm', 'f')
+            WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'm', 'f') AND NOT c.relispartition
             ORDER BY c.relname COLLATE "C"
             """);
 
@@ -74,7 +74,7 @@ public sealed class PublicCatalogTests(PostgresFixture database)
                    EXISTS (SELECT 1 FROM pg_policies p WHERE p.schemaname = 'public' AND p.tablename = c.relname
                            AND p.roles = ARRAY['mibus_app']::name[])
             FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-            WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT (c.relname = ANY (@platform_only))
+            WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relispartition AND NOT (c.relname = ANY (@platform_only))
               AND (c.relname = 'tenants' OR EXISTS (SELECT 1 FROM pg_attribute a
                    WHERE a.attrelid = c.oid AND a.attname = 'tenant_id' AND NOT a.attisdropped))
             ORDER BY c.relname COLLATE "C"

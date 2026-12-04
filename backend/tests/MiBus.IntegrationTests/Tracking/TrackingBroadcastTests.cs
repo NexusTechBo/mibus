@@ -64,7 +64,7 @@ public sealed class TrackingBroadcastTests(PostgresFixture database)
         var result = await api.SendAsync(
             driving.Token, Batch(Position(7, api.Clock.Now.AddSeconds(-1), speedKmh: speedKmh, heading: heading)), _ct);
 
-        Assert.Equal(new(1, 0, 0, 7), result);
+        Assert.Equal(new(1, 0, 0, 7), result with { Neighbors = null });
         var moved = await receiver.NextAsync();
         Assert.Equal(expectedSpeed, moved.SpeedKmh);
         Assert.Equal(expectedHeading, moved.Heading);
@@ -136,7 +136,7 @@ public sealed class TrackingBroadcastTests(PostgresFixture database)
         var resent = await api.SendAsync(driving.Token, batch, _ct);
         await api.SendAsync(driving.Token, batch with { Positions = [Position(2, now.AddSeconds(-5), lat: -17.2)] }, _ct);
 
-        Assert.Equal(new(0, 1, 0, 1), resent);
+        Assert.Equal(new(0, 1, 0, 1), resent with { Neighbors = null });
         Assert.Equal(-17.1, (await receiver.NextAsync()).Lat);
         Assert.Equal(-17.2, (await receiver.NextAsync()).Lat);
         Assert.False(receiver.HasPending);
@@ -157,7 +157,7 @@ public sealed class TrackingBroadcastTests(PostgresFixture database)
         var late = await api.SendAsync(driving.Token, Batch(Position(5, now.AddSeconds(-60), lat: -17.9)), _ct);
         await api.SendAsync(driving.Token, Batch(Position(11, now.AddSeconds(-5), lat: -17.2)), _ct);
 
-        Assert.Equal(new(1, 0, 0, 5), late);
+        Assert.Equal(new(1, 0, 0, 5), late with { Neighbors = null });
         Assert.Equal(-17.1, (await receiver.NextAsync()).Lat);
         Assert.Equal(-17.2, (await receiver.NextAsync()).Lat);
         Assert.False(receiver.HasPending);

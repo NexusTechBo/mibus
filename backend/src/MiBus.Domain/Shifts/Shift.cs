@@ -100,6 +100,9 @@ public sealed class Shift : Entity, ITenantOwned
     public bool Replace(DateTimeOffset at, Guid? closedByUserId = null) =>
         Close(ShiftStatus.Replaced, at, closedByUserId, note: null);
 
+    public bool AutoClose(DateTimeOffset at, string note) =>
+        Close(ShiftStatus.AutoClosed, at, closedByUserId: null, DomainText.OptionalName(note, CloseNoteMaxLength, "la nota de cierre"));
+
     private bool Close(ShiftStatus status, DateTimeOffset at, Guid? closedByUserId, string? note)
     {
         if (!IsActive)

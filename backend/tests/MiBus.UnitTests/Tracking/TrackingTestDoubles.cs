@@ -2,6 +2,7 @@ using MiBus.Application.Tracking;
 using MiBus.Application.Tracking.Contracts;
 using MiBus.Application.Tracking.Ingestion;
 using MiBus.Application.Tracking.Live;
+using MiBus.Application.Tracking.Neighbors;
 using MiBus.Application.Tracking.Projection;
 using MiBus.Domain;
 using MiBus.Infrastructure.Geography;
@@ -77,6 +78,79 @@ internal sealed class FakeRouteSource : IRouteProjectionSource
 
     public ValueTask<ProjectedRoute?> GetAsync(Guid tenantId, Guid routeId, CancellationToken cancellationToken) =>
         ValueTask.FromResult(_routes.GetValueOrDefault(routeId));
+}
+
+internal sealed class NullNeighborService : INeighborService
+{
+    public static readonly NullNeighborService Instance = new();
+
+    public ValueTask<BusNeighbors?> ForBatchAsync(LiveBusState state, CancellationToken cancellationToken) => ValueTask.FromResult<BusNeighbors?>(null);
+
+    public Task<BusNeighbors?> ComputeAsync(LiveBusState state, CancellationToken cancellationToken) => Task.FromResult<BusNeighbors?>(null);
+}
+
+internal sealed class RecordingRelay : ILiveEventRelay
+{
+    private readonly HashSet<Guid> _claimed = [];
+
+    public List<ShiftClosedRelay> Published { get; } = [];
+
+    public Task<bool> PublishShiftClosedAsync(ShiftClosedRelay message, CancellationToken cancellationToken)
+    {
+        Published.Add(message);
+        return Task.FromResult(true);
+    }
+
+    public Task<bool> TryClaimAsync(Guid eventId, CancellationToken cancellationToken)
+    {
+        lock (_claimed)
+        {
+            return Task.FromResult(_claimed.Add(eventId));
+        }
+    }
+}
+
+internal sealed class RecordingSignals : ILiveSignals
+{
+    public Dictionary<Guid, DateTimeOffset> Seen { get; } = [];
+
+    public bool Available { get; set; } = true;
+
+    public bool HistoryBehind { get; set; }
+
+    public void MarkSeen(Guid shiftId, DateTimeOffset receivedAt)
+    {
+        lock (Seen)
+        {
+            Seen[shiftId] = receivedAt;
+        }
+    }
+
+    public Task<LiveRead<IReadOnlyDictionary<Guid, DateTimeOffset>>> LastSeenAsync(
+        IReadOnlyCollection<Guid> shiftIds,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(Available
+            ? LiveRead<IReadOnlyDictionary<Guid, DateTimeOffset>>.Of(Seen.Where(pair => shiftIds.Contains(pair.Key)).ToDictionary())
+            : LiveRead<IReadOnlyDictionary<Guid, DateTimeOffset>>.Unavailable);
+
+    public Task ReportHistoryBehindAsync(TimeSpan ttl, CancellationToken cancellationToken)
+    {
+        HistoryBehind = true;
+        return Task.CompletedTask;
+    }
+
+    public Task<LiveRead<bool>> IsHistoryBehindAsync(CancellationToken cancellationToken) =>
+        Task.FromResult(Available ? LiveRead<bool>.Of(HistoryBehind) : LiveRead<bool>.Unavailable);
+}
+
+internal sealed class FakeShiftStatus : IShiftStatusReader
+{
+    public bool Active { get; set; }
+
+    public bool Fails { get; set; }
+
+    public Task<bool> IsActiveAsync(Guid tenantId, Guid shiftId, CancellationToken cancellationToken) =>
+        Fails ? throw new InvalidOperationException("Base no disponible (simulada).") : Task.FromResult(Active);
 }
 
 internal sealed class RecordingShiftCache : IActiveShiftCache

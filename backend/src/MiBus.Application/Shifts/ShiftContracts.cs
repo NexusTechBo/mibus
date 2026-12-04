@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using FluentValidation;
 using MiBus.Application.Common;
+using MiBus.Application.Tracking.Contracts;
 using MiBus.Domain;
 using MiBus.Domain.Shifts;
 
@@ -53,7 +54,9 @@ public sealed record DriverBusOptionResponse(
 public sealed record DriverAssignmentResponse(
     AssignedDriverResponse Driver,
     DriverShiftResponse? ActiveShift,
-    [property: Description("El último bus que usó el chofer, si sigue activo.")] DriverBusOptionResponse? SuggestedBus);
+    [property: Description("El último bus que usó el chofer, si sigue activo.")] DriverBusOptionResponse? SuggestedBus,
+    [property: Description("Buses delante y detrás en la ruta; null sin turno activo, sin avance sobre la ruta o si la ubicación en vivo no está disponible.")]
+    BusNeighbors? Neighbors = null);
 
 public sealed record DriverShiftSummaryResponse(
     Guid Id,

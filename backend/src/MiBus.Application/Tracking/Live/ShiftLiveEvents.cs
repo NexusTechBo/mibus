@@ -2,6 +2,7 @@ using MiBus.Application.Tracking.Contracts;
 using MiBus.Application.Tracking.Ingestion;
 using MiBus.Domain;
 using MiBus.Domain.Shifts;
+using Microsoft.Extensions.Logging;
 
 namespace MiBus.Application.Tracking.Live;
 
@@ -14,14 +15,19 @@ public interface IShiftLiveEvents
     Task ShiftClosedAsync(Shift shift);
 
     Task OccupancyReportedAsync(Shift shift, OccupancyLevel level, DateTimeOffset reportedAt);
+
+    Task ShiftClosedElsewhereAsync(ShiftClosedRelay message);
 }
 
-public sealed class ShiftLiveEvents(
+public sealed partial class ShiftLiveEvents(
     IActiveShiftCache cache,
     ILiveBusStore store,
     ILiveBusNotifier notifier,
+    ILiveEventRelay relay,
+    IShiftStatusReader shiftStatus,
     TimeProvider timeProvider,
-    LiveBusOptions options) : IShiftLiveEvents
+    LiveBusOptions options,
+    ILogger<ShiftLiveEvents> logger) : IShiftLiveEvents
 {
     public Task ShiftOpenedAsync(Guid driverId)
     {
@@ -73,4 +79,37 @@ public sealed class ShiftLiveEvents(
                 LiveBusMessages.ToBusMoved(state, timeProvider.GetUtcNow(), options.OccupancyStaleAfter));
         }
     }
+
+    public async Task ShiftClosedElsewhereAsync(ShiftClosedRelay message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        cache.Invalidate(message.DriverId);
+        if (message.Direction is not { } direction || await IsStillActiveAsync(message))
+        {
+            return;
+        }
+
+        if (await relay.TryClaimAsync(message.EventId, CancellationToken.None))
+        {
+            await notifier.BusRemovedAsync(
+                message.TenantId,
+                new BusRemoved(message.BusId, message.LineId, direction, BusRemovedReason.ShiftEnded));
+        }
+    }
+
+    private async Task<bool> IsStillActiveAsync(ShiftClosedRelay message)
+    {
+        try
+        {
+            return await shiftStatus.IsActiveAsync(message.TenantId, message.ShiftId, CancellationToken.None);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            LogStatusUnavailable(logger, exception, message.ShiftId);
+            return true;
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "No se pudo comprobar en la base el cierre del turno {ShiftId}; no se difunde BusRemoved.")]
+    private static partial void LogStatusUnavailable(ILogger logger, Exception exception, Guid shiftId);
 }

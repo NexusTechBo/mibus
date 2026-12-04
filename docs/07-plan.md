@@ -31,11 +31,12 @@ Avanzar un hito por vez. Cada hito termina con pruebas pasando y `docs/` actuali
 - Tarifas por tramo × categoría con borrador → publicación.
 - Endpoints públicos de líneas, rutas y tarifas.
 
-## Hito 4 · Tracking completo
-> En tres PRs. **4a (turnos y recepción con JWT):** turnos y vueltas, `/driver/*` y `/admin/shifts`, recepción con turno activo, fin de `PocDevice`, `dev-driver-token`. **4b (Redis, proyección, difusión):** estado vivo en Redis con scripts Lua y TTL, proyección con ventana y caché de rutas, velocidad promedio, `BusMoved` ampliado y `BusRemoved`, `JoinLine` validado (líneas públicas, tope de 4) y `JoinTenant`, eventos de turno, `PUT /driver/shifts/{id}/occupancy`, `GET /public/lines/{id}/buses`, `GET /admin/live`, `/health/ready`, backplane opcional y degradación sin Redis. **4c (historial, ETA, Worker):** pendiente; guarda `positions` con el `progressM`/`offRouteM` que ya calcula la recepción, quita `/poc/*` y agrega `neighbors`.
+## Hito 4 · Tracking completo ✅
+> Cerrado en tres PRs. **4a (turnos y recepción con JWT):** turnos y vueltas, `/driver/*` y `/admin/shifts`, recepción con turno activo, fin de `PocDevice`, `dev-driver-token`. **4b (Redis, proyección, difusión):** estado vivo en Redis con scripts Lua y TTL, proyección con ventana y caché de rutas, velocidad promedio, `BusMoved` ampliado y `BusRemoved`, `JoinLine` validado (líneas públicas, tope de 4) y `JoinTenant`, eventos de turno, `PUT /driver/shifts/{id}/occupancy`, `GET /public/lines/{id}/buses`, `GET /admin/live`, `/health/ready`, backplane opcional y degradación sin Redis. **4c (historial, ETA, Worker):** `positions` particionada por mes con su función de mantenimiento, writer en lote en la API (con `trip_id`, `progress_m` y `off_route_m`), Worker con particiones, purga de `refresh_tokens`, cierre automático de turnos (inactividad y corte diario de las 03:00) y distancia de vueltas, relay del Worker a la API por Redis pub/sub, `GET /public/lines/{id}/eta`, `neighbors` en la confirmación y en `assignment`, fin de `/poc/*`, `seed-load`, `dev-driver-token --all` y `MiBus.LoadSim` con la corrida de carga en `02-arquitectura.md` → Operación.
+> **Pendientes que pasan a otros hitos:** Hito 6: throttling de `BusMoved` por línea, MessagePack y ETA local en la app con `passengerProgressM`. Hito 9: un solo Worker desplegado (si se escala, lock para las tareas de mantenimiento), alarmas sobre `mibus.positions.*` (`dropped`, `rejected`, profundidad del canal) y `positions-writer`, crear `mibus_public` y los demás roles en RDS antes de migrar, y repetir la carga en la infraestructura real. Hito 8: alertas sobre `off_route_m` y la falta de posiciones (los datos ya quedan en `positions`).
 - Turnos y vueltas; recepción de posiciones (incluido envío en lote); proyección sobre la ruta.
-- Estado vivo en Redis; difusión por grupos; historial en lote desde el Worker.
-- Desde la PoC: `ILiveBusStore` en memoria → Redis (con expiración de buses que dejan de reportar); `SendPositions` rechaza sin turno activo; bus y sentido salen del turno, no de los claims; reemplazar `PocDevice` por JWT (Hito 2) y quitar `/poc/*` y `/dev/tracking`.
+- Estado vivo en Redis; difusión por grupos; historial en lote (en la API) y tareas de mantenimiento en el Worker.
+- Desde la PoC: `ILiveBusStore` en memoria → Redis (con expiración de buses que dejan de reportar); `SendPositions` rechaza sin turno activo; bus y sentido salen del turno, no de los claims; reemplazar `PocDevice` por JWT (Hito 2) y quitar `/poc/*` (`/dev/tracking` sigue como herramienta de desarrollo hasta el Hito 7).
 - ETA, bus delante/detrás, ocupación.
 
 ## Hito 5 · App del chofer
@@ -47,6 +48,7 @@ Avanzar un hito por vez. Cada hito termina con pruebas pasando y `docs/` actuali
 - Inicio con mapa y líneas cercanas, detalle de línea con buses en vivo, tarifas, aviso de llegada.
 - Desde la PoC: marcar buses sin actualizar hace > 15 s (el corte se detecta en ~30 s); bajar keepalive/timeout de SignalR; esperar ~1 s antes de reconectar al volver a primer plano.
 - Desde el Hito 4b: decidir con mediciones si se limita la frecuencia de `BusMoved` por línea (`LineBroadcastMinInterval`, no implementado) y si se usa MessagePack en el hub; sin límite, un pasajero que mira una línea con muchos buses gasta ~2–3 MB/h.
+- Desde el Hito 4c: la app usa `GET /public/lines/{id}/eta` y puede recalcular el ETA localmente con `passengerProgressM` y los `progressM` de `BusMoved`.
 
 ## Hito 7 · Panel web
 - Login con 2FA, monitoreo en vivo, flota, turnos, editor de rutas y zonas, tarifas, configuración, plataforma.
@@ -57,6 +59,7 @@ Avanzar un hito por vez. Cada hito termina con pruebas pasando y `docs/` actuali
 
 ## Hito 9 · Piloto
 - Despliegue en AWS São Paulo, Sentry, respaldos de base de datos.
+- Desde el Hito 4c: un solo Worker (lock si se escala), alarmas sobre `mibus.positions.*` y `positions-writer`, carga repetida en la infraestructura real.
 - Piloto con una línea real de Cochabamba; ajustar umbrales y consumo de batería.
 
 ## Primeros pedidos sugeridos para Claude Code
