@@ -62,6 +62,16 @@ internal static class DriverShiftEndpoints
             .WithSummary("Termina el turno del chofer")
             .WithDescription("Idempotente: si el turno ya terminó (por el chofer o por la central) devuelve su estado actual.");
 
+        group.MapPut("/shifts/{id:guid}/occupancy", ReportOccupancyAsync)
+            .WithName("ReportDriverShiftOccupancy")
+            .WithSummary("Marca qué tan lleno va el bus")
+            .WithDescription(
+                "level: Empty (vacío), Seats (con asientos) o Full (lleno). Se guarda en el historial del turno y se difunde a los " +
+                "pasajeros con la siguiente foto del bus; repetir el mismo nivel antes de 10 s no agrega otra fila. " +
+                "404 si el turno no existe o es de otro chofer; 409 shift-closed si el turno terminó.")
+            .WithRequestValidation<ReportOccupancyRequest>()
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
         group.MapGet("/shifts", GetHistoryAsync)
             .WithName("ListDriverShifts")
             .WithSummary("Resumen y turnos del chofer en el período")
@@ -114,6 +124,13 @@ internal static class DriverShiftEndpoints
         DriverShiftService service,
         CancellationToken cancellationToken) =>
         await service.EndAsync(id, cancellationToken) is { } shift ? TypedResults.Ok(shift) : TypedResults.NotFound();
+
+    private static async Task<Results<NoContent, NotFound>> ReportOccupancyAsync(
+        Guid id,
+        ReportOccupancyRequest request,
+        DriverShiftService service,
+        CancellationToken cancellationToken) =>
+        await service.ReportOccupancyAsync(id, request, cancellationToken) ? TypedResults.NoContent() : TypedResults.NotFound();
 
     private static async Task<Ok<DriverShiftHistoryResponse>> GetHistoryAsync(
         DriverShiftService service,

@@ -34,6 +34,8 @@ internal sealed class IdentityApiFactory(
 
     public PostgresFixture Database => database;
 
+    public string KeyPrefix { get; } = RedisFixture.NewKeyPrefix();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment(environment);
@@ -44,6 +46,8 @@ internal sealed class IdentityApiFactory(
         builder.UseSetting("Auth:TotpEncryptionKey", TestKeys.TotpEncryptionKey);
         builder.UseSetting("Auth:AllowedOrigins:0", PanelOrigin);
         builder.UseSetting("Auth:LoginPermitsPerMinute", loginPermitsPerMinute.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        builder.UseSetting("ConnectionStrings:Redis", RedisFixture.Current.ConnectionString);
+        builder.UseSetting("Redis:KeyPrefix", KeyPrefix);
         foreach (var (key, value) in settings ?? new Dictionary<string, string>())
         {
             builder.UseSetting(key, value);

@@ -43,6 +43,7 @@ export class DevTracking {
   protected readonly status = this.tracking.status;
   protected readonly reconnects = this.tracking.reconnects;
   protected readonly lastError = this.tracking.lastError;
+  protected readonly lineNotFound = this.tracking.lineNotFound;
   protected readonly statusLabel = computed(() => STATUS_LABELS[this.status()]);
   protected readonly statusClass = computed(() => STATUS_CLASSES[this.status()]);
 

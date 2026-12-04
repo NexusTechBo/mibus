@@ -2,7 +2,7 @@ using MiBus.Domain;
 
 namespace MiBus.Application.Tracking.Ingestion;
 
-public sealed record ShiftTripWindow(Guid TripId, int Sequence, Direction Direction, DateTimeOffset StartedAt);
+public sealed record ShiftTripWindow(Guid TripId, int Sequence, Direction Direction, Guid RouteId, DateTimeOffset StartedAt);
 
 public sealed record ShiftAssignment(
     Guid ShiftId,
@@ -10,6 +10,8 @@ public sealed record ShiftAssignment(
     Guid DriverId,
     Guid BusId,
     Guid LineId,
+    string InternalNumber,
+    string Plate,
     DateTimeOffset StartedAt,
     DateTimeOffset? EndedAt,
     IReadOnlyList<ShiftTripWindow> Trips)

@@ -1,5 +1,6 @@
 import 'direction.dart';
 import 'json_fields.dart';
+import 'occupancy.dart';
 
 final class BusMoved {
   const BusMoved({
@@ -11,6 +12,12 @@ final class BusMoved {
     required this.recordedAt,
     this.speedKmh,
     this.heading,
+    this.internalNumber,
+    this.plate,
+    this.progressM,
+    this.routeLengthM,
+    this.avgSpeedKmh,
+    this.occupancy,
   });
 
   factory BusMoved.fromJson(Map<String, Object?> json) => BusMoved(
@@ -22,6 +29,12 @@ final class BusMoved {
     speedKmh: readOptionalDouble(json, 'speedKmh'),
     heading: readOptionalDouble(json, 'heading'),
     recordedAt: readUtcDateTime(json, 'recordedAt'),
+    internalNumber: readOptionalString(json, 'internalNumber'),
+    plate: readOptionalString(json, 'plate'),
+    progressM: readOptionalInt(json, 'progressM'),
+    routeLengthM: readOptionalInt(json, 'routeLengthM'),
+    avgSpeedKmh: readOptionalDouble(json, 'avgSpeedKmh'),
+    occupancy: Occupancy.tryFromJson(json['occupancy']),
   );
 
   final String busId;
@@ -40,6 +53,18 @@ final class BusMoved {
 
   final DateTime recordedAt;
 
+  final String? internalNumber;
+
+  final String? plate;
+
+  final int? progressM;
+
+  final int? routeLengthM;
+
+  final double? avgSpeedKmh;
+
+  final Occupancy? occupancy;
+
   Map<String, Object?> toJson() => {
     'busId': busId,
     'lineId': lineId,
@@ -49,6 +74,12 @@ final class BusMoved {
     'speedKmh': speedKmh,
     'heading': heading,
     'recordedAt': writeUtcDateTime(recordedAt),
+    'internalNumber': internalNumber,
+    'plate': plate,
+    'progressM': progressM,
+    'routeLengthM': routeLengthM,
+    'avgSpeedKmh': avgSpeedKmh,
+    'occupancy': occupancy?.toJson(),
   };
 
   @override
@@ -61,7 +92,13 @@ final class BusMoved {
       other.lng == lng &&
       other.speedKmh == speedKmh &&
       other.heading == heading &&
-      other.recordedAt == recordedAt;
+      other.recordedAt == recordedAt &&
+      other.internalNumber == internalNumber &&
+      other.plate == plate &&
+      other.progressM == progressM &&
+      other.routeLengthM == routeLengthM &&
+      other.avgSpeedKmh == avgSpeedKmh &&
+      other.occupancy == occupancy;
 
   @override
   int get hashCode => Object.hash(
@@ -73,6 +110,12 @@ final class BusMoved {
     speedKmh,
     heading,
     recordedAt,
+    internalNumber,
+    plate,
+    progressM,
+    routeLengthM,
+    avgSpeedKmh,
+    occupancy,
   );
 
   @override

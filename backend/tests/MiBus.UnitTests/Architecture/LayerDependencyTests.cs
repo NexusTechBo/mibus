@@ -19,6 +19,7 @@ public sealed class LayerDependencyTests
         "MiBus.Infrastructure",
         "Npgsql",
         "Microsoft.EntityFrameworkCore.Relational",
+        "StackExchange.Redis",
     ];
 
     [Fact]

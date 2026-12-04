@@ -18,6 +18,7 @@ DriverShiftResponse _$DriverShiftResponseFromJson(Map<String, dynamic> json) {
       'endedAt',
       'currentTrip',
       'tripCount',
+      'occupancy',
     ],
     disallowNullValues: const [
       'id',
@@ -41,6 +42,11 @@ DriverShiftResponse _$DriverShiftResponseFromJson(Map<String, dynamic> json) {
             json['currentTrip'] as Map<String, dynamic>,
           ),
     tripCount: DriverShiftResponse._read_tripCount(json['tripCount']),
+    occupancy: json['occupancy'] == null
+        ? null
+        : ShiftOccupancyResponse.fromJson(
+            json['occupancy'] as Map<String, dynamic>,
+          ),
     additionalProperties:
         DriverShiftResponse._extras(json, 'additionalProperties') == null
         ? const {}
@@ -61,4 +67,5 @@ Map<String, dynamic> _$DriverShiftResponseToJson(
   'endedAt': DriverShiftResponse._write_endedAt(instance.endedAt),
   'currentTrip': instance.currentTrip?.toJson(),
   'tripCount': ?DriverShiftResponse._write_tripCount(instance.tripCount),
+  'occupancy': instance.occupancy?.toJson(),
 };

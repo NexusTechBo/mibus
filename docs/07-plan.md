@@ -32,7 +32,7 @@ Avanzar un hito por vez. Cada hito termina con pruebas pasando y `docs/` actuali
 - Endpoints públicos de líneas, rutas y tarifas.
 
 ## Hito 4 · Tracking completo
-> En tres PRs. **4a (turnos y recepción con JWT):** turnos y vueltas, `/driver/*` y `/admin/shifts`, recepción con turno activo, fin de `PocDevice`, `dev-driver-token`. **4b (Redis, proyección, difusión)** y **4c (historial, ETA, Worker):** pendientes.
+> En tres PRs. **4a (turnos y recepción con JWT):** turnos y vueltas, `/driver/*` y `/admin/shifts`, recepción con turno activo, fin de `PocDevice`, `dev-driver-token`. **4b (Redis, proyección, difusión):** estado vivo en Redis con scripts Lua y TTL, proyección con ventana y caché de rutas, velocidad promedio, `BusMoved` ampliado y `BusRemoved`, `JoinLine` validado (líneas públicas, tope de 4) y `JoinTenant`, eventos de turno, `PUT /driver/shifts/{id}/occupancy`, `GET /public/lines/{id}/buses`, `GET /admin/live`, `/health/ready`, backplane opcional y degradación sin Redis. **4c (historial, ETA, Worker):** pendiente; guarda `positions` con el `progressM`/`offRouteM` que ya calcula la recepción, quita `/poc/*` y agrega `neighbors`.
 - Turnos y vueltas; recepción de posiciones (incluido envío en lote); proyección sobre la ruta.
 - Estado vivo en Redis; difusión por grupos; historial en lote desde el Worker.
 - Desde la PoC: `ILiveBusStore` en memoria → Redis (con expiración de buses que dejan de reportar); `SendPositions` rechaza sin turno activo; bus y sentido salen del turno, no de los claims; reemplazar `PocDevice` por JWT (Hito 2) y quitar `/poc/*` y `/dev/tracking`.
@@ -46,6 +46,7 @@ Avanzar un hito por vez. Cada hito termina con pruebas pasando y `docs/` actuali
 ## Hito 6 · App del pasajero
 - Inicio con mapa y líneas cercanas, detalle de línea con buses en vivo, tarifas, aviso de llegada.
 - Desde la PoC: marcar buses sin actualizar hace > 15 s (el corte se detecta en ~30 s); bajar keepalive/timeout de SignalR; esperar ~1 s antes de reconectar al volver a primer plano.
+- Desde el Hito 4b: decidir con mediciones si se limita la frecuencia de `BusMoved` por línea (`LineBroadcastMinInterval`, no implementado) y si se usa MessagePack en el hub; sin límite, un pasajero que mira una línea con muchos buses gasta ~2–3 MB/h.
 
 ## Hito 7 · Panel web
 - Login con 2FA, monitoreo en vivo, flota, turnos, editor de rutas y zonas, tarifas, configuración, plataforma.

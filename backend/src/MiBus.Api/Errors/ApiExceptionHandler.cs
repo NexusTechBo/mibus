@@ -1,8 +1,10 @@
+using System.Globalization;
 using FluentValidation;
 using MiBus.Api.Shifts;
 using MiBus.Api.Validation;
 using MiBus.Application.Common;
 using MiBus.Application.Shifts;
+using MiBus.Application.Tracking.Live;
 using MiBus.Domain.Common;
 using MiBus.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Diagnostics;
@@ -26,6 +28,12 @@ internal sealed partial class ApiExceptionHandler(
 
         LogHandled(logger, problem.Status ?? 0, problem.Type ?? string.Empty, exception.GetType().Name);
         httpContext.Response.StatusCode = problem.Status ?? StatusCodes.Status500InternalServerError;
+        if (exception is LiveStateUnavailableException)
+        {
+            httpContext.Response.Headers.RetryAfter = LiveUnavailableRetryAfterSeconds.ToString(CultureInfo.InvariantCulture);
+            httpContext.Response.Headers.CacheControl = "no-store";
+        }
+
         return await problemDetailsService.TryWriteAsync(new ProblemDetailsContext
         {
             HttpContext = httpContext,
@@ -34,8 +42,15 @@ internal sealed partial class ApiExceptionHandler(
         });
     }
 
+    public const int LiveUnavailableRetryAfterSeconds = 5;
+
     internal static ProblemDetails? ToProblem(Exception exception) => exception switch
     {
+        LiveStateUnavailableException unavailable => Problem(
+            StatusCodes.Status503ServiceUnavailable,
+            ApiProblems.LiveUnavailable,
+            "Ubicación en vivo no disponible",
+            unavailable.Message),
         ValidationException validation => new HttpValidationProblemDetails(Group(validation))
         {
             Status = StatusCodes.Status400BadRequest,
@@ -112,6 +127,7 @@ internal static class ApiProblems
     public const string Conflict = "conflict";
     public const string Duplicate = "duplicate";
     public const string BusinessRule = "business-rule";
+    public const string LiveUnavailable = "live-unavailable";
 }
 
 internal static class UniqueConstraints

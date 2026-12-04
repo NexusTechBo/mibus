@@ -115,7 +115,7 @@ public sealed class TrackingBroadcastTests(PostgresFixture database)
         var bus = Assert.Single(outboundSnapshot);
         Assert.Equal(outbound.BusId, bus.BusId);
         Assert.Equal(-17.41, bus.Lat);
-        Assert.Equal(now.AddSeconds(-5), bus.RecordedAt);
+        Assert.Equal(now.AddSeconds(-5).ToUnixTimeMilliseconds(), bus.RecordedAt.ToUnixTimeMilliseconds());
         Assert.Equal(inbound.BusId, Assert.Single(inboundSnapshot).BusId);
         Assert.Empty(otherLineSnapshot);
     }

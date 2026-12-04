@@ -10,6 +10,8 @@ public static class PublicServiceCollectionExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<PublicFareService>();
         services.AddScoped<PublicLineService>();
+        services.AddSingleton<IPublicLineDirectory, PublicLineDirectory>();
+        services.AddScoped<PublicLiveBusService>();
         return services;
     }
 }

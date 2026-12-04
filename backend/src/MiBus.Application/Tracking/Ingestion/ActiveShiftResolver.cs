@@ -38,28 +38,41 @@ public sealed class ActiveShiftResolver(
         var db = scope.ServiceProvider.GetRequiredService<IAppDbContext>();
         var closedSince = now - ShiftAssignment.ClosedGrace;
 
-        var shift = await db.Shifts.AsNoTracking()
-            .Where(s => s.DriverId == driverId && (s.Status == ShiftStatus.Active || s.EndedAt >= closedSince))
-            .OrderBy(s => s.Status == ShiftStatus.Active ? 0 : 1)
-            .ThenByDescending(s => s.EndedAt)
-            .Select(s => new
-            {
-                s.Id,
-                s.TenantId,
-                s.DriverId,
-                s.BusId,
-                s.LineId,
-                s.StartedAt,
-                s.EndedAt,
-                Trips = s.Trips
-                    .OrderBy(t => t.Sequence)
-                    .Select(t => new ShiftTripWindow(t.Id, t.Sequence, t.Direction, t.StartedAt))
-                    .ToList(),
-            })
+        var shift = await (
+                from s in db.Shifts.AsNoTracking()
+                join bus in db.Buses on s.BusId equals bus.Id
+                where s.DriverId == driverId && (s.Status == ShiftStatus.Active || s.EndedAt >= closedSince)
+                orderby s.Status == ShiftStatus.Active ? 0 : 1, s.EndedAt descending
+                select new
+                {
+                    s.Id,
+                    s.TenantId,
+                    s.DriverId,
+                    s.BusId,
+                    s.LineId,
+                    bus.InternalNumber,
+                    bus.Plate,
+                    s.StartedAt,
+                    s.EndedAt,
+                    Trips = s.Trips
+                        .OrderBy(t => t.Sequence)
+                        .Select(t => new ShiftTripWindow(t.Id, t.Sequence, t.Direction, t.RouteId, t.StartedAt))
+                        .ToList(),
+                })
             .FirstOrDefaultAsync(cancellationToken);
 
         return shift is null
             ? null
-            : new ShiftAssignment(shift.Id, shift.TenantId, shift.DriverId, shift.BusId, shift.LineId, shift.StartedAt, shift.EndedAt, shift.Trips);
+            : new ShiftAssignment(
+                shift.Id,
+                shift.TenantId,
+                shift.DriverId,
+                shift.BusId,
+                shift.LineId,
+                shift.InternalNumber,
+                shift.Plate,
+                shift.StartedAt,
+                shift.EndedAt,
+                shift.Trips);
     }
 }

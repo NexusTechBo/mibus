@@ -12,6 +12,7 @@ import 'exports.dart'
         DriversClient,
         FaresClient,
         LinesClient,
+        LiveClient,
         OwnersClient,
         PlatformTenantsClient,
         PublicClient,
@@ -45,6 +46,7 @@ final class MiBusApi {
   late final clients.DriversClient drivers = clients.DriversClient(_client);
   late final clients.FaresClient fares = clients.FaresClient(_client);
   late final clients.LinesClient lines = clients.LinesClient(_client);
+  late final clients.LiveClient live = clients.LiveClient(_client);
   late final clients.OwnersClient owners = clients.OwnersClient(_client);
   late final clients.PlatformTenantsClient platformTenants =
       clients.PlatformTenantsClient(_client);

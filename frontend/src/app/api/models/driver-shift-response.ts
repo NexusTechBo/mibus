@@ -4,6 +4,7 @@
 import { CurrentTripResponse } from '../models/current-trip-response';
 import { ShiftBusResponse } from '../models/shift-bus-response';
 import { ShiftLineResponse } from '../models/shift-line-response';
+import { ShiftOccupancyResponse } from '../models/shift-occupancy-response';
 import { ShiftStatus } from '../models/shift-status';
 export interface DriverShiftResponse {
   bus: ShiftBusResponse;
@@ -11,6 +12,7 @@ export interface DriverShiftResponse {
   endedAt: string | null;
   id: string;
   line: ShiftLineResponse;
+  occupancy: (ShiftOccupancyResponse | null);
   startedAt: string;
   status: ShiftStatus;
   tripCount: number;

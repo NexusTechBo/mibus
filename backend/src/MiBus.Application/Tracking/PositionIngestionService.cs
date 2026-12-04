@@ -1,19 +1,29 @@
 using FluentValidation;
 using MiBus.Application.Tracking.Contracts;
 using MiBus.Application.Tracking.Ingestion;
+using MiBus.Application.Tracking.Live;
+using MiBus.Application.Tracking.Projection;
+using Microsoft.Extensions.Logging;
 
 namespace MiBus.Application.Tracking;
 
-public sealed class PositionIngestionService(
+public sealed partial class PositionIngestionService(
     IValidator<PositionBatch> validator,
     IActiveShiftResolver shifts,
     ILiveBusStore liveBusStore,
-    IBusPositionNotifier notifier,
+    ILiveBusNotifier notifier,
+    IRouteProjectionSource routes,
     IPositionIngestionObserver observer,
     TimeProvider timeProvider,
-    PositionIngestionOptions options) : IPositionIngestionService
+    PositionIngestionOptions options,
+    ProjectionOptions projectionOptions,
+    LiveBusOptions liveOptions,
+    ILogger<PositionIngestionService> logger) : IPositionIngestionService
 {
+    private static readonly TimeSpan UnavailableLogInterval = TimeSpan.FromSeconds(30);
+
     private readonly SessionSequenceRegistry _sessions = new(options.MaxTrackedSessions);
+    private long _lastUnavailableLogTicks;
 
     public async Task<PositionIngestionOutcome> IngestAsync(
         DriverIdentity driver,
@@ -44,27 +54,17 @@ public sealed class PositionIngestionService(
 
         var positions = new PositionDto[outcomes.Length];
         var sanitizedFields = new int[outcomes.Length];
+        var accepted = 0;
+        var duplicates = 0;
         for (var i = 0; i < outcomes.Length; i++)
         {
             (positions[i], sanitizedFields[i]) = outcomes[i] == PositionOutcome.Accepted
                 ? Sanitize(batch.Positions[i])
                 : (batch.Positions[i], 0);
-        }
-
-        var accepted = 0;
-        var duplicates = 0;
-        var newestIndex = -1;
-        for (var i = 0; i < outcomes.Length; i++)
-        {
             switch (outcomes[i])
             {
                 case PositionOutcome.Accepted:
                     accepted++;
-                    if (newestIndex < 0 || positions[i].RecordedAt > positions[newestIndex].RecordedAt)
-                    {
-                        newestIndex = i;
-                    }
-
                     break;
                 case PositionOutcome.Duplicate:
                     duplicates++;
@@ -72,32 +72,19 @@ public sealed class PositionIngestionService(
             }
         }
 
+        var progress = new double?[outcomes.Length];
+        var offRoute = new double?[outcomes.Length];
         var broadcastIndex = -1;
-        if (newestIndex >= 0 && shift.IsActive)
+        if (accepted > 0 && shift.IsActive)
         {
-            var newest = positions[newestIndex];
-            var busMoved = new BusMoved(
-                shift.BusId,
-                shift.LineId,
-                trips[newestIndex]!.Direction,
-                newest.Lat,
-                newest.Lng,
-                newest.SpeedKmh,
-                newest.Heading,
-                newest.RecordedAt);
-
-            if (await liveBusStore.TryUpdateAsync(driver.TenantId, busMoved, CancellationToken.None))
-            {
-                await notifier.NotifyBusMovedAsync(busMoved, CancellationToken.None);
-                broadcastIndex = newestIndex;
-            }
+            broadcastIndex = await UpdateLiveStateAsync(shift, positions, outcomes, trips, receivedAt, progress, offRoute);
         }
 
         var processed = new ProcessedPosition[outcomes.Length];
         for (var i = 0; i < outcomes.Length; i++)
         {
             processed[i] = new ProcessedPosition(
-                positions[i], outcomes[i], i == broadcastIndex, sanitizedFields[i], trips[i]?.Direction);
+                positions[i], outcomes[i], i == broadcastIndex, sanitizedFields[i], trips[i]?.Direction, progress[i], offRoute[i]);
         }
 
         observer.OnBatchProcessed(new ProcessedBatch(sender, transport, batch.SessionId, receivedAt, shift.IsActive, processed));
@@ -105,6 +92,194 @@ public sealed class PositionIngestionService(
         var rejected = outcomes.Length - accepted - duplicates;
         var lastSeq = batch.Positions.Max(position => position.Seq);
         return PositionIngestionOutcome.Success(new PositionBatchResult(accepted, duplicates, rejected, lastSeq));
+    }
+
+    private async Task<int> UpdateLiveStateAsync(
+        ShiftAssignment shift,
+        PositionDto[] positions,
+        PositionOutcome[] outcomes,
+        ShiftTripWindow?[] trips,
+        DateTimeOffset receivedAt,
+        double?[] progress,
+        double?[] offRoute)
+    {
+        var order = Enumerable.Range(0, outcomes.Length)
+            .Where(i => outcomes[i] == PositionOutcome.Accepted && trips[i] is not null)
+            .OrderBy(i => positions[i].RecordedAt)
+            .ThenBy(i => i)
+            .ToArray();
+        if (order.Length == 0)
+        {
+            return -1;
+        }
+
+        var previous = await liveBusStore.GetAsync(shift.BusId, CancellationToken.None);
+        var state = previous is { IsAvailable: true, Value: { } current } && current.ShiftId == shift.ShiftId ? current : null;
+        var newest = await ProjectAsync(shift, positions, trips, order, state, receivedAt, progress, offRoute);
+        if (!previous.IsAvailable)
+        {
+            ReportUnavailable();
+            return -1;
+        }
+
+        var write = await liveBusStore.TryUpdatePositionAsync(newest, CancellationToken.None);
+        switch (write.Result)
+        {
+            case LiveWriteResult.Updated:
+                if (write.MovedFromDirection is { } previousDirection)
+                {
+                    await notifier.BusRemovedAsync(
+                        shift.TenantId,
+                        new BusRemoved(shift.BusId, shift.LineId, previousDirection, BusRemovedReason.DirectionChanged));
+                }
+
+                var stored = newest with { Occupancy = write.Occupancy, OccupancyAt = write.OccupancyAt };
+                await notifier.BusMovedAsync(shift.TenantId, LiveBusMessages.ToBusMoved(stored, receivedAt, liveOptions.OccupancyStaleAfter));
+                return order[^1];
+            case LiveWriteResult.Unavailable:
+                ReportUnavailable();
+                return -1;
+            default:
+                return -1;
+        }
+    }
+
+    private async Task<LiveBusState> ProjectAsync(
+        ShiftAssignment shift,
+        PositionDto[] positions,
+        ShiftTripWindow?[] trips,
+        int[] order,
+        LiveBusState? state,
+        DateTimeOffset receivedAt,
+        double?[] progress,
+        double?[] offRoute)
+    {
+        var chainFromState = state is not null && positions[order[0]].RecordedAt > state.RecordedAt;
+        var last = chainFromState ? new ChainPoint(state!.TripSequence, state.ProgressM, state.RecordedAt) : (ChainPoint?)null;
+        var samplesTrip = state?.TripSequence;
+        IReadOnlyList<ProgressSample> samples = state?.Samples ?? [];
+        var loaded = new Dictionary<Guid, ProjectedRoute?>();
+        ProjectedRoute? newestRoute = null;
+        double? newestAverage = null;
+
+        foreach (var index in order)
+        {
+            var position = positions[index];
+            var trip = trips[index]!;
+            var route = await RouteAsync(shift.TenantId, trip.RouteId, loaded);
+            newestRoute = route;
+            newestAverage = null;
+            if (route is null)
+            {
+                last = new ChainPoint(trip.Sequence, null, position.RecordedAt);
+                continue;
+            }
+
+            var (start, previousProgress) = StartFor(last, trip, position, state is null);
+            var estimate = ProgressEstimator.Estimate(
+                route, position.Lat, position.Lng, position.RecordedAt, start, previousProgress, projectionOptions);
+            if (estimate.Jumped)
+            {
+                TrackingMetrics.ProjectionJumps.Add(1);
+            }
+
+            progress[index] = estimate.ProgressM;
+            offRoute[index] = estimate.OffRouteM;
+            last = new ChainPoint(trip.Sequence, estimate.ProgressM, position.RecordedAt);
+
+            if (samplesTrip != trip.Sequence)
+            {
+                samples = [];
+                samplesTrip = trip.Sequence;
+            }
+
+            var sample = new ProgressSample(position.RecordedAt.ToUnixTimeMilliseconds(), estimate.ProgressM);
+            samples = AverageSpeed.Append(samples, sample);
+            newestAverage = AverageSpeed.AverageKmh(samples, sample);
+        }
+
+        var newestIndex = order[^1];
+        var newestPosition = positions[newestIndex];
+        var newestTrip = trips[newestIndex]!;
+        return new LiveBusState
+        {
+            BusId = shift.BusId,
+            TenantId = shift.TenantId,
+            LineId = shift.LineId,
+            Direction = newestTrip.Direction,
+            ShiftId = shift.ShiftId,
+            TripId = newestTrip.TripId,
+            TripSequence = newestTrip.Sequence,
+            RouteId = newestTrip.RouteId,
+            RouteLengthM = newestRoute?.LengthM,
+            InternalNumber = shift.InternalNumber,
+            Plate = shift.Plate,
+            Lat = newestPosition.Lat,
+            Lng = newestPosition.Lng,
+            RecordedAt = newestPosition.RecordedAt,
+            SpeedKmh = newestPosition.SpeedKmh,
+            Heading = newestPosition.Heading,
+            ProgressM = progress[newestIndex],
+            OffRouteM = offRoute[newestIndex],
+            AvgSpeedKmh = newestAverage,
+            Samples = newestRoute is null || samplesTrip != newestTrip.Sequence ? [] : samples,
+            ReceivedAt = receivedAt,
+        };
+    }
+
+    private (ProjectionStart Start, PreviousProgress? Previous) StartFor(
+        ChainPoint? last,
+        ShiftTripWindow trip,
+        PositionDto position,
+        bool withoutState)
+    {
+        if (last is { } point)
+        {
+            if (point.TripSequence == trip.Sequence && point.ProgressM is { } previousProgress)
+            {
+                return (ProjectionStart.Previous, new PreviousProgress(previousProgress, point.RecordedAt));
+            }
+
+            return point.TripSequence <= trip.Sequence ? (ProjectionStart.TripStart, null) : (ProjectionStart.Global, null);
+        }
+
+        return withoutState && position.RecordedAt - trip.StartedAt <= projectionOptions.TripStartGrace
+            ? (ProjectionStart.TripStart, null)
+            : (ProjectionStart.Global, null);
+    }
+
+    private async Task<ProjectedRoute?> RouteAsync(Guid tenantId, Guid routeId, Dictionary<Guid, ProjectedRoute?> loaded)
+    {
+        if (loaded.TryGetValue(routeId, out var known))
+        {
+            return known;
+        }
+
+        ProjectedRoute? route;
+        try
+        {
+            route = await routes.GetAsync(tenantId, routeId, CancellationToken.None);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            LogRouteUnavailable(logger, exception, routeId);
+            route = null;
+        }
+
+        loaded[routeId] = route;
+        return route;
+    }
+
+    private void ReportUnavailable()
+    {
+        TrackingMetrics.LiveUnavailable.Add(1);
+        var now = timeProvider.GetUtcNow().UtcTicks;
+        var last = Interlocked.Read(ref _lastUnavailableLogTicks);
+        if (now - last >= UnavailableLogInterval.Ticks
+            && Interlocked.CompareExchange(ref _lastUnavailableLogTicks, now, last) == last)
+        {
+            LogLiveUnavailable(logger);
+        }
     }
 
     private (PositionOutcome[] Outcomes, ShiftTripWindow?[] Trips) Classify(
@@ -152,4 +327,12 @@ public sealed class PositionIngestionService(
     private static bool HasValidCoordinates(PositionDto position) =>
         double.IsFinite(position.Lat) && position.Lat is >= -90 and <= 90
         && double.IsFinite(position.Lng) && position.Lng is >= -180 and <= 180;
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "El estado vivo (Redis) no está disponible: las posiciones se confirman sin difundirse.")]
+    private static partial void LogLiveUnavailable(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "No se pudo cargar la ruta {RouteId} para proyectar posiciones.")]
+    private static partial void LogRouteUnavailable(ILogger logger, Exception exception, Guid routeId);
+
+    private readonly record struct ChainPoint(int TripSequence, double? ProgressM, DateTimeOffset RecordedAt);
 }

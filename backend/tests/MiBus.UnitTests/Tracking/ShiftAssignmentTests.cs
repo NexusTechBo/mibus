@@ -7,9 +7,9 @@ namespace MiBus.UnitTests.Tracking;
 public sealed class ShiftAssignmentTests
 {
     private static readonly DateTimeOffset Start = Now.AddHours(-2);
-    private static readonly ShiftTripWindow First = new(Guid.NewGuid(), 1, Direction.Outbound, Start);
-    private static readonly ShiftTripWindow Second = new(Guid.NewGuid(), 2, Direction.Inbound, Start.AddMinutes(50));
-    private static readonly ShiftTripWindow Third = new(Guid.NewGuid(), 3, Direction.Outbound, Start.AddMinutes(95));
+    private static readonly ShiftTripWindow First = new(Guid.NewGuid(), 1, Direction.Outbound, OutboundRouteId, Start);
+    private static readonly ShiftTripWindow Second = new(Guid.NewGuid(), 2, Direction.Inbound, InboundRouteId, Start.AddMinutes(50));
+    private static readonly ShiftTripWindow Third = new(Guid.NewGuid(), 3, Direction.Outbound, OutboundRouteId, Start.AddMinutes(95));
 
     private static readonly ShiftAssignment Active = Shift1 with { StartedAt = Start, Trips = [Third, First, Second] };
 

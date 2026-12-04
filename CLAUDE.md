@@ -55,7 +55,7 @@ Versiones fijadas: .NET SDK 11.0.100 · Node 26 · Flutter 3.50.1 / Dart 3.14 ·
 - **Contratos:** el backend es la fuente de verdad. Tras cambiar un endpoint, ejecutar `scripts/generate-clients.sh`. No editar a mano `frontend/src/app/api/` ni `mobile/packages/mibus_core/lib/api/`.
 - **Backend:** organizar `Application` por funcionalidad (`Tracking/`, `Fleet/`, `Fares/`…), no por tipo de archivo. Validaciones con FluentValidation.
 - **Tarifas publicadas no se editan:** se crea una versión nueva.
-- **Pruebas:** unitarias en Domain/Application; integración con Testcontainers (Postgres+PostGIS real), no con mocks de base de datos. Backend con xUnit v3 (sin FluentAssertions ni librerías de mocks). La imagen de PostGIS debe ser la misma en `infra/docker-compose.yml` y en `PostgisImage.Name` de las pruebas de integración.
+- **Pruebas:** unitarias en Domain/Application; integración con Testcontainers (Postgres+PostGIS real), no con mocks de base de datos. Backend con xUnit v3 (sin FluentAssertions ni librerías de mocks). La imagen de PostGIS debe ser la misma en `infra/docker-compose.yml` y en `PostgisImage.Name` de las pruebas de integración, y la de Redis la misma en `infra/docker-compose.yml` y en `RedisImage.Name`.
 - **Base de datos:** la aplicación se conecta como `mibus_app` (sin SUPERUSER ni BYPASSRLS), nunca como superusuario; si no, RLS no aplica. Lo público (`/public/*`) usa `mibus_public` mediante `PublicDbContext`, solo desde `Application/Public`. Las consultas espaciales bajo RLS se verifican con `EXPLAIN` (PostGIS no es `LEAKPROOF`).
 - **Versiones de paquetes .NET:** solo en `backend/Directory.Packages.props`. El build trata las advertencias como errores.
 - **Mobile:** Material desde `package:material_ui/material_ui.dart` (no `package:flutter/material.dart`). Dinero con `formatBs` de `mibus_core`. Cliente de la API desde `package:mibus_core/api.dart`.
@@ -81,7 +81,7 @@ dotnet run --project backend/src/MiBus.Api -- seed     # datos de prueba (solo D
 dotnet run --project backend/src/MiBus.Api -- create-platform-admin --email <correo> --name "<nombre>"   # despliegue: crea un PlatformAdmin (requiere ConnectionStrings__Migrator)
 dotnet test backend/MiBus.slnx                        # requiere Docker (Testcontainers)
 dotnet format backend/MiBus.slnx --verify-no-changes
-dotnet run --project backend/src/MiBus.Api            # http://localhost:5080 (/health, /openapi/v1.json)
+dotnet run --project backend/src/MiBus.Api            # http://localhost:5080 (/health, /health/ready, /openapi/v1.json); necesita Redis levantado (sin él arranca en modo degradado: confirma posiciones pero no hay estado vivo ni difusión)
 dotnet run --project backend/src/MiBus.Api --launch-profile lan   # escucha en la LAN (0.0.0.0:5080) para Android físico
 dotnet run --project backend/src/MiBus.Worker
 cloudflared tunnel --url http://localhost:5080        # HTTPS público para pruebas de campo con datos móviles

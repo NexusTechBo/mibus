@@ -7,6 +7,8 @@ internal static class TrackingGroups
     public static string Line(Guid lineId, Direction direction) =>
         $"line:{lineId:D}:{DirectionSegment(direction)}";
 
+    public static string Tenant(Guid tenantId) => $"tenant:{tenantId:D}";
+
     private static string DirectionSegment(Direction direction) => direction switch
     {
         Direction.Outbound => "outbound",

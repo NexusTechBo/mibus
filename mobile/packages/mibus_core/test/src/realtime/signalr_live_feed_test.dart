@@ -27,12 +27,25 @@ Map<String, Object?> _busMovedJson({
   'recordedAt': recordedAt,
 };
 
+Map<String, Object?> _busRemovedJson({
+  String busId = pocBus1Id,
+  String lineId = pocLine105Id,
+  String direction = 'Outbound',
+  String reason = 'ShiftEnded',
+}) => {
+  'busId': busId,
+  'lineId': lineId,
+  'direction': direction,
+  'reason': reason,
+};
+
 void main() {
   late FakeRealtimeConnection connection;
   late SignalRLiveFeed feed;
   late List<LiveFeedStatus> statuses;
   late List<LineSnapshot> snapshots;
   late List<BusMoved> moves;
+  late List<BusRemoved> removals;
   late List<StreamSubscription<Object?>> subscriptions;
   var created = false;
 
@@ -43,6 +56,7 @@ void main() {
       feed.statusChanges.listen(statuses.add),
       feed.snapshots.listen(snapshots.add),
       feed.busMoved.listen(moves.add),
+      feed.busRemoved.listen(removals.add),
     ];
     return feed;
   }
@@ -52,6 +66,7 @@ void main() {
     statuses = [];
     snapshots = [];
     moves = [];
+    removals = [];
     subscriptions = [];
     created = false;
     connection.onInvoke = (method, args) async => switch (method) {
@@ -350,6 +365,195 @@ void main() {
 
       expect(moves, isEmpty);
       expect(feed.lastError, isNull);
+    });
+  });
+
+  group('SignalRLiveFeed BusMoved payload', () {
+    test('emits the public fields added for the passenger', () async {
+      createFeed();
+      await feed.connect();
+      await feed.joinLine(pocLine105Id, Direction.outbound);
+
+      connection.emit('BusMoved', [
+        _busMovedJson()
+          ..['internalNumber'] = '12'
+          ..['plate'] = '9001XYZ'
+          ..['progressM'] = 1830
+          ..['routeLengthM'] = 4535
+          ..['avgSpeedKmh'] = 18.2
+          ..['occupancy'] = 'Seats',
+      ]);
+      await pumpEventQueue();
+
+      final event = moves.single;
+      expect(event.internalNumber, '12');
+      expect(event.plate, '9001XYZ');
+      expect(event.progressM, 1830);
+      expect(event.routeLengthM, 4535);
+      expect(event.avgSpeedKmh, 18.2);
+      expect(event.occupancy, Occupancy.seats);
+    });
+
+    test('emits an old payload without the new fields', () async {
+      createFeed();
+      await feed.connect();
+      await feed.joinLine(pocLine105Id, Direction.outbound);
+
+      connection.emit('BusMoved', [_busMovedJson()]);
+      await pumpEventQueue();
+
+      final event = moves.single;
+      expect(event.internalNumber, isNull);
+      expect(event.plate, isNull);
+      expect(event.progressM, isNull);
+      expect(event.routeLengthM, isNull);
+      expect(event.avgSpeedKmh, isNull);
+      expect(event.occupancy, isNull);
+    });
+
+    test('accepts old and new payloads in the JoinLine snapshot', () async {
+      connection.onInvoke = (method, args) async => switch (method) {
+        'JoinLine' => [
+          _busMovedJson(),
+          _busMovedJson(busId: pocBus2Id)
+            ..['internalNumber'] = '7'
+            ..['occupancy'] = 'Full',
+        ],
+        _ => null,
+      };
+      createFeed();
+      await feed.connect();
+      await feed.joinLine(pocLine105Id, Direction.outbound);
+      await pumpEventQueue();
+
+      final buses = snapshots.single.buses;
+      expect(buses.first.occupancy, isNull);
+      expect(buses.last.internalNumber, '7');
+      expect(buses.last.occupancy, Occupancy.full);
+    });
+  });
+
+  group('SignalRLiveFeed BusRemoved', () {
+    test('emits BusRemoved for a joined line and direction', () async {
+      createFeed();
+      await feed.connect();
+      await feed.joinLine(pocLine105Id, Direction.outbound);
+
+      connection
+        ..emit('BusRemoved', [_busRemovedJson()])
+        ..emit('BusRemoved', [
+          _busRemovedJson(busId: pocBus2Id, reason: 'DirectionChanged'),
+        ]);
+      await pumpEventQueue();
+
+      expect(removals, const [
+        BusRemoved(
+          busId: pocBus1Id,
+          lineId: pocLine105Id,
+          direction: Direction.outbound,
+          reason: BusRemovedReason.shiftEnded,
+        ),
+        BusRemoved(
+          busId: pocBus2Id,
+          lineId: pocLine105Id,
+          direction: Direction.outbound,
+          reason: BusRemovedReason.directionChanged,
+        ),
+      ]);
+      expect(moves, isEmpty);
+    });
+
+    test('ignores BusRemoved of the other direction or another line', () async {
+      createFeed();
+      await feed.connect();
+      await feed.joinLine(pocLine105Id, Direction.outbound);
+
+      connection
+        ..emit('BusRemoved', [_busRemovedJson(direction: 'Inbound')])
+        ..emit('BusRemoved', [
+          _busRemovedJson(lineId: '00000000-0000-0000-0000-000000000999'),
+        ]);
+      await pumpEventQueue();
+
+      expect(removals, isEmpty);
+    });
+
+    test('stops emitting BusRemoved after leaving the line', () async {
+      createFeed();
+      await feed.connect();
+      await feed.joinLine(pocLine105Id, Direction.outbound);
+      await feed.leaveLine(pocLine105Id, Direction.outbound);
+
+      connection.emit('BusRemoved', [_busRemovedJson()]);
+      await pumpEventQueue();
+
+      expect(removals, isEmpty);
+    });
+
+    test('emits BusRemoved with an unknown reason', () async {
+      createFeed();
+      await feed.connect();
+      await feed.joinLine(pocLine105Id, Direction.outbound);
+
+      connection.emit('BusRemoved', [_busRemovedJson(reason: 'Breakdown')]);
+      await pumpEventQueue();
+
+      expect(removals, const [
+        BusRemoved(
+          busId: pocBus1Id,
+          lineId: pocLine105Id,
+          direction: Direction.outbound,
+        ),
+      ]);
+      expect(feed.lastError, isNull);
+    });
+
+    test('emits BusMoved with an unknown occupancy as null', () async {
+      createFeed();
+      await feed.connect();
+      await feed.joinLine(pocLine105Id, Direction.outbound);
+
+      connection.emit('BusMoved', [_busMovedJson()..['occupancy'] = 'Medium']);
+      await pumpEventQueue();
+
+      expect(moves.single.occupancy, isNull);
+      expect(feed.lastError, isNull);
+    });
+
+    test('records a malformed BusRemoved without emitting it', () async {
+      createFeed();
+      await feed.connect();
+      await feed.joinLine(pocLine105Id, Direction.outbound);
+
+      connection
+        ..emit('BusRemoved', [_busRemovedJson(direction: 'Norte')])
+        ..emit('BusRemoved', ['no es un objeto']);
+      await pumpEventQueue();
+
+      expect(removals, isEmpty);
+      expect(feed.lastError, isFormatException);
+    });
+
+    test('ignores BusRemoved without arguments', () async {
+      createFeed();
+      await feed.connect();
+      await feed.joinLine(pocLine105Id, Direction.outbound);
+
+      connection.emit('BusRemoved', const []);
+      await pumpEventQueue();
+
+      expect(removals, isEmpty);
+      expect(feed.lastError, isNull);
+    });
+
+    test('dispose closes the BusRemoved stream', () async {
+      createFeed();
+      final done = Completer<void>();
+      feed.busRemoved.listen(null, onDone: done.complete);
+
+      await feed.dispose();
+
+      await done.future.timeout(const Duration(seconds: 1));
     });
   });
 

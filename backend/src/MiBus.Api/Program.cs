@@ -4,6 +4,7 @@ using MiBus.Api.Administration;
 using MiBus.Api.Auth;
 using MiBus.Api.Bootstrap;
 using MiBus.Api.Errors;
+using MiBus.Api.Health;
 using MiBus.Api.Http;
 using MiBus.Api.Identity;
 using MiBus.Api.OpenApi;
@@ -39,7 +40,7 @@ builder.Services.AddOpenApi(options =>
         return Task.CompletedTask;
     });
 });
-builder.Services.AddHealthChecks();
+builder.Services.AddReadinessChecks();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.ConfigureHttpJsonOptions(options =>
@@ -56,7 +57,7 @@ builder.Services.AddValidatorsFromAssemblyContaining<LoginRequestValidator>(
 
 builder.Services.AddMiBusAuthentication(builder.Environment);
 builder.Services.AddAuthRateLimiting();
-builder.Services.AddTracking(builder.Environment);
+builder.Services.AddTracking(builder.Environment, builder.Configuration);
 builder.Services.AddTenancyAndPersistence();
 builder.Services.AddGeography();
 builder.Services.AddIdentityLogin();
@@ -113,7 +114,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
 
-app.MapHealthChecks("/health");
+app.MapReadinessChecks();
 app.MapAuthEndpoints();
 app.MapDriverAuthEndpoints();
 app.MapDriverShiftEndpoints();

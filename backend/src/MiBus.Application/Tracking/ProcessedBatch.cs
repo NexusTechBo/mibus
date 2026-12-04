@@ -16,4 +16,6 @@ public sealed record ProcessedPosition(
     PositionOutcome Outcome,
     bool Broadcast,
     int SanitizedFields = 0,
-    Direction? Direction = null);
+    Direction? Direction = null,
+    double? ProgressM = null,
+    double? OffRouteM = null);

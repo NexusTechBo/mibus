@@ -53,11 +53,15 @@ void main() {
 
 final class _OfflineFeed implements LiveFeed {
   final _busMoved = StreamController<BusMoved>.broadcast();
+  final _busRemoved = StreamController<BusRemoved>.broadcast();
   final _snapshots = StreamController<LineSnapshot>.broadcast();
   final _status = StreamController<LiveFeedStatus>.broadcast();
 
   @override
   Stream<BusMoved> get busMoved => _busMoved.stream;
+
+  @override
+  Stream<BusRemoved> get busRemoved => _busRemoved.stream;
 
   @override
   Stream<LineSnapshot> get snapshots => _snapshots.stream;
@@ -99,6 +103,7 @@ final class _OfflineFeed implements LiveFeed {
   @override
   Future<void> dispose() async {
     await _busMoved.close();
+    await _busRemoved.close();
     await _snapshots.close();
     await _status.close();
   }

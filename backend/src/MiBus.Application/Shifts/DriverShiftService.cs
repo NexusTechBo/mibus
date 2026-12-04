@@ -1,7 +1,7 @@
 using MiBus.Application.Common;
 using MiBus.Application.Identity;
 using MiBus.Application.Persistence;
-using MiBus.Application.Tracking.Ingestion;
+using MiBus.Application.Tracking.Live;
 using MiBus.Domain.Fleet;
 using MiBus.Domain.Shifts;
 using Microsoft.EntityFrameworkCore;
@@ -12,10 +12,12 @@ public sealed class DriverShiftService(
     IAppDbContext db,
     ICurrentDriver currentDriver,
     ShiftStarter starter,
-    IActiveShiftCache cache,
+    IShiftLiveEvents liveEvents,
     TimeProvider timeProvider)
 {
     public const string InvalidPeriodMessage = "El período no es válido. Use Today, Week o Month.";
+
+    public static readonly TimeSpan OccupancyRepeatWindow = TimeSpan.FromSeconds(10);
 
     private const string ConcurrentChangeMessage = "Otra solicitud modificó el turno al mismo tiempo. Vuelva a cargarlo e intente de nuevo.";
 
@@ -89,8 +91,9 @@ public sealed class DriverShiftService(
             throw ShiftRuleException.ShiftClosed();
         }
 
-        if (shift.CurrentTrip?.Direction != request.Direction)
+        if (shift.CurrentTrip is { } currentTrip && currentTrip.Direction != request.Direction)
         {
+            var previousDirection = currentTrip.Direction;
             var routeId = await ShiftQueries.PublishedRouteAsync(db, shift.LineId, request.Direction, cancellationToken)
                 ?? throw ShiftRuleException.NoPublishedRoute(request.Direction);
             shift.SwitchDirection(request.Direction, routeId, timeProvider.GetUtcNow());
@@ -110,9 +113,11 @@ public sealed class DriverShiftService(
                 {
                     throw new ConflictException(ConcurrentChangeMessage);
                 }
+
+                return await GetAsync(id, cancellationToken);
             }
 
-            cache.Invalidate(shift.DriverId);
+            await liveEvents.TripStartedAsync(shift, previousDirection);
         }
 
         return await GetAsync(id, cancellationToken);
@@ -142,10 +147,61 @@ public sealed class DriverShiftService(
                 }
             }
 
-            cache.Invalidate(shift.DriverId);
+            await liveEvents.ShiftClosedAsync(shift);
         }
 
         return await GetAsync(id, cancellationToken);
+    }
+
+    public async Task<bool> ReportOccupancyAsync(Guid id, ReportOccupancyRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var shift = await db.Shifts.AsNoTracking()
+            .SingleOrDefaultAsync(s => s.Id == id && s.DriverId == currentDriver.DriverId, cancellationToken);
+        if (shift is null)
+        {
+            return false;
+        }
+
+        if (!shift.IsActive)
+        {
+            throw ShiftRuleException.ShiftClosed();
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var last = await db.OccupancyReports.AsNoTracking()
+            .Where(r => r.ShiftId == id)
+            .OrderByDescending(r => r.ReportedAt)
+            .Select(r => new { r.Level, r.ReportedAt })
+            .FirstOrDefaultAsync(cancellationToken);
+        var reportedAt = now;
+        if (last is not null && last.Level == request.Level && now - last.ReportedAt < OccupancyRepeatWindow)
+        {
+            reportedAt = last.ReportedAt;
+        }
+        else
+        {
+            var report = OccupancyReport.Report(shift, request.Level, now);
+            db.OccupancyReports.Add(report);
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException)
+            {
+                if (await ShiftQueries.StatusAsync(db, id, cancellationToken) is not ShiftStatus.Active)
+                {
+                    throw ShiftRuleException.ShiftClosed();
+                }
+
+                throw;
+            }
+
+            reportedAt = report.ReportedAt;
+        }
+
+        await liveEvents.OccupancyReportedAsync(shift, request.Level, reportedAt);
+        return true;
     }
 
     public async Task<DriverShiftHistoryResponse> GetHistoryAsync(
