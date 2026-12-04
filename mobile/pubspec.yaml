@@ -1,5 +1,3 @@
-# Raíz del workspace de pub de las apps móviles de MiBus.
-# Resolución única para todos los miembros: un solo pubspec.lock en mobile/.
 name: mibus_workspace
 publish_to: none
 

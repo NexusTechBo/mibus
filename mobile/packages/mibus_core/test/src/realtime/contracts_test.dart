@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mibus_core/api.dart' show BusNeighbor, BusNeighbors;
 import 'package:mibus_core/mibus_core.dart';
 
 const _positionJson = '''
@@ -10,6 +11,16 @@ const _positionJson = '''
 
 const _resultJson = '''
 { "accepted": 11, "duplicates": 1, "rejected": 0, "lastSeq": 1842 }
+''';
+
+const _resultWithNeighborsJson = '''
+{ "accepted": 11, "duplicates": 1, "rejected": 0, "lastSeq": 1842,
+  "neighbors": {
+    "ahead": { "busId": "00000000-0000-0000-0000-00000000b027",
+               "internalNumber": "27", "gapM": 640, "gapMinutes": 3 },
+    "behind": { "busId": "00000000-0000-0000-0000-00000000b008",
+                "internalNumber": "8", "gapM": 1210, "gapMinutes": 5 },
+    "computedAt": "2026-12-03T14:05:11.000Z" } }
 ''';
 
 const _busMovedJson = '''
@@ -360,6 +371,129 @@ void main() {
       final json = _decode(_resultJson)..['lastSeq'] = '1842';
 
       expect(() => PositionBatchResult.fromJson(json), throwsFormatException);
+    });
+
+    test('has no neighbors when the field is missing or null', () {
+      final missing = PositionBatchResult.fromJson(_decode(_resultJson));
+      final explicitNull = PositionBatchResult.fromJson(
+        _decode(_resultJson)..['neighbors'] = null,
+      );
+
+      expect(missing.neighbors, isNull);
+      expect(explicitNull.neighbors, isNull);
+      expect(explicitNull.toJson().containsKey('neighbors'), isFalse);
+    });
+
+    test('parses the neighbors ahead and behind', () {
+      final result = PositionBatchResult.fromJson(
+        _decode(_resultWithNeighborsJson),
+      );
+
+      final BusNeighbors(:ahead, :behind, :computedAt) = result.neighbors!;
+      expect(ahead, isA<BusNeighbor>());
+      expect(ahead!.busId, '00000000-0000-0000-0000-00000000b027');
+      expect(ahead.internalNumber, '27');
+      expect(ahead.gapM, 640);
+      expect(ahead.gapMinutes, 3);
+      expect(behind!.busId, '00000000-0000-0000-0000-00000000b008');
+      expect(behind.internalNumber, '8');
+      expect(behind.gapM, 1210);
+      expect(behind.gapMinutes, 5);
+      expect(computedAt, DateTime.utc(2026, 12, 3, 14, 5, 11));
+      expect(computedAt.isUtc, isTrue);
+      expect(result.lastSeq, 1842);
+    });
+
+    test('two results with the same neighbors are equal', () {
+      final a = PositionBatchResult.fromJson(_decode(_resultWithNeighborsJson));
+      final b = PositionBatchResult.fromJson(_decode(_resultWithNeighborsJson));
+
+      expect(a, b);
+      expect(a.hashCode, b.hashCode);
+      expect(a, isNot(PositionBatchResult.fromJson(_decode(_resultJson))));
+    });
+
+    test('round-trips the example with neighbors', () {
+      final json = _decode(_resultWithNeighborsJson);
+
+      expect(_wire(PositionBatchResult.fromJson(json).toJson()), json);
+    });
+
+    test('accepts ahead and behind in null', () {
+      final json = _decode(_resultWithNeighborsJson);
+      final neighbors = json['neighbors']! as Map<String, Object?>;
+      neighbors['ahead'] = null;
+      neighbors['behind'] = null;
+
+      final result = PositionBatchResult.fromJson(json);
+
+      expect(result.neighbors, isNotNull);
+      expect(result.neighbors!.ahead, isNull);
+      expect(result.neighbors!.behind, isNull);
+      expect(
+        result.neighbors!.computedAt,
+        DateTime.utc(2026, 12, 3, 14, 5, 11),
+      );
+    });
+
+    test('keeps the confirmation when neighbors are malformed', () {
+      final malformed = <String, void Function(Map<String, Object?>)>{
+        'ahead with wrong types': (n) =>
+            n['ahead'] = {'busId': 27, 'gapM': 'far'},
+        'behind is text': (n) => n['behind'] = 'unknown',
+        'ahead without internalNumber': (n) =>
+            (n['ahead']! as Map<String, Object?>).remove('internalNumber'),
+        'invalid computedAt': (n) => n['computedAt'] = 'yesterday',
+        'missing computedAt': (n) => n.remove('computedAt'),
+      };
+
+      for (final MapEntry(key: reason, value: corrupt) in malformed.entries) {
+        final json = _decode(_resultWithNeighborsJson);
+        corrupt(json['neighbors']! as Map<String, Object?>);
+
+        final result = PositionBatchResult.fromJson(json);
+
+        expect(result.neighbors, isNull, reason: reason);
+        expect(result.accepted, 11, reason: reason);
+        expect(result.lastSeq, 1842, reason: reason);
+      }
+    });
+
+    test('ignores unknown keys inside neighbors', () {
+      final json = _decode(_resultWithNeighborsJson);
+      (json['neighbors']! as Map<String, Object?>)['extra'] = true;
+
+      final result = PositionBatchResult.fromJson(json);
+
+      expect(result.neighbors!.ahead!.internalNumber, '27');
+    });
+
+    test('reads neighbors from maps without string keys', () {
+      final json = _decode(_resultJson)
+        ..['neighbors'] = <Object?, Object?>{
+          'ahead': <Object?, Object?>{
+            'busId': '00000000-0000-0000-0000-00000000b027',
+            'internalNumber': '27',
+            'gapM': 640,
+            'gapMinutes': 3,
+          },
+          'behind': null,
+          'computedAt': '2026-12-03T14:05:11.000Z',
+        };
+
+      final result = PositionBatchResult.fromJson(json);
+
+      expect(result.neighbors!.ahead!.gapM, 640);
+      expect(result.neighbors!.behind, isNull);
+    });
+
+    test('ignores neighbors that are not an object', () {
+      final json = _decode(_resultJson)..['neighbors'] = [1, 2];
+
+      final result = PositionBatchResult.fromJson(json);
+
+      expect(result.neighbors, isNull);
+      expect(result.lastSeq, 1842);
     });
   });
 
