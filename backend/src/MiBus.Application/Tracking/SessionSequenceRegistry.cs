@@ -4,14 +4,14 @@ namespace MiBus.Application.Tracking;
 
 internal sealed class SessionSequenceRegistry(int maxSessions)
 {
-    private readonly ConcurrentDictionary<(Guid BusId, Guid SessionId), SequenceWindow> _sessions = new();
+    private readonly ConcurrentDictionary<(Guid DriverId, Guid SessionId), SequenceWindow> _sessions = new();
     private readonly Lock _evictionLock = new();
 
     public int Count => _sessions.Count;
 
-    public SequenceWindow GetOrAdd(Guid busId, Guid sessionId)
+    public SequenceWindow GetOrAdd(Guid driverId, Guid sessionId)
     {
-        var key = (busId, sessionId);
+        var key = (driverId, sessionId);
         if (_sessions.TryGetValue(key, out var window))
         {
             return window;

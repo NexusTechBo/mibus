@@ -4,17 +4,20 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using MiBus.Application.Tracking.Contracts;
 using MiBus.Domain;
+using MiBus.IntegrationTests.Database;
+using MiBus.IntegrationTests.Identity;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using static MiBus.IntegrationTests.Tracking.PocData;
+using static MiBus.IntegrationTests.Tracking.TrackingScenario;
 
 namespace MiBus.IntegrationTests.Tracking;
 
-public sealed class TrackingHardeningTests
+public sealed class TrackingHardeningTests(PostgresFixture database)
 {
     private const string GenericHubError = "An unexpected error occurred invoking 'SendPositions' on the server.";
     private const string InvalidBatchMarker = "HubException: invalid-batch: ";
@@ -24,8 +27,10 @@ public sealed class TrackingHardeningTests
     [Fact]
     public async Task Hub_InvalidBatch_MessageStartsWithInvalidBatchPrefix()
     {
-        await using var api = new TrackingApiFactory();
-        await using var driver = api.CreateHubConnection(accessToken: Bus1Token);
+        await using var api = new IdentityApiFactory(database);
+        using var client = api.CreateApiClient();
+        var driving = await api.StartDrivingAsync(client, _ct);
+        await using var driver = api.CreateHubConnection(accessToken: driving.Token);
         await driver.StartAsync(_ct);
 
         var error = await Assert.ThrowsAsync<HubException>(() =>
@@ -38,13 +43,29 @@ public sealed class TrackingHardeningTests
     }
 
     [Fact]
+    public async Task Hub_NoActiveShift_MessageHasTheNoActiveShiftPrefix()
+    {
+        await using var api = new IdentityApiFactory(database);
+        var fleet = await database.CreateFleetAsync(_ct);
+        var driver = await database.AddDriverAsync(fleet.TenantId, _ct);
+
+        var error = await Assert.ThrowsAsync<HubException>(() =>
+            api.SendAsync(api.TokenFor(driver), Batch(Position(1, api.Clock.Now)), _ct));
+
+        Assert.Equal(
+            GenericHubError + " HubException: no-active-shift: No tiene un turno activo. Inicie un turno para compartir su ubicación; " +
+            "las posiciones de este lote se descartan.",
+            error.Message);
+    }
+
+    [Fact]
     public async Task Hub_InvalidDirection_MessageStartsWithInvalidBatchPrefix()
     {
-        await using var api = new TrackingApiFactory();
+        await using var api = new IdentityApiFactory(database);
         await using var receiver = await api.StartReceiverAsync(_ct);
 
         var error = await Assert.ThrowsAsync<HubException>(() =>
-            receiver.Connection.InvokeAsync<object>("JoinLine", Line105, 7, _ct));
+            receiver.Connection.InvokeAsync<object>("JoinLine", Guid.NewGuid(), 7, _ct));
 
         Assert.Equal(
             "An unexpected error occurred invoking 'JoinLine' on the server. " +
@@ -53,9 +74,9 @@ public sealed class TrackingHardeningTests
     }
 
     [Fact]
-    public async Task IncompleteDriverIdentity_IsServerError_NotInvalidBatch()
+    public async Task IncompleteDriverIdentity_IsUnauthorized_NotInvalidBatch()
     {
-        await using var api = new TrackingApiFactory(configureTestServices: UseIncompleteDriverIdentity);
+        await using var api = new IdentityApiFactory(database, configureServices: UseIncompleteDriverIdentity);
         await using var driver = api.CreateHubConnection();
         await driver.StartAsync(_ct);
         var batch = Batch(Position(1, DateTimeOffset.UtcNow.AddSeconds(-1)));
@@ -63,7 +84,7 @@ public sealed class TrackingHardeningTests
         var hubError = await Assert.ThrowsAsync<HubException>(() =>
             driver.InvokeAsync<PositionBatchResult>("SendPositions", batch, _ct));
 
-        Assert.Equal(GenericHubError, hubError.Message);
+        Assert.Contains("unauthorized", hubError.Message, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("invalid-batch", hubError.Message, StringComparison.Ordinal);
     }
 
@@ -83,29 +104,33 @@ public sealed class TrackingHardeningTests
     [MemberData(nameof(PositionsMissingRequiredFields))]
     public async Task Hub_PositionMissingRequiredField_FailsWithInvalidBatchAndIsNotBroadcast(string name, string positionJson)
     {
-        await using var api = new TrackingApiFactory();
+        await using var api = new IdentityApiFactory(database);
+        using var client = api.CreateApiClient();
+        var driving = await api.StartDrivingAsync(client, _ct);
         await using var receiver = await api.StartReceiverAsync(_ct);
-        await receiver.JoinLineAsync(Line105, Direction.Outbound, _ct);
+        await receiver.JoinLineAsync(driving.Fleet.LineId, Direction.Outbound, _ct);
         using var batch = JsonDocument.Parse($$"""{ "sessionId": "{{Guid.NewGuid()}}", "positions": [ {{positionJson}} ] }""");
 
-        var error = await Assert.ThrowsAsync<HubException>(() => SendAsync(api, Bus1Token, batch.RootElement, _ct));
+        var error = await Assert.ThrowsAsync<HubException>(() => api.SendAsync(driving.Token, batch.RootElement, _ct));
 
         Assert.True(error.Message.Contains(InvalidBatchMarker, StringComparison.Ordinal), $"{name}: {error.Message}");
-        await AssertOnlySentinelIsBroadcastAsync(api, receiver);
+        await AssertOnlySentinelIsBroadcastAsync(api, driving, receiver);
     }
 
     [Fact]
     public async Task Hub_PositionWithLatitudeInsteadOfLat_FailsWithInvalidBatchAndIsNotBroadcast()
     {
-        await using var api = new TrackingApiFactory();
+        await using var api = new IdentityApiFactory(database);
+        using var client = api.CreateApiClient();
+        var driving = await api.StartDrivingAsync(client, _ct);
         await using var receiver = await api.StartReceiverAsync(_ct);
-        await receiver.JoinLineAsync(Line105, Direction.Outbound, _ct);
-        await using var driver = api.CreateHubConnection(accessToken: Bus1Token);
+        await receiver.JoinLineAsync(driving.Fleet.LineId, Direction.Outbound, _ct);
+        await using var driver = api.CreateHubConnection(accessToken: driving.Token);
         await driver.StartAsync(_ct);
         var wrongField = new
         {
             sessionId = Guid.NewGuid(),
-            positions = new[] { new { seq = 1, latitude = -17.39, lng = -66.15, accuracyM = 5.0, recordedAt = DateTimeOffset.UtcNow } },
+            positions = new[] { new { seq = 1, latitude = -17.39, lng = -66.15, accuracyM = 5.0, recordedAt = api.Clock.Now } },
         };
         var emptyPosition = new { sessionId = Guid.NewGuid(), positions = new[] { new { } } };
 
@@ -119,24 +144,37 @@ public sealed class TrackingHardeningTests
             "faltan campos obligatorios o algún valor tiene un tipo inválido.",
             wrongFieldError.Message);
         Assert.Contains(InvalidBatchMarker, emptyError.Message, StringComparison.Ordinal);
-        await AssertOnlySentinelIsBroadcastAsync(api, receiver);
+        await AssertOnlySentinelIsBroadcastAsync(api, driving, receiver);
     }
 
     [Fact]
     public async Task Hub_PositionWithoutOptionalFields_IsAccepted()
     {
-        await using var api = new TrackingApiFactory();
-        await using var driver = api.CreateHubConnection(accessToken: Bus1Token);
-        await driver.StartAsync(_ct);
+        await using var api = new IdentityApiFactory(database);
+        using var client = api.CreateApiClient();
+        var driving = await api.StartDrivingAsync(client, _ct);
         var batch = new
         {
             sessionId = Guid.NewGuid(),
-            positions = new[] { new { seq = 3L, lat = -17.39, lng = -66.15, accuracyM = 5.0, recordedAt = DateTimeOffset.UtcNow.AddSeconds(-1) } },
+            positions = new[] { new { seq = 3L, lat = -17.39, lng = -66.15, accuracyM = 5.0, recordedAt = api.Clock.Now.AddSeconds(-1) } },
         };
 
-        var result = await driver.InvokeAsync<PositionBatchResult>("SendPositions", batch, _ct);
+        var result = await api.SendAsync(driving.Token, batch, _ct);
 
         Assert.Equal(new(1, 0, 0, 3), result);
+    }
+
+    [Fact]
+    public async Task Authentication_OnlyHasTheJwtBearerScheme_AndOpaqueTokensAreRejected()
+    {
+        await using var api = new IdentityApiFactory(database);
+        var schemes = await api.Services.GetRequiredService<IAuthenticationSchemeProvider>().GetAllSchemesAsync();
+        using var client = api.CreateApiClient();
+
+        using var response = await client.GetWithAsync("/driver/me/assignment", _ct, bearer: "poc-bus-1");
+
+        Assert.Equal(["Bearer"], schemes.Select(scheme => scheme.Name));
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
     [Theory]
@@ -145,7 +183,7 @@ public sealed class TrackingHardeningTests
     [InlineData("Forwarded", "for=190.129.1.10")]
     public async Task Poc_WithProxyHeaders_Returns404(string header, string value)
     {
-        await using var api = new TrackingApiFactory();
+        await using var api = new IdentityApiFactory(database);
         using var client = api.CreateClient();
 
         foreach (var path in new[] { "/poc/stats", "/poc/positions.csv" })
@@ -163,7 +201,8 @@ public sealed class TrackingHardeningTests
     [Fact]
     public async Task Poc_FromNonLoopbackAddress_Returns404()
     {
-        await using var api = new TrackingApiFactory(remoteIpAddress: IPAddress.Parse("192.168.1.50"));
+        await using var api = new IdentityApiFactory(database, configureServices: services =>
+            services.AddSingleton<IStartupFilter>(new RemoteIpStartupFilter(IPAddress.Parse("192.168.1.50"))));
         using var client = api.CreateClient();
 
         using var stats = await client.GetAsync("/poc/stats", _ct);
@@ -176,7 +215,8 @@ public sealed class TrackingHardeningTests
     [Fact]
     public async Task Poc_FromIpv6Loopback_Returns200()
     {
-        await using var api = new TrackingApiFactory(remoteIpAddress: IPAddress.IPv6Loopback);
+        await using var api = new IdentityApiFactory(database, configureServices: services =>
+            services.AddSingleton<IStartupFilter>(new RemoteIpStartupFilter(IPAddress.IPv6Loopback)));
         using var client = api.CreateClient();
 
         using var stats = await client.GetAsync("/poc/stats", _ct);
@@ -184,41 +224,9 @@ public sealed class TrackingHardeningTests
         Assert.Equal(HttpStatusCode.OK, stats.StatusCode);
     }
 
-    [Fact]
-    public async Task PocDevices_TokenOverriddenByIndex_ReplacesDefaultToken()
+    private async Task AssertOnlySentinelIsBroadcastAsync(IdentityApiFactory api, OnShift driving, BusMovedReceiver receiver)
     {
-        const string LongToken = "Vw3kq9Zt0mPpLx7sYb2RcN4eHfJu6AaD";
-        await using var api = new TrackingApiFactory(settings: new Dictionary<string, string>
-        {
-            ["Poc:Devices:0:Token"] = LongToken,
-        });
-        var batch = Batch(Position(1, DateTimeOffset.UtcNow.AddSeconds(-1)));
-
-        var oldToken = await Assert.ThrowsAsync<HubException>(() => SendAsync(api, Bus1Token, batch, _ct));
-        var withNewToken = await SendAsync(api, LongToken, batch, _ct);
-
-        Assert.Contains("unauthorized", oldToken.Message, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(new(1, 0, 0, 1), withNewToken);
-    }
-
-    [Fact]
-    public async Task PocDevices_ShortTokens_LogWarningAtStartup()
-    {
-        var logs = new ListLoggerProvider();
-        await using var api = new TrackingApiFactory(configureTestServices: services =>
-            services.AddSingleton<ILoggerProvider>(logs));
-
-        using var client = api.CreateClient();
-
-        var warnings = logs.Messages.Where(m => m.Contains("no usar con el túnel", StringComparison.Ordinal)).ToList();
-        Assert.Equal(2, warnings.Count);
-        Assert.Contains(warnings, w => w.Contains(Bus1.ToString(), StringComparison.Ordinal));
-        Assert.DoesNotContain(warnings, w => w.Contains(Bus1Token, StringComparison.Ordinal));
-    }
-
-    private async Task AssertOnlySentinelIsBroadcastAsync(TrackingApiFactory api, BusMovedReceiver receiver)
-    {
-        await SendAsync(api, Bus1Token, Batch(Position(99, DateTimeOffset.UtcNow.AddSeconds(-1), lat: -17.25)), _ct);
+        await api.SendAsync(driving.Token, Batch(Position(99, api.Clock.Now.AddSeconds(-1), lat: -17.25)), _ct);
 
         var first = await receiver.NextAsync();
         Assert.Equal(-17.25, first.Lat);
@@ -248,49 +256,6 @@ public sealed class TrackingHardeningTests
         {
             var identity = new ClaimsIdentity([new Claim(ClaimTypes.Role, "Driver"), new Claim("aud", "mibus-driver")], SchemeName);
             return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName)));
-        }
-    }
-
-    private sealed class ListLoggerProvider : ILoggerProvider
-    {
-        private readonly List<string> _messages = [];
-
-        public IReadOnlyList<string> Messages
-        {
-            get
-            {
-                lock (_messages)
-                {
-                    return [.. _messages];
-                }
-            }
-        }
-
-        public ILogger CreateLogger(string categoryName) => new ListLogger(this);
-
-        public void Dispose()
-        {
-        }
-
-        private sealed class ListLogger(ListLoggerProvider provider) : ILogger
-        {
-            public IDisposable? BeginScope<TState>(TState state)
-                where TState : notnull => null;
-
-            public bool IsEnabled(LogLevel logLevel) => true;
-
-            public void Log<TState>(
-                LogLevel logLevel,
-                EventId eventId,
-                TState state,
-                Exception? exception,
-                Func<TState, Exception?, string> formatter)
-            {
-                lock (provider._messages)
-                {
-                    provider._messages.Add(formatter(state, exception));
-                }
-            }
         }
     }
 }

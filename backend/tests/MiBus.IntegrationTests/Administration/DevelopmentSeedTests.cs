@@ -234,6 +234,7 @@ public sealed partial class DevelopmentSeedTests(PostgresFixture database)
         builder.Services.AddIdentityInfrastructure();
         builder.Services.Configure<TotpEncryptionOptions>(options => options.TotpEncryptionKey = TestKeys.TotpEncryptionKey);
         builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();
+        builder.Services.AddScoped<ICurrentDriver, HttpCurrentDriver>();
         builder.Services.AddPlatformAdministration();
         return builder;
     }

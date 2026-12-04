@@ -2,25 +2,31 @@ using System.Net;
 using System.Text.Json;
 using MiBus.Application.Tracking.Contracts;
 using MiBus.Domain;
+using MiBus.IntegrationTests.Database;
+using MiBus.IntegrationTests.Identity;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
-using static MiBus.IntegrationTests.Tracking.PocData;
+using static MiBus.IntegrationTests.Tracking.TrackingScenario;
 
 namespace MiBus.IntegrationTests.Tracking;
 
-public sealed class TrackingHubSendPositionsTests
+public sealed class TrackingHubSendPositionsTests(PostgresFixture database)
 {
+    private const string NoActiveShiftMarker = "HubException: no-active-shift: ";
+
     private readonly CancellationToken _ct = TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task SendPositions_WithBearerToken_ReturnsConfirmationAndBroadcasts()
+    public async Task SendPositions_WithDriverJwtAndActiveShift_ReturnsConfirmationAndBroadcastsBusFromTheShift()
     {
-        await using var api = new TrackingApiFactory();
+        await using var api = new IdentityApiFactory(database);
+        using var client = api.CreateApiClient();
+        var driving = await api.StartDrivingAsync(client, _ct, Direction.Inbound);
         await using var receiver = await api.StartReceiverAsync(_ct);
-        await receiver.JoinLineAsync(Line105, Direction.Inbound, _ct);
-        await using var driver = api.CreateHubConnection(accessToken: Bus2Token);
+        await receiver.JoinLineAsync(driving.Fleet.LineId, Direction.Inbound, _ct);
+        await using var driver = api.CreateHubConnection(accessToken: driving.Token);
         await driver.StartAsync(_ct);
-        var now = DateTimeOffset.UtcNow;
+        var now = api.Clock.Now;
 
         var result = await driver.InvokeAsync<PositionBatchResult>(
             "SendPositions",
@@ -29,51 +35,33 @@ public sealed class TrackingHubSendPositionsTests
 
         Assert.Equal(new(2, 1, 0, 2), result);
         var moved = await receiver.NextAsync();
-        Assert.Equal(Bus2, moved.BusId);
-        Assert.Equal(Direction.Inbound, moved.Direction);
+        Assert.Equal((driving.BusId, driving.Fleet.LineId, Direction.Inbound), (moved.BusId, moved.LineId, moved.Direction));
         Assert.Equal(-17.5, moved.Lat);
     }
 
     [Fact]
     public async Task SendPositions_WithNullSpeedAndHeading_IsAccepted()
     {
-        await using var api = new TrackingApiFactory();
-        await using var driver = api.CreateHubConnection(accessToken: Bus1Token);
-        await driver.StartAsync(_ct);
+        await using var api = new IdentityApiFactory(database);
+        using var client = api.CreateApiClient();
+        var driving = await api.StartDrivingAsync(client, _ct);
 
-        var result = await driver.InvokeAsync<PositionBatchResult>(
-            "SendPositions", Batch(Position(1, DateTimeOffset.UtcNow.AddSeconds(-1), speedKmh: null, heading: null)), _ct);
-
-        Assert.Equal(new(1, 0, 0, 1), result);
-    }
-
-    [Fact]
-    public async Task SendPositions_HeadingOutOfRange_IsAcceptedAndBroadcastAsNull()
-    {
-        await using var api = new TrackingApiFactory();
-        await using var receiver = await api.StartReceiverAsync(_ct);
-        await receiver.JoinLineAsync(Line105, Direction.Outbound, _ct);
-        await using var driver = api.CreateHubConnection(accessToken: Bus1Token);
-        await driver.StartAsync(_ct);
-
-        var result = await driver.InvokeAsync<PositionBatchResult>(
-            "SendPositions", Batch(Position(1, DateTimeOffset.UtcNow.AddSeconds(-1), speedKmh: 201, heading: -5)), _ct);
+        var result = await api.SendAsync(
+            driving.Token, Batch(Position(1, api.Clock.Now.AddSeconds(-1), speedKmh: null, heading: null)), _ct);
 
         Assert.Equal(new(1, 0, 0, 1), result);
-        var moved = await receiver.NextAsync();
-        Assert.Null(moved.SpeedKmh);
-        Assert.Null(moved.Heading);
     }
 
     [Fact]
     public async Task SendPositions_WithAccessTokenInQuery_Works()
     {
-        await using var api = new TrackingApiFactory();
-        await using var driver = api.CreateHubConnection(query: $"?access_token={Bus1Token}");
+        await using var api = new IdentityApiFactory(database);
+        using var client = api.CreateApiClient();
+        var driving = await api.StartDrivingAsync(client, _ct);
+        await using var driver = api.CreateHubConnection(query: $"?access_token={driving.Token}");
         await driver.StartAsync(_ct);
 
-        var result = await driver.InvokeAsync<PositionBatchResult>(
-            "SendPositions", Batch(Position(9, DateTimeOffset.UtcNow.AddSeconds(-1))), _ct);
+        var result = await driver.InvokeAsync<PositionBatchResult>("SendPositions", Batch(Position(9, api.Clock.Now.AddSeconds(-1))), _ct);
 
         Assert.Equal(new(1, 0, 0, 9), result);
     }
@@ -81,13 +69,14 @@ public sealed class TrackingHubSendPositionsTests
     [Fact]
     public async Task SendPositions_MaxBatchSize_FitsInHubMessage()
     {
-        await using var api = new TrackingApiFactory();
-        await using var driver = api.CreateHubConnection(accessToken: Bus1Token);
-        await driver.StartAsync(_ct);
-        var start = DateTimeOffset.UtcNow.AddHours(-1);
+        await using var api = new IdentityApiFactory(database);
+        using var client = api.CreateApiClient();
+        var driving = await api.StartDrivingAsync(client, _ct);
+        var start = api.Clock.Now;
+        api.Clock.Advance(TimeSpan.FromMinutes(45));
         var positions = Enumerable.Range(1, 500).Select(seq => Position(seq, start.AddSeconds(seq * 5))).ToArray();
 
-        var result = await driver.InvokeAsync<PositionBatchResult>("SendPositions", Batch(positions), _ct);
+        var result = await api.SendAsync(api.TokenFor(driving.Driver), Batch(positions), _ct);
 
         Assert.Equal(new(500, 0, 0, 500), result);
     }
@@ -95,9 +84,10 @@ public sealed class TrackingHubSendPositionsTests
     [Theory]
     [InlineData(null)]
     [InlineData("token-desconocido")]
+    [InlineData("poc-bus-1")]
     public async Task SendPositions_WithoutValidToken_Fails(string? token)
     {
-        await using var api = new TrackingApiFactory();
+        await using var api = new IdentityApiFactory(database);
         await using var connection = api.CreateHubConnection(accessToken: token);
         await connection.StartAsync(_ct);
 
@@ -107,14 +97,100 @@ public sealed class TrackingHubSendPositionsTests
     }
 
     [Fact]
+    public async Task SendPositions_WithoutActiveShift_FailsWithNoActiveShiftPrefix()
+    {
+        await using var api = new IdentityApiFactory(database);
+        var fleet = await database.CreateFleetAsync(_ct);
+        var driver = await database.AddDriverAsync(fleet.TenantId, _ct);
+        await using var receiver = await api.StartReceiverAsync(_ct);
+        await receiver.JoinLineAsync(fleet.LineId, Direction.Outbound, _ct);
+
+        var error = await Assert.ThrowsAsync<HubException>(() =>
+            api.SendAsync(api.TokenFor(driver), Batch(Position(1, api.Clock.Now.AddSeconds(-1))), _ct));
+
+        Assert.Contains(NoActiveShiftMarker, error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("invalid-batch", error.Message, StringComparison.Ordinal);
+        Assert.False(receiver.HasPending);
+    }
+
+    [Fact]
+    public async Task SendPositions_InvalidBatchWithoutShift_IsStillInvalidBatch()
+    {
+        await using var api = new IdentityApiFactory(database);
+        var fleet = await database.CreateFleetAsync(_ct);
+        var driver = await database.AddDriverAsync(fleet.TenantId, _ct);
+
+        var error = await Assert.ThrowsAsync<HubException>(() => api.SendAsync(api.TokenFor(driver), Batch(), _ct));
+
+        Assert.Contains("HubException: invalid-batch: ", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SendPositions_AfterEndingTheShift_AcceptsQueuedPositionsWithoutBroadcast_ThenStopsAfterThirtyMinutes()
+    {
+        await using var api = new IdentityApiFactory(database);
+        using var client = api.CreateApiClient();
+        var driving = await api.StartDrivingAsync(client, _ct);
+        await using var receiver = await api.StartReceiverAsync(_ct);
+        await receiver.JoinLineAsync(driving.Fleet.LineId, Direction.Outbound, _ct);
+        var startedAt = api.Clock.Now;
+        api.Clock.Advance(TimeSpan.FromMinutes(10));
+        using (var end = await client.PostAsDriverAsync($"/driver/shifts/{driving.Shift.Id}/end", driving.Token, null, _ct))
+        {
+            Assert.Equal(HttpStatusCode.OK, end.StatusCode);
+        }
+
+        var endedAt = api.Clock.Now;
+        api.Clock.Advance(TimeSpan.FromMinutes(2));
+        var late = await api.SendAsync(
+            api.TokenFor(driving.Driver),
+            Batch(
+                Position(1, startedAt.AddMinutes(-2)),
+                Position(2, startedAt.AddMinutes(5)),
+                Position(3, endedAt.AddSeconds(-1)),
+                Position(4, endedAt.AddMinutes(1))),
+            _ct);
+        api.Clock.Advance(TimeSpan.FromMinutes(29));
+        var error = await Assert.ThrowsAsync<HubException>(() =>
+            api.SendAsync(api.TokenFor(driving.Driver), Batch(Position(5, endedAt.AddSeconds(-2))), _ct));
+
+        Assert.Equal(new(2, 0, 2, 4), late);
+        Assert.False(receiver.HasPending);
+        Assert.Empty(await receiver.JoinLineAsync(driving.Fleet.LineId, Direction.Outbound, _ct));
+        Assert.Contains(NoActiveShiftMarker, error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SendPositions_AfterSwitchingDirection_BroadcastsToTheNewDirection()
+    {
+        await using var api = new IdentityApiFactory(database);
+        using var client = api.CreateApiClient();
+        var driving = await api.StartDrivingAsync(client, _ct);
+        await using var inbound = await api.StartReceiverAsync(_ct);
+        await inbound.JoinLineAsync(driving.Fleet.LineId, Direction.Inbound, _ct);
+        await api.SendAsync(driving.Token, Batch(Position(1, api.Clock.Now.AddSeconds(-1))), _ct);
+        api.Clock.Advance(TimeSpan.FromMinutes(1));
+
+        using (var response = await client.PostAsDriverAsync(
+                   $"/driver/shifts/{driving.Shift.Id}/trips/switch-direction", driving.Token, new { direction = "Inbound" }, _ct))
+        {
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        }
+
+        await api.SendAsync(driving.Token, Batch(Position(2, api.Clock.Now.AddSeconds(1), lat: -17.39)), _ct);
+
+        var moved = await inbound.NextAsync();
+        Assert.Equal((driving.BusId, Direction.Inbound, -17.39), (moved.BusId, moved.Direction, moved.Lat));
+    }
+
+    [Fact]
     public async Task SendPositions_InvalidBatch_FailsWithValidationMessage()
     {
-        await using var api = new TrackingApiFactory();
-        await using var driver = api.CreateHubConnection(accessToken: Bus1Token);
-        await driver.StartAsync(_ct);
+        await using var api = new IdentityApiFactory(database);
+        using var client = api.CreateApiClient();
+        var driving = await api.StartDrivingAsync(client, _ct);
 
-        var error = await Assert.ThrowsAsync<HubException>(() => driver.InvokeAsync<PositionBatchResult>(
-            "SendPositions", Batch(), _ct));
+        var error = await Assert.ThrowsAsync<HubException>(() => api.SendAsync(driving.Token, Batch(), _ct));
         Assert.Contains("entre 1 y 500", error.Message, StringComparison.Ordinal);
     }
 
@@ -136,10 +212,12 @@ public sealed class TrackingHubSendPositionsTests
     [MemberData(nameof(InvalidBatches))]
     public async Task SendPositions_InvalidOrIncompleteBatch_FailsWithInvalidBatchPrefix(string name, string json)
     {
-        await using var api = new TrackingApiFactory();
+        await using var api = new IdentityApiFactory(database);
+        using var client = api.CreateApiClient();
+        var driving = await api.StartDrivingAsync(client, _ct);
         using var batch = JsonDocument.Parse(json);
 
-        var error = await Assert.ThrowsAsync<HubException>(() => SendAsync(api, Bus1Token, batch.RootElement, _ct));
+        var error = await Assert.ThrowsAsync<HubException>(() => api.SendAsync(driving.Token, batch.RootElement, _ct));
 
         Assert.True(error.Message.Contains("HubException: invalid-batch: ", StringComparison.Ordinal), $"{name}: {error.Message}");
     }
@@ -147,7 +225,7 @@ public sealed class TrackingHubSendPositionsTests
     [Fact]
     public async Task Negotiate_FromDevPanelOrigin_CorsAllowsCredentials()
     {
-        await using var api = new TrackingApiFactory();
+        await using var api = new IdentityApiFactory(database);
         using var client = api.CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Options, "/hubs/tracking/negotiate?negotiateVersion=1");
         request.Headers.Add("Origin", "http://localhost:4200");

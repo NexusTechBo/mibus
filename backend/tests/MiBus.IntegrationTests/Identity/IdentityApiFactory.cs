@@ -44,12 +44,6 @@ internal sealed class IdentityApiFactory(
         builder.UseSetting("Auth:TotpEncryptionKey", TestKeys.TotpEncryptionKey);
         builder.UseSetting("Auth:AllowedOrigins:0", PanelOrigin);
         builder.UseSetting("Auth:LoginPermitsPerMinute", loginPermitsPerMinute.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        if (environment == "Development")
-        {
-            builder.UseSetting("Poc:Devices:0:Token", PocData.Bus1Token);
-            builder.UseSetting("Poc:Devices:1:Token", PocData.Bus2Token);
-        }
-
         foreach (var (key, value) in settings ?? new Dictionary<string, string>())
         {
             builder.UseSetting(key, value);

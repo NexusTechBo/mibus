@@ -3,7 +3,6 @@ using MiBus.Api.Auth;
 using MiBus.Application.Identity;
 using MiBus.Domain.Identity;
 using MiBus.UnitTests.Tracking;
-using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 
@@ -113,25 +112,5 @@ public sealed class JwtTokenIssuerTests
         Assert.Equal(DevelopmentAuthKeys.TotpEncryptionKey, auth.GetProperty("TotpEncryptionKey").GetString());
         Assert.True(DevelopmentAuthKeys.IsDevelopmentKey(" " + DevelopmentAuthKeys.JwtSigningKey));
         Assert.False(DevelopmentAuthKeys.IsDevelopmentKey(Convert.ToBase64String(new byte[32])));
-    }
-
-    [Theory]
-    [InlineData("Bearer poc-bus-1", "", "PocDevice")]
-    [InlineData("Bearer a.b.c", "", "Bearer")]
-    [InlineData(null, "?access_token=poc-bus-1", "PocDevice")]
-    [InlineData(null, "?access_token=a.b.c", "Bearer")]
-    [InlineData(null, "", "Bearer")]
-    public void SchemeSelector_InDevelopment_RoutesOpaqueTokensToThePoc(string? authorization, string query, string expected)
-    {
-        var context = new DefaultHttpContext();
-        context.Request.Path = "/hubs/tracking";
-        context.Request.QueryString = new QueryString(query.Length == 0 ? null : query);
-        if (authorization is not null)
-        {
-            context.Request.Headers.Authorization = authorization;
-        }
-
-        Assert.Equal(expected, AuthenticationSetup.SelectScheme(context, allowPocDevices: true));
-        Assert.Equal("Bearer", AuthenticationSetup.SelectScheme(context, allowPocDevices: false));
     }
 }

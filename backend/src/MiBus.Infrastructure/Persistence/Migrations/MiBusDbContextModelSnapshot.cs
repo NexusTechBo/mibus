@@ -17,7 +17,7 @@ partial class MiBusDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261202221137_ZonesAndFares";
+    public override string LastMigrationId => "20261203195004_Shifts";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -370,6 +370,9 @@ partial class MiBusDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id")
                     .HasName("pk_buses");
 
+                b.HasAlternateKey("TenantId", "Id")
+                    .HasName("ak_buses_tenant_id_id");
+
                 b.HasIndex("Plate")
                     .IsUnique()
                     .HasDatabaseName("ix_buses_plate")
@@ -491,6 +494,9 @@ partial class MiBusDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id")
                     .HasName("pk_drivers");
+
+                b.HasAlternateKey("TenantId", "Id")
+                    .HasName("ak_drivers_tenant_id_id");
 
                 b.HasIndex("DeviceId")
                     .HasDatabaseName("ix_drivers_device_id");
@@ -944,6 +950,242 @@ partial class MiBusDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("MiBus.Domain.Shifts.OccupancyReport", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("Level")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("level");
+
+                b.Property<DateTimeOffset>("ReportedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("reported_at");
+
+                b.Property<Guid>("ShiftId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("shift_id");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.HasKey("Id")
+                    .HasName("pk_occupancy_reports");
+
+                b.HasIndex("ShiftId", "ReportedAt")
+                    .IsDescending(false, true)
+                    .HasDatabaseName("ix_occupancy_reports_shift_id_reported_at");
+
+                b.HasIndex("TenantId", "ShiftId")
+                    .HasDatabaseName("ix_occupancy_reports_tenant_id_shift_id");
+
+                b.ToTable("occupancy_reports", t =>
+                    {
+                        t.HasCheckConstraint("ck_occupancy_reports_level", "level IN ('Empty', 'Seats', 'Full')");
+                    });
+            });
+
+        modelBuilder.Entity("MiBus.Domain.Shifts.Shift", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<Guid>("BusId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("bus_id");
+
+                b.Property<string>("CloseNote")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("close_note");
+
+                b.Property<Guid?>("ClosedByUserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("closed_by_user_id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<Guid>("DriverId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("driver_id");
+
+                b.Property<DateTimeOffset?>("EndedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("ended_at");
+
+                b.Property<Guid>("LineId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("line_id");
+
+                b.Property<DateTimeOffset>("StartedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("started_at");
+
+                b.Property<Guid?>("StartedByUserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("started_by_user_id");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("status");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
+                b.HasKey("Id")
+                    .HasName("pk_shifts");
+
+                b.HasAlternateKey("TenantId", "Id")
+                    .HasName("ak_shifts_tenant_id_id");
+
+                b.HasIndex("ClosedByUserId")
+                    .HasDatabaseName("ix_shifts_closed_by_user_id");
+
+                b.HasIndex("StartedByUserId")
+                    .HasDatabaseName("ix_shifts_started_by_user_id");
+
+                b.HasIndex("DriverId", "StartedAt")
+                    .HasDatabaseName("ix_shifts_driver_id_started_at");
+
+                b.HasIndex("TenantId", "BusId")
+                    .HasDatabaseName("ix_shifts_tenant_id_bus_id");
+
+                b.HasIndex("TenantId", "DriverId")
+                    .HasDatabaseName("ix_shifts_tenant_id_driver_id");
+
+                b.HasIndex("TenantId", "LineId")
+                    .HasDatabaseName("ix_shifts_tenant_id_line_id");
+
+                b.HasIndex("TenantId", "StartedAt")
+                    .HasDatabaseName("ix_shifts_tenant_id_started_at");
+
+                b.HasIndex(new[] { "BusId" }, "ix_shifts_bus_id_active")
+                    .IsUnique()
+                    .HasDatabaseName("ix_shifts_bus_id_active")
+                    .HasFilter("status = 'Active'");
+
+                b.HasIndex(new[] { "DriverId" }, "ix_shifts_driver_id_active")
+                    .IsUnique()
+                    .HasDatabaseName("ix_shifts_driver_id_active")
+                    .HasFilter("status = 'Active'");
+
+                b.ToTable("shifts", t =>
+                    {
+                        t.HasCheckConstraint("ck_shifts_ended_at", "(ended_at IS NULL) = (status = 'Active')");
+
+                        t.HasCheckConstraint("ck_shifts_period", "ended_at IS NULL OR ended_at >= started_at");
+
+                        t.HasCheckConstraint("ck_shifts_status", "status IN ('Active', 'Ended', 'ForceClosed', 'AutoClosed', 'Replaced')");
+                    });
+            });
+
+        modelBuilder.Entity("MiBus.Domain.Shifts.Trip", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("Direction")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("direction");
+
+                b.Property<int?>("DistanceM")
+                    .HasColumnType("integer")
+                    .HasColumnName("distance_m");
+
+                b.Property<DateTimeOffset?>("EndedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("ended_at");
+
+                b.Property<Guid>("RouteId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("route_id");
+
+                b.Property<int>("Sequence")
+                    .HasColumnType("integer")
+                    .HasColumnName("sequence");
+
+                b.Property<Guid>("ShiftId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("shift_id");
+
+                b.Property<DateTimeOffset>("StartedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("started_at");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.HasKey("Id")
+                    .HasName("pk_trips");
+
+                b.HasIndex("ShiftId", "Sequence")
+                    .IsUnique()
+                    .HasDatabaseName("ix_trips_shift_id_sequence");
+
+                b.HasIndex("TenantId", "RouteId")
+                    .HasDatabaseName("ix_trips_tenant_id_route_id");
+
+                b.HasIndex("TenantId", "ShiftId")
+                    .HasDatabaseName("ix_trips_tenant_id_shift_id");
+
+                b.HasIndex(new[] { "ShiftId" }, "ix_trips_shift_id_open")
+                    .IsUnique()
+                    .HasDatabaseName("ix_trips_shift_id_open")
+                    .HasFilter("ended_at IS NULL");
+
+                b.ToTable("trips", t =>
+                    {
+                        t.HasCheckConstraint("ck_trips_direction", "direction IN ('Outbound', 'Inbound')");
+
+                        t.HasCheckConstraint("ck_trips_distance_m", "distance_m IS NULL OR distance_m >= 0");
+
+                        t.HasCheckConstraint("ck_trips_period", "ended_at IS NULL OR ended_at >= started_at");
+
+                        t.HasCheckConstraint("ck_trips_sequence", "sequence >= 1");
+                    });
+            });
+
         modelBuilder.Entity("MiBus.Domain.Tenancy.Line", b =>
             {
                 b.Property<Guid>("Id")
@@ -1296,6 +1538,96 @@ partial class MiBusDbContextModelSnapshot : ModelSnapshot
                     .HasConstraintName("fk_route_landmarks_routes_tenant_id_route_id");
             });
 
+        modelBuilder.Entity("MiBus.Domain.Shifts.OccupancyReport", b =>
+            {
+                b.HasOne("MiBus.Domain.Tenancy.Tenant", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_occupancy_reports_tenants_tenant_id");
+
+                b.HasOne("MiBus.Domain.Shifts.Shift", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "ShiftId")
+                    .HasPrincipalKey("TenantId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_occupancy_reports_shifts_tenant_id_shift_id");
+            });
+
+        modelBuilder.Entity("MiBus.Domain.Shifts.Shift", b =>
+            {
+                b.HasOne("MiBus.Domain.Identity.User", null)
+                    .WithMany()
+                    .HasForeignKey("ClosedByUserId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .HasConstraintName("fk_shifts_users_closed_by_user_id");
+
+                b.HasOne("MiBus.Domain.Identity.User", null)
+                    .WithMany()
+                    .HasForeignKey("StartedByUserId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .HasConstraintName("fk_shifts_users_started_by_user_id");
+
+                b.HasOne("MiBus.Domain.Tenancy.Tenant", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_shifts_tenants_tenant_id");
+
+                b.HasOne("MiBus.Domain.Fleet.Bus", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "BusId")
+                    .HasPrincipalKey("TenantId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_shifts_buses_tenant_id_bus_id");
+
+                b.HasOne("MiBus.Domain.Fleet.Driver", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "DriverId")
+                    .HasPrincipalKey("TenantId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_shifts_drivers_tenant_id_driver_id");
+
+                b.HasOne("MiBus.Domain.Tenancy.Line", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "LineId")
+                    .HasPrincipalKey("TenantId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_shifts_lines_tenant_id_line_id");
+            });
+
+        modelBuilder.Entity("MiBus.Domain.Shifts.Trip", b =>
+            {
+                b.HasOne("MiBus.Domain.Tenancy.Tenant", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_trips_tenants_tenant_id");
+
+                b.HasOne("MiBus.Domain.Routes.Route", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "RouteId")
+                    .HasPrincipalKey("TenantId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_trips_routes_tenant_id_route_id");
+
+                b.HasOne("MiBus.Domain.Shifts.Shift", null)
+                    .WithMany("Trips")
+                    .HasForeignKey("TenantId", "ShiftId")
+                    .HasPrincipalKey("TenantId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_trips_shifts_tenant_id_shift_id");
+            });
+
         modelBuilder.Entity("MiBus.Domain.Tenancy.Line", b =>
             {
                 b.HasOne("MiBus.Domain.Tenancy.Tenant", null)
@@ -1326,6 +1658,11 @@ partial class MiBusDbContextModelSnapshot : ModelSnapshot
         modelBuilder.Entity("MiBus.Domain.Routes.Route", b =>
             {
                 b.Navigation("Landmarks");
+            });
+
+        modelBuilder.Entity("MiBus.Domain.Shifts.Shift", b =>
+            {
+                b.Navigation("Trips");
             });
 #pragma warning restore 612, 618
     }

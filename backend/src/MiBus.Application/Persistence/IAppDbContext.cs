@@ -3,6 +3,7 @@ using MiBus.Domain.Fares;
 using MiBus.Domain.Fleet;
 using MiBus.Domain.Identity;
 using MiBus.Domain.Routes;
+using MiBus.Domain.Shifts;
 using MiBus.Domain.Tenancy;
 using MiBus.Domain.Zones;
 using Microsoft.EntityFrameworkCore;
@@ -30,6 +31,12 @@ public interface IAppDbContext
     DbSet<Zone> Zones { get; }
 
     DbSet<FareTable> FareTables { get; }
+
+    DbSet<Shift> Shifts { get; }
+
+    DbSet<Trip> Trips { get; }
+
+    DbSet<OccupancyReport> OccupancyReports { get; }
 
     DbSet<AuditLog> AuditLogs { get; }
 

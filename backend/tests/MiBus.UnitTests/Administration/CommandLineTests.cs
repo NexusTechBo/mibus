@@ -40,4 +40,26 @@ public sealed class CommandLineTests
 
         Assert.Equal(local, CommandConnections.NonLocalHosts(configuration, "App", "Platform").Count == 0);
     }
+
+    [Fact]
+    public void DevDriverToken_ParsesCiTenantAndHours_WithDefaults()
+    {
+        Assert.True(DevDriverTokenCommand.TryParse(["dev-driver-token", "--ci", "7000001"], out var ci, out var tenant, out var hours));
+        Assert.Equal(("7000001", "central-prueba", 72), (ci, tenant, hours));
+
+        Assert.True(DevDriverTokenCommand.TryParse(
+            ["dev-driver-token", "--tenant", "otra", "--hours", "720", "--ci", "123"], out ci, out tenant, out hours));
+        Assert.Equal(("123", "otra", 720), (ci, tenant, hours));
+    }
+
+    [Theory]
+    [InlineData("dev-driver-token")]
+    [InlineData("dev-driver-token", "--ci")]
+    [InlineData("dev-driver-token", "--ci", " ")]
+    [InlineData("dev-driver-token", "--ci", "1", "--hours", "0")]
+    [InlineData("dev-driver-token", "--ci", "1", "--hours", "721")]
+    [InlineData("dev-driver-token", "--ci", "1", "--hours", "-5")]
+    [InlineData("dev-driver-token", "--ci", "1", "--bus", "12")]
+    public void DevDriverToken_RejectsInvalidArguments(params string[] args) =>
+        Assert.False(DevDriverTokenCommand.TryParse(args, out _, out _, out _));
 }

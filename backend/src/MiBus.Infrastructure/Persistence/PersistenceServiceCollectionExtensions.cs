@@ -34,6 +34,7 @@ public static class PersistenceServiceCollectionExtensions
             .UseMiBusNpgsql(provider.GetRequiredKeyedService<NpgsqlDataSource>(MiBusDataSources.AppKey))
             .AddInterceptors(provider.GetRequiredService<TimestampsInterceptor>()));
         services.AddScoped<IAppDbContext>(provider => provider.GetRequiredService<MiBusDbContext>());
+        services.AddScoped<IRowLocks, RowLocks>();
 
         services.AddDbContext<PlatformDbContext>((provider, options) => options
             .UseMiBusNpgsql(provider.GetRequiredKeyedService<NpgsqlDataSource>(MiBusDataSources.PlatformKey))

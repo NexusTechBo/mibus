@@ -9,6 +9,7 @@ using MiBus.Api.Identity;
 using MiBus.Api.OpenApi;
 using MiBus.Api.Public;
 using MiBus.Api.Seeding;
+using MiBus.Api.Shifts;
 using MiBus.Api.Tenancy;
 using MiBus.Api.Tracking;
 using MiBus.Application;
@@ -61,6 +62,7 @@ builder.Services.AddGeography();
 builder.Services.AddIdentityLogin();
 builder.Services.AddIdentityInfrastructure();
 builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();
+builder.Services.AddScoped<ICurrentDriver, HttpCurrentDriver>();
 builder.Services.AddCentralAdministration();
 builder.Services.AddPlatformAdministration();
 builder.Services.AddPublicInformation();
@@ -87,10 +89,13 @@ if (SeedCommand.IsRequested(args))
     return;
 }
 
-var app = builder.Build();
+if (DevDriverTokenCommand.IsRequested(args))
+{
+    Environment.ExitCode = await DevDriverTokenCommand.RunAsync(builder, args, Console.Out, Console.Error);
+    return;
+}
 
-AuthenticationSetup.EnsurePocDevicesOnlyInDevelopment(app.Configuration, app.Environment);
-AuthenticationSetup.WarnAboutWeakPocTokens(app);
+var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
 {
@@ -111,9 +116,10 @@ app.UseRateLimiter();
 app.MapHealthChecks("/health");
 app.MapAuthEndpoints();
 app.MapDriverAuthEndpoints();
+app.MapDriverShiftEndpoints();
 app.MapAdministrationEndpoints();
 app.MapPublicEndpoints();
-app.MapHub<TrackingHub>(TrackingHub.Path);
+app.MapHub<TrackingHub>(TrackingHub.Path, options => options.CloseOnAuthenticationExpiration = true);
 
 if (app.Environment.IsDevelopment())
 {

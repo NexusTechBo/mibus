@@ -3,6 +3,8 @@ using MiBus.Application.Fleet;
 using MiBus.Application.Identity.Users;
 using MiBus.Application.Organization;
 using MiBus.Application.Routes;
+using MiBus.Application.Shifts;
+using MiBus.Application.Tracking.Ingestion;
 using MiBus.Application.Zones;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -25,6 +27,12 @@ public static class AdministrationServiceCollectionExtensions
         services.AddSingleton<ZonePlanner>();
         services.AddScoped<ZoneService>();
         services.AddScoped<FareService>();
+        services.TryAddSingleton<ActiveShiftCache>();
+        services.TryAddSingleton<IActiveShiftCache>(provider => provider.GetRequiredService<ActiveShiftCache>());
+        services.AddScoped<ShiftStarter>();
+        services.AddScoped<ShiftClosures>();
+        services.AddScoped<ShiftAdministrationService>();
+        services.AddScoped<DriverShiftService>();
         return services;
     }
 }

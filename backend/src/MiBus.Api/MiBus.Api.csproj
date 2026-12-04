@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
-    <!-- Tokens de campo de la PoC (Poc:Devices:<índice>:Token) fuera del repositorio. -->
     <UserSecretsId>9c8f98a8-2fe0-4911-b8f1-992a8c7cdb30</UserSecretsId>
     <OpenApiGenerateDocuments>true</OpenApiGenerateDocuments>
     <OpenApiDocumentsDirectory>$(MSBuildProjectDirectory)/../../openapi</OpenApiDocumentsDirectory>

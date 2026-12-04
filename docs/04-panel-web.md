@@ -49,6 +49,8 @@
 |---|---|---|
 | Monitoreo, alertas | ✓ | ✓ |
 | Turnos | ✓ | ✓ |
+
+Turnos (Hito 4a): `/admin/shifts` lista, detalle con vueltas, abrir un turno por un chofer y cerrar a la fuerza con nota (TenantAdmin y operador). Suspender un chofer o mandar un bus al taller o de baja cierra su turno activo.
 | Buses, choferes, propietarios | ✓ | Ver |
 | Rutas y zonas | ✓ | — |
 

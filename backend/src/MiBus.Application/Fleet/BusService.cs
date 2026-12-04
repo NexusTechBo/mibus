@@ -2,12 +2,19 @@ using MiBus.Application.Auditing;
 using MiBus.Application.Common;
 using MiBus.Application.Identity;
 using MiBus.Application.Persistence;
+using MiBus.Application.Shifts;
+using MiBus.Application.Tracking.Ingestion;
 using MiBus.Domain.Fleet;
 using Microsoft.EntityFrameworkCore;
 
 namespace MiBus.Application.Fleet;
 
-public sealed class BusService(IAppDbContext db, ICurrentUser currentUser)
+public sealed class BusService(
+    IAppDbContext db,
+    ICurrentUser currentUser,
+    IRowLocks rowLocks,
+    ShiftClosures shiftClosures,
+    IActiveShiftCache shiftCache)
 {
     public Task<PagedResult<BusResponse>> ListAsync(
         Guid? lineId,
@@ -62,6 +69,8 @@ public sealed class BusService(IAppDbContext db, ICurrentUser currentUser)
 
     public async Task<BusResponse?> UpdateAsync(Guid id, SaveBusRequest request, CancellationToken cancellationToken)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await rowLocks.LockBusAsync(id, cancellationToken);
         var bus = await db.Buses.SingleOrDefaultAsync(b => b.Id == id, cancellationToken);
         if (bus is null)
         {
@@ -74,7 +83,15 @@ public sealed class BusService(IAppDbContext db, ICurrentUser currentUser)
         }
 
         await EnsureReferencesAsync(request, bus.LineId, cancellationToken);
+        if (request.LineId != bus.LineId
+            && request.Status == BusStatus.Active
+            && await ShiftQueries.BusInShiftAsync(db, bus.Id, bus.InternalNumber, cancellationToken) is { } inShift)
+        {
+            throw inShift;
+        }
+
         var before = Snapshot(bus);
+        var previousStatus = bus.Status;
         bus.AssignLine(request.LineId);
         bus.AssignOwner(request.OwnerId);
         bus.UpdateDetails(request.Plate, request.InternalNumber, request.VehicleType, request.Capacity);
@@ -86,7 +103,20 @@ public sealed class BusService(IAppDbContext db, ICurrentUser currentUser)
             var action = bus.Status == BusStatus.Retired ? AuditActions.BusRetired : AuditActions.BusUpdated;
             db.AuditLogs.Add(AuditTrail.ByUser(currentUser.UserId, action, AuditEntities.Bus, bus.Id, after));
         }
+
+        var closedShift = previousStatus == BusStatus.Active && bus.Status != BusStatus.Active
+            ? await shiftClosures.ForceCloseForBusAsync(
+                bus.Id,
+                bus.Status == BusStatus.Retired ? ShiftClosures.BusRetiredNote : ShiftClosures.BusInWorkshopNote,
+                cancellationToken)
+            : null;
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        if (closedShift is not null)
+        {
+            shiftCache.Invalidate(closedShift.DriverId);
+        }
+
         return await GetAsync(id, cancellationToken);
     }
 

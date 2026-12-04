@@ -18,8 +18,8 @@ import 'package:retrofit/retrofit.dart'
         Headers,
         Path;
 
+import '../driver_shifts/models/direction.dart' as models show Direction;
 import 'models/create_route_request.dart' show CreateRouteRequest;
-import 'models/direction.dart' as models show Direction;
 import 'models/paged_result_of_route_summary_response.dart'
     as models
     show PagedResultOfRouteSummaryResponse;

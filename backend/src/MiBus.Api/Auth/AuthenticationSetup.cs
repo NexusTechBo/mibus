@@ -7,7 +7,7 @@ using Microsoft.Extensions.Options;
 
 namespace MiBus.Api.Auth;
 
-internal static partial class AuthenticationSetup
+internal static class AuthenticationSetup
 {
     private const string TotpKeyMessage =
         "Auth:TotpEncryptionKey debe ser una clave de 256 bits (32 bytes) codificada en Base64. " +
@@ -19,8 +19,6 @@ internal static partial class AuthenticationSetup
 
     public static IServiceCollection AddMiBusAuthentication(this IServiceCollection services, IHostEnvironment environment)
     {
-        var allowPocDevices = environment.IsDevelopment();
-
         var jwt = services.AddOptions<JwtOptions>().BindConfiguration(JwtOptions.Section);
         var totp = services.AddOptions<TotpEncryptionOptions>().BindConfiguration(AuthSecurityOptions.Section);
         var security = services.AddOptions<AuthSecurityOptions>().BindConfiguration(AuthSecurityOptions.Section);
@@ -41,18 +39,7 @@ internal static partial class AuthenticationSetup
         services.AddSingleton<IAuthTokenIssuer, JwtTokenIssuer>();
         services.ConfigureOptions<ConfigureJwtBearer>();
 
-        var authentication = services.AddAuthentication(AuthSchemes.Default)
-            .AddPolicyScheme(AuthSchemes.Default, null, options =>
-                options.ForwardDefaultSelector = context => SelectScheme(context, allowPocDevices))
-            .AddJwtBearer(AuthSchemes.Bearer, _ => { });
-
-        if (allowPocDevices)
-        {
-            authentication.AddScheme<PocDeviceAuthenticationOptions, PocDeviceAuthenticationHandler>(PocDeviceDefaults.Scheme, null);
-            services.AddOptions<PocDeviceAuthenticationOptions>(PocDeviceDefaults.Scheme)
-                .Configure<IConfiguration>((options, configuration) =>
-                    configuration.GetSection(PocDeviceDefaults.DevicesSection).Bind(options.Devices));
-        }
+        services.AddAuthentication(AuthSchemes.Bearer).AddJwtBearer(AuthSchemes.Bearer, _ => { });
 
         services.AddAuthorizationBuilder()
             .AddPolicy(AuthPolicies.Panel, policy => policy
@@ -77,6 +64,8 @@ internal static partial class AuthenticationSetup
             .AddPolicy(AuthPolicies.Driver, policy => policy
                 .RequireAuthenticatedUser()
                 .RequireClaim(AuthClaimTypes.Audience, AuthAudiences.Driver)
+                .RequireClaim(AuthClaimTypes.TenantId)
+                .RequireClaim(AuthClaimTypes.DriverId)
                 .RequireRole(DriverClaims.DriverRole));
 
         return services;
@@ -85,65 +74,8 @@ internal static partial class AuthenticationSetup
     private static string DevelopmentKeyMessage(string key) =>
         $"{key} tiene la clave de desarrollo de appsettings.Development.json; genere una propia con: openssl rand -base64 32";
 
-    internal static string SelectScheme(HttpContext context, bool allowPocDevices)
-    {
-        if (!allowPocDevices)
-        {
-            return AuthSchemes.Bearer;
-        }
-
-        var token = ReadBearerHeader(context.Request)
-            ?? (IsHubRequest(context.Request) ? context.Request.Query["access_token"].ToString() : null);
-        return string.IsNullOrWhiteSpace(token) || LooksLikeJwt(token) ? AuthSchemes.Bearer : PocDeviceDefaults.Scheme;
-    }
-
-    internal static bool LooksLikeJwt(string token) => token.Trim().Count(character => character == '.') == 2;
-
     internal static bool IsHubRequest(HttpRequest request) =>
         request.Path.StartsWithSegments(TrackingHub.Path, StringComparison.OrdinalIgnoreCase);
-
-    private static string? ReadBearerHeader(HttpRequest request)
-    {
-        const string BearerPrefix = "Bearer ";
-        string? authorization = request.Headers.Authorization;
-        return !string.IsNullOrEmpty(authorization) && authorization.StartsWith(BearerPrefix, StringComparison.OrdinalIgnoreCase)
-            ? authorization[BearerPrefix.Length..].Trim()
-            : null;
-    }
-
-    public static void EnsurePocDevicesOnlyInDevelopment(IConfiguration configuration, IHostEnvironment environment)
-    {
-        if (!environment.IsDevelopment() && configuration.GetSection(PocDeviceDefaults.DevicesSection).Exists())
-        {
-            throw new InvalidOperationException(
-                $"La configuración '{PocDeviceDefaults.DevicesSection}' solo se permite en el entorno Development " +
-                $"(entorno actual: '{environment.EnvironmentName}'). El esquema de autenticación " +
-                $"'{PocDeviceDefaults.Scheme}' es de la prueba de concepto del Hito 1; quite esa sección de la configuración.");
-        }
-    }
-
-    public static void WarnAboutWeakPocTokens(WebApplication app)
-    {
-        if (!app.Environment.IsDevelopment() || BuildTimeOpenApi.IsGeneratingDocument)
-        {
-            return;
-        }
-
-        var options = app.Services.GetRequiredService<IOptionsMonitor<PocDeviceAuthenticationOptions>>()
-            .Get(PocDeviceDefaults.Scheme);
-        options.Validate();
-
-        foreach (var device in options.Devices.Where(device => device.Token.Length < PocDeviceDefaults.MinTunnelTokenLength))
-        {
-            LogWeakToken(app.Logger, device.BusId, device.Token.Length, PocDeviceDefaults.MinTunnelTokenLength);
-        }
-    }
-
-    [LoggerMessage(
-        Level = LogLevel.Warning,
-        Message = "El token PoC del bus {BusId} tiene {Length} caracteres (mínimo {MinLength}): no usar con el túnel. " +
-            "Reemplácelo con dotnet user-secrets (Poc:Devices:<índice>:Token).")]
-    private static partial void LogWeakToken(ILogger logger, Guid busId, int length, int minLength);
 
     private sealed class ConfigureJwtBearer(IOptions<JwtOptions> jwtOptions, TimeProvider timeProvider)
         : IConfigureNamedOptions<JwtBearerOptions>

@@ -2,6 +2,8 @@ using MiBus.Application.Auditing;
 using MiBus.Application.Common;
 using MiBus.Application.Identity;
 using MiBus.Application.Persistence;
+using MiBus.Application.Shifts;
+using MiBus.Application.Tracking.Ingestion;
 using MiBus.Domain.Fleet;
 using Microsoft.EntityFrameworkCore;
 
@@ -11,6 +13,9 @@ public sealed class DriverService(
     IAppDbContext db,
     IPasswordHasher passwordHasher,
     ICurrentUser currentUser,
+    IRowLocks rowLocks,
+    ShiftClosures shiftClosures,
+    IActiveShiftCache shiftCache,
     TimeProvider timeProvider)
 {
     public const int MaxLicenseWindowDays = 3650;
@@ -94,6 +99,8 @@ public sealed class DriverService(
 
     public async Task<DriverDetailResponse?> UpdateAsync(Guid id, UpdateDriverRequest request, CancellationToken cancellationToken)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await rowLocks.LockDriverAsync(id, cancellationToken);
         var driver = await db.Drivers.SingleOrDefaultAsync(d => d.Id == id, cancellationToken);
         if (driver is null)
         {
@@ -113,12 +120,14 @@ public sealed class DriverService(
             Audit(AuditActions.DriverUpdated, driver, Snapshot(driver));
         }
 
+        var closedShift = false;
         if (request.Status != driver.Status)
         {
             if (request.Status == DriverStatus.Suspended)
             {
                 driver.Suspend();
                 Audit(AuditActions.DriverSuspended, driver);
+                closedShift = await shiftClosures.ForceCloseForDriverAsync(driver.Id, ShiftClosures.DriverSuspendedNote, cancellationToken) is not null;
             }
             else
             {
@@ -128,6 +137,12 @@ public sealed class DriverService(
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        if (closedShift)
+        {
+            shiftCache.Invalidate(driver.Id);
+        }
+
         return ToDetail(driver);
     }
 

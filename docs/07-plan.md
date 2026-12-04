@@ -32,6 +32,7 @@ Avanzar un hito por vez. Cada hito termina con pruebas pasando y `docs/` actuali
 - Endpoints públicos de líneas, rutas y tarifas.
 
 ## Hito 4 · Tracking completo
+> En tres PRs. **4a (turnos y recepción con JWT):** turnos y vueltas, `/driver/*` y `/admin/shifts`, recepción con turno activo, fin de `PocDevice`, `dev-driver-token`. **4b (Redis, proyección, difusión)** y **4c (historial, ETA, Worker):** pendientes.
 - Turnos y vueltas; recepción de posiciones (incluido envío en lote); proyección sobre la ruta.
 - Estado vivo en Redis; difusión por grupos; historial en lote desde el Worker.
 - Desde la PoC: `ILiveBusStore` en memoria → Redis (con expiración de buses que dejan de reportar); `SendPositions` rechaza sin turno activo; bus y sentido salen del turno, no de los claims; reemplazar `PocDevice` por JWT (Hito 2) y quitar `/poc/*` y `/dev/tracking`.

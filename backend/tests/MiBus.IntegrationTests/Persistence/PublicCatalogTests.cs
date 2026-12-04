@@ -10,8 +10,8 @@ public sealed class PublicCatalogTests(PostgresFixture database)
 {
     private static readonly string[] TenantTables =
     [
-        "audit_logs", "buses", "drivers", "fare_categories", "fare_rules", "fare_tables", "lines", "owners", "route_landmarks",
-        "routes", "tenants", "users", "zones",
+        "audit_logs", "buses", "drivers", "fare_categories", "fare_rules", "fare_tables", "lines", "occupancy_reports", "owners",
+        "route_landmarks", "routes", "shifts", "tenants", "trips", "users", "zones",
     ];
 
     private static readonly string[] PlatformOnlyTables = ["refresh_tokens", "user_recovery_codes"];

@@ -52,7 +52,7 @@ Uso anónimo. Favoritos (líneas, lugares "Casa"/"Trabajo") guardados en el celu
 - Pedir permisos en orden: ubicación ("mientras se usa") → notificaciones → excluir de optimización de batería, explicando cada paso. **No hace falta "permitir todo el tiempo"** (`ACCESS_BACKGROUND_LOCATION`): en el Hito 1 el servicio siguió enviando con la pantalla bloqueada, en deep doze, al cerrar la app desde recientes y tras ser matado por el sistema. En el Hito 5 se quita del manifest y del flujo, salvo que un Android económico demuestre lo contrario.
 - Notificación persistente de la PoC: "Última posición hace N s · Pendientes: N", actualizada cada ~15 s.
 - **Pruebas de campo (PoC):** el chofer escribe un CSV por sesión que se saca con `adb pull /sdcard/Android/data/com.example.mibus_chofer/files/poc/`.
-- Configuración por `--dart-define`: `MIBUS_API_URL` (en `mibus_core`, por defecto `http://10.0.2.2:5080`), y en el chofer `MIBUS_DEVICE_TOKEN=poc-bus-1|poc-bus-2`. El chofer envía siempre por SignalR (decisión del Hito 1; ver `02-arquitectura.md`).
+- Configuración por `--dart-define`: `MIBUS_API_URL` (en `mibus_core`, por defecto `http://10.0.2.2:5080`), y en el chofer `MIBUS_DEVICE_TOKEN=<jwt>`: hasta el Hito 5 es el JWT de `dev-driver-token` (ver `02-arquitectura.md`), con un turno abierto. La app debe descartar los lotes con `no-active-shift:` y pedir "inicie turno"; al iniciar, un 409 `bus-in-shift` se confirma reenviando con `takeover: true`. El chofer envía siempre por SignalR (decisión del Hito 1; ver `02-arquitectura.md`).
 
 ### Diseño para el chofer
 - Fondo claro y alto contraste (se usa bajo el sol); textos y botones grandes (mínimo 48 dp, idealmente 64+).

@@ -5,7 +5,7 @@ namespace MiBus.Application.Tracking;
 public interface IPositionIngestionService
 {
     Task<PositionIngestionOutcome> IngestAsync(
-        PositionSender sender,
+        DriverIdentity driver,
         PositionBatch batch,
         PositionTransport transport,
         CancellationToken cancellationToken);

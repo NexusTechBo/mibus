@@ -21,6 +21,7 @@ internal sealed class BusConfiguration : IEntityTypeConfiguration<Bus>
         builder.HasTextEnum(b => b.VehicleType, "vehicle_type");
         builder.HasTextEnum(b => b.Status, "status");
 
+        builder.HasAlternateKey(b => new { b.TenantId, b.Id });
         builder.HasIndex(b => b.Plate)
             .IsUnique()
             .HasFilter(NotRetired);

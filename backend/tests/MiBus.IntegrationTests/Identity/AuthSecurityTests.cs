@@ -3,7 +3,6 @@ using MiBus.Application.Identity.Login.Contracts;
 using MiBus.Application.Tracking.Contracts;
 using MiBus.IntegrationTests.Database;
 using MiBus.IntegrationTests.Tracking;
-using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
 
@@ -11,7 +10,9 @@ namespace MiBus.IntegrationTests.Identity;
 
 public sealed class AuthSecurityTests(PostgresFixture database)
 {
-    private const string GenericHubError = "An unexpected error occurred invoking 'SendPositions' on the server.";
+    private const string NoActiveShiftError =
+        "An unexpected error occurred invoking 'SendPositions' on the server. HubException: no-active-shift: " +
+        "No tiene un turno activo. Inicie un turno para compartir su ubicación; las posiciones de este lote se descartan.";
 
     private readonly CancellationToken _ct = TestContext.Current.CancellationToken;
 
@@ -86,7 +87,7 @@ public sealed class AuthSecurityTests(PostgresFixture database)
     }
 
     [Fact]
-    public async Task Hub_InDevelopment_DriverJwtIsAuthorizedButSendPositionsStillNeedsPocClaims()
+    public async Task Hub_DriverJwtWithoutShift_IsAuthorizedButHasNoActiveShift()
     {
         await using var api = new IdentityApiFactory(database);
         using var client = api.CreateApiClient();
@@ -94,11 +95,9 @@ public sealed class AuthSecurityTests(PostgresFixture database)
 
         var viaQuery = await InvokeSendPositionsAsync(api, query: "?access_token=" + session.AccessToken);
         var viaHeader = await InvokeSendPositionsAsync(api, accessToken: session.AccessToken);
-        var withPocToken = await api.SendPocBatchAsync(_ct);
 
-        Assert.Equal(GenericHubError, viaQuery.Message);
-        Assert.Equal(GenericHubError, viaHeader.Message);
-        Assert.Equal(new(1, 0, 0, 1), withPocToken);
+        Assert.Equal(NoActiveShiftError, viaQuery.Message);
+        Assert.Equal(NoActiveShiftError, viaHeader.Message);
     }
 
     [Fact]
@@ -122,9 +121,9 @@ public sealed class AuthSecurityTests(PostgresFixture database)
         var session = await SignInDriverAsync(api, client);
 
         var withJwt = await InvokeSendPositionsAsync(api, accessToken: session.AccessToken);
-        var withPocToken = await InvokeSendPositionsAsync(api, accessToken: PocData.Bus1Token);
+        var withPocToken = await InvokeSendPositionsAsync(api, accessToken: "poc-bus-1");
 
-        Assert.Equal(GenericHubError, withJwt.Message);
+        Assert.Equal(NoActiveShiftError, withJwt.Message);
         Assert.Contains("unauthorized", withPocToken.Message, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -143,33 +142,6 @@ public sealed class AuthSecurityTests(PostgresFixture database)
         await using var connection = api.CreateHubConnection(accessToken, query);
         await connection.StartAsync(_ct);
         return await Assert.ThrowsAsync<HubException>(() => connection.InvokeAsync<PositionBatchResult>(
-            "SendPositions", PocData.Batch(PocData.Position(1, DateTimeOffset.UtcNow.AddSeconds(-1))), _ct));
-    }
-}
-
-internal static class IdentityHubExtensions
-{
-    public static HubConnection CreateHubConnection(this IdentityApiFactory api, string? accessToken = null, string query = "")
-    {
-        var server = api.Server;
-        return new HubConnectionBuilder()
-            .WithUrl(new Uri(server.BaseAddress, "/hubs/tracking" + query), options =>
-            {
-                options.HttpMessageHandlerFactory = _ => server.CreateHandler();
-                options.Transports = HttpTransportType.LongPolling;
-                if (accessToken is not null)
-                {
-                    options.AccessTokenProvider = () => Task.FromResult<string?>(accessToken);
-                }
-            })
-            .Build();
-    }
-
-    public static async Task<PositionBatchResult> SendPocBatchAsync(this IdentityApiFactory api, CancellationToken cancellationToken)
-    {
-        await using var connection = api.CreateHubConnection(PocData.Bus1Token);
-        await connection.StartAsync(cancellationToken);
-        return await connection.InvokeAsync<PositionBatchResult>(
-            "SendPositions", PocData.Batch(PocData.Position(1, DateTimeOffset.UtcNow.AddSeconds(-1))), cancellationToken);
+            "SendPositions", TrackingScenario.Batch(TrackingScenario.Position(1, api.Clock.Now.AddSeconds(-1))), _ct));
     }
 }

@@ -2,7 +2,7 @@
 
 import 'package:json_annotation/json_annotation.dart';
 
-import 'direction.dart';
+import '../../driver_shifts/models/direction.dart';
 import 'line_string_input.dart';
 import 'route_landmark_input.dart';
 

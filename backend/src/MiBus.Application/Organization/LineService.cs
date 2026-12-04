@@ -1,11 +1,13 @@
 using MiBus.Application.Common;
 using MiBus.Application.Persistence;
+using MiBus.Application.Shifts;
+using MiBus.Domain.Shifts;
 using MiBus.Domain.Tenancy;
 using Microsoft.EntityFrameworkCore;
 
 namespace MiBus.Application.Organization;
 
-public sealed class LineService(IAppDbContext db)
+public sealed class LineService(IAppDbContext db, IRowLocks rowLocks)
 {
     public Task<PagedResult<LineResponse>> ListAsync(
         string? q,
@@ -49,10 +51,21 @@ public sealed class LineService(IAppDbContext db)
 
     public async Task<LineResponse?> UpdateAsync(Guid id, UpdateLineRequest request, CancellationToken cancellationToken)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await rowLocks.LockLineAsync(id, cancellationToken);
         var line = await db.Lines.SingleOrDefaultAsync(l => l.Id == id, cancellationToken);
         if (line is null)
         {
             return null;
+        }
+
+        if (line.Active && !request.Active)
+        {
+            var activeShifts = await db.Shifts.CountAsync(s => s.LineId == id && s.Status == ShiftStatus.Active, cancellationToken);
+            if (activeShifts > 0)
+            {
+                throw ShiftRuleException.LineHasActiveShifts(activeShifts);
+            }
         }
 
         line.Update(request.Code, request.Name, request.Color);
@@ -66,6 +79,7 @@ public sealed class LineService(IAppDbContext db)
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return ToResponse(line);
     }
 
