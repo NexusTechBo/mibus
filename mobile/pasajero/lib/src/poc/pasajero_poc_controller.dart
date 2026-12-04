@@ -57,6 +57,7 @@ class PasajeroPocController extends ChangeNotifier {
       ..add(_feed.statusChanges.listen(_onStatus))
       ..add(_feed.snapshots.listen(_onSnapshot))
       ..add(_feed.busMoved.listen(_onBusMoved))
+      ..add(_feed.busRemoved.listen(_onBusRemoved))
       ..add(_feed.connectionFailures.listen(_onConnectionFailure));
     _addLog('Línea 105 · ${_direction.label}');
     await _feed.joinLine(lineId, _direction);
@@ -135,6 +136,12 @@ class PasajeroPocController extends ChangeNotifier {
     }
   }
 
+  void _onBusRemoved(BusRemoved event) {
+    if (event.lineId != lineId || event.direction != _direction) return;
+    if (_buses.remove(event.busId) == null) return;
+    _addLog('${busLabel(event.busId)}: ${busRemovedReasonText(event.reason)}');
+  }
+
   bool _keepNewest(BusMoved bus) {
     final known = _buses[bus.busId];
     if (known != null && !bus.recordedAt.isAfter(known.recordedAt)) {
@@ -170,6 +177,12 @@ String busLabel(String busId) {
       : compact;
   return 'Bus $tail';
 }
+
+String busRemovedReasonText(BusRemovedReason? reason) => switch (reason) {
+  BusRemovedReason.directionChanged => 'cambió de sentido',
+  BusRemovedReason.shiftEnded => 'terminó su turno',
+  null => 'salió de la línea',
+};
 
 String formatAge(Duration age) {
   if (age.inSeconds < 60) return 'hace ${age.inSeconds} s';

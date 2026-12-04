@@ -19,6 +19,32 @@ const _busMovedJson = '''
   "speedKmh": 23.4, "heading": 270, "recordedAt": "2026-12-03T14:05:10.123Z" }
 ''';
 
+const _busMovedFullJson = '''
+{ "busId": "00000000-0000-0000-0000-00000000b001",
+  "lineId": "00000000-0000-0000-0000-000000000105",
+  "direction": "Outbound", "lat": -17.3935, "lng": -66.1570,
+  "speedKmh": 23.4, "heading": 270, "recordedAt": "2026-12-03T14:05:10.123Z",
+  "internalNumber": "12", "plate": "9001XYZ",
+  "progressM": 1830, "routeLengthM": 4535,
+  "avgSpeedKmh": 18.2,
+  "occupancy": "Seats" }
+''';
+
+const _busRemovedJson = '''
+{ "busId": "00000000-0000-0000-0000-00000000b001",
+  "lineId": "00000000-0000-0000-0000-000000000105",
+  "direction": "Inbound", "reason": "DirectionChanged" }
+''';
+
+const _newBusMovedFields = [
+  'internalNumber',
+  'plate',
+  'progressM',
+  'routeLengthM',
+  'avgSpeedKmh',
+  'occupancy',
+];
+
 const _sessionId = '3f2b8c1e-9a4d-4e7f-b2c6-1d0e5a7f9b3c';
 
 final _recordedAt = DateTime.utc(2026, 12, 3, 14, 5, 10, 123);
@@ -353,9 +379,114 @@ void main() {
     });
 
     test('round-trips the example of the contract', () {
-      final json = _decode(_busMovedJson);
+      final json = _decode(_busMovedFullJson);
 
       expect(_wire(BusMoved.fromJson(json).toJson()), json);
+    });
+
+    test('parses the new public fields of the contract', () {
+      final event = BusMoved.fromJson(_decode(_busMovedFullJson));
+
+      expect(event.busId, pocBus1Id);
+      expect(event.recordedAt, _recordedAt);
+      expect(event.internalNumber, '12');
+      expect(event.plate, '9001XYZ');
+      expect(event.progressM, 1830);
+      expect(event.routeLengthM, 4535);
+      expect(event.avgSpeedKmh, 18.2);
+      expect(event.occupancy, Occupancy.seats);
+    });
+
+    test('parses an old payload without the new fields', () {
+      final event = BusMoved.fromJson(_decode(_busMovedJson));
+
+      expect(event.internalNumber, isNull);
+      expect(event.plate, isNull);
+      expect(event.progressM, isNull);
+      expect(event.routeLengthM, isNull);
+      expect(event.avgSpeedKmh, isNull);
+      expect(event.occupancy, isNull);
+    });
+
+    test('round-trips an old payload adding the new fields as nulls', () {
+      final json = _wire(BusMoved.fromJson(_decode(_busMovedJson)).toJson());
+
+      for (final key in _newBusMovedFields) {
+        expect(json.containsKey(key), isTrue, reason: key);
+        expect(json[key], isNull, reason: key);
+      }
+      expect(
+        Map.fromEntries(
+          json.entries.where((e) => !_newBusMovedFields.contains(e.key)),
+        ),
+        _decode(_busMovedJson),
+      );
+    });
+
+    test('reads explicit nulls in the new fields as null', () {
+      final json = _decode(_busMovedFullJson);
+      for (final key in _newBusMovedFields) {
+        json[key] = null;
+      }
+
+      expect(
+        BusMoved.fromJson(json),
+        BusMoved.fromJson(_decode(_busMovedJson)),
+      );
+    });
+
+    test('accepts integral doubles as progressM and routeLengthM', () {
+      final json = _decode(_busMovedFullJson)
+        ..['progressM'] = 1830.0
+        ..['routeLengthM'] = 4535.0;
+
+      final event = BusMoved.fromJson(json);
+
+      expect(event.progressM, 1830);
+      expect(event.routeLengthM, 4535);
+    });
+
+    test('parses every occupancy level', () {
+      for (final (wire, occupancy) in [
+        ('Empty', Occupancy.empty),
+        ('Seats', Occupancy.seats),
+        ('Full', Occupancy.full),
+      ]) {
+        final json = _decode(_busMovedFullJson)..['occupancy'] = wire;
+
+        expect(BusMoved.fromJson(json).occupancy, occupancy);
+      }
+    });
+
+    test('reads an unknown occupancy as null keeping the event', () {
+      for (final value in <Object?>['Medium', 'seats', 2]) {
+        final json = _decode(_busMovedFullJson)..['occupancy'] = value;
+
+        final event = BusMoved.fromJson(json);
+
+        expect(event.occupancy, isNull, reason: 'value: $value');
+        expect(event.internalNumber, '12');
+        expect(event.progressM, 1830);
+      }
+    });
+
+    group('throws a FormatException in a new field', () {
+      final cases = <String, void Function(Map<String, Object?>)>{
+        'with internalNumber as a number': (json) =>
+            json['internalNumber'] = 12,
+        'with plate as a number': (json) => json['plate'] = 9001,
+        'with a fractional progressM': (json) => json['progressM'] = 1830.5,
+        'with routeLengthM as text': (json) => json['routeLengthM'] = '4535',
+        'with avgSpeedKmh as text': (json) => json['avgSpeedKmh'] = 'lento',
+      };
+      cases.forEach((name, mutate) {
+        test(name, () {
+          final json = _decode(_busMovedFullJson);
+          mutate(json);
+
+          expect(() => BusMoved.fromJson(json), throwsFormatException);
+        });
+      });
     });
 
     test('parses the Inbound direction', () {
@@ -421,6 +552,158 @@ void main() {
       expect(
         a,
         isNot(BusMoved.fromJson(_decode(_busMovedJson)..['heading'] = 90)),
+      );
+    });
+
+    test('takes the new fields into account for equality', () {
+      final full = BusMoved.fromJson(_decode(_busMovedFullJson));
+
+      expect(full, BusMoved.fromJson(_decode(_busMovedFullJson)));
+      expect(
+        full.hashCode,
+        BusMoved.fromJson(_decode(_busMovedFullJson)).hashCode,
+      );
+      expect(
+        full,
+        isNot(
+          BusMoved.fromJson(_decode(_busMovedFullJson)..['occupancy'] = 'Full'),
+        ),
+      );
+      expect(full, isNot(BusMoved.fromJson(_decode(_busMovedJson))));
+    });
+  });
+
+  group('Occupancy', () {
+    test('parses and writes the wire names of the contract', () {
+      for (final (wire, occupancy) in [
+        ('Empty', Occupancy.empty),
+        ('Seats', Occupancy.seats),
+        ('Full', Occupancy.full),
+      ]) {
+        expect(Occupancy.fromJson(wire), occupancy);
+        expect(occupancy.toJson(), wire);
+      }
+    });
+
+    test('labels the levels in Spanish', () {
+      expect(Occupancy.values.map((o) => o.label), [
+        'Vacío',
+        'Con asientos',
+        'Lleno',
+      ]);
+    });
+
+    test('rejects unknown, lowercase, numeric and null values', () {
+      for (final value in <Object?>['Medium', 'full', 2, null]) {
+        expect(
+          () => Occupancy.fromJson(value),
+          throwsFormatException,
+          reason: 'value: $value',
+        );
+      }
+    });
+
+    test('tryFromJson reads unknown, lowercase, numeric and null as null', () {
+      for (final value in <Object?>['Medium', 'full', 2, null]) {
+        expect(Occupancy.tryFromJson(value), isNull, reason: 'value: $value');
+      }
+      expect(Occupancy.tryFromJson('Full'), Occupancy.full);
+    });
+  });
+
+  group('BusRemoved', () {
+    test('parses the example of the contract', () {
+      final event = BusRemoved.fromJson(_decode(_busRemovedJson));
+
+      expect(
+        event,
+        const BusRemoved(
+          busId: pocBus1Id,
+          lineId: pocLine105Id,
+          direction: Direction.inbound,
+          reason: BusRemovedReason.directionChanged,
+        ),
+      );
+    });
+
+    test('round-trips the example of the contract', () {
+      final json = _decode(_busRemovedJson);
+
+      expect(_wire(BusRemoved.fromJson(json).toJson()), json);
+    });
+
+    test('parses the ShiftEnded reason', () {
+      final json = _decode(_busRemovedJson)..['reason'] = 'ShiftEnded';
+
+      expect(BusRemoved.fromJson(json).reason, BusRemovedReason.shiftEnded);
+    });
+
+    test('reads a missing or unknown reason as null keeping the event', () {
+      final cases = <String, void Function(Map<String, Object?>)>{
+        'without reason': (json) => json.remove('reason'),
+        'with a null reason': (json) => json['reason'] = null,
+        'with an unknown reason': (json) => json['reason'] = 'Breakdown',
+        'with a lowercase reason': (json) => json['reason'] = 'shiftEnded',
+        'with a numeric reason': (json) => json['reason'] = 1,
+      };
+      cases.forEach((name, mutate) {
+        final json = _decode(_busRemovedJson);
+        mutate(json);
+
+        expect(
+          BusRemoved.fromJson(json),
+          const BusRemoved(
+            busId: pocBus1Id,
+            lineId: pocLine105Id,
+            direction: Direction.inbound,
+          ),
+          reason: name,
+        );
+      });
+    });
+
+    test('writes an unknown reason as an explicit null', () {
+      final json = _wire(
+        const BusRemoved(
+          busId: pocBus1Id,
+          lineId: pocLine105Id,
+          direction: Direction.inbound,
+        ).toJson(),
+      );
+
+      expect(json.containsKey('reason'), isTrue);
+      expect(json['reason'], isNull);
+    });
+
+    group('throws a FormatException', () {
+      final cases = <String, void Function(Map<String, Object?>)>{
+        'without busId': (json) => json.remove('busId'),
+        'without lineId': (json) => json.remove('lineId'),
+        'with an unknown direction': (json) => json['direction'] = 'Norte',
+      };
+      cases.forEach((name, mutate) {
+        test(name, () {
+          final json = _decode(_busRemovedJson);
+          mutate(json);
+
+          expect(() => BusRemoved.fromJson(json), throwsFormatException);
+        });
+      });
+    });
+
+    test('is equal to an event with the same fields', () {
+      final a = BusRemoved.fromJson(_decode(_busRemovedJson));
+      final b = BusRemoved.fromJson(_decode(_busRemovedJson));
+
+      expect(a, b);
+      expect(a.hashCode, b.hashCode);
+      expect(
+        a,
+        isNot(
+          BusRemoved.fromJson(
+            _decode(_busRemovedJson)..['reason'] = 'ShiftEnded',
+          ),
+        ),
       );
     });
   });

@@ -43,3 +43,15 @@ DateTime readUtcDateTime(Map<String, Object?> json, String key) {
 }
 
 String writeUtcDateTime(DateTime value) => value.toUtc().toIso8601String();
+
+String? readOptionalString(Map<String, Object?> json, String key) {
+  final value = json[key];
+  if (value == null) return null;
+  if (value is String) return value;
+  throw FormatException('Campo "$key": se esperaba texto', value);
+}
+
+int? readOptionalInt(Map<String, Object?> json, String key) {
+  if (json[key] == null) return null;
+  return readInt(json, key);
+}

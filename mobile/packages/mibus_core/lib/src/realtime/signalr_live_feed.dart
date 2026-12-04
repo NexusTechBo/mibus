@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'bus_moved.dart';
+import 'bus_removed.dart';
 import 'direction.dart';
 import 'json_fields.dart';
 import 'live_feed.dart';
@@ -14,6 +15,7 @@ final class SignalRLiveFeed implements LiveFeed {
     this.startTimeout = const Duration(seconds: 20),
   }) {
     _connection.on('BusMoved', _onBusMoved);
+    _connection.on('BusRemoved', _onBusRemoved);
     _connection.onClose(_onClosed);
   }
 
@@ -29,6 +31,7 @@ final class SignalRLiveFeed implements LiveFeed {
   final _connectionFailures = StreamController<ConnectionFailure>.broadcast();
 
   final _busMoved = StreamController<BusMoved>.broadcast();
+  final _busRemoved = StreamController<BusRemoved>.broadcast();
   final _snapshots = StreamController<LineSnapshot>.broadcast();
   final _statusChanges = StreamController<LiveFeedStatus>.broadcast();
 
@@ -46,6 +49,9 @@ final class SignalRLiveFeed implements LiveFeed {
 
   @override
   Stream<BusMoved> get busMoved => _busMoved.stream;
+
+  @override
+  Stream<BusRemoved> get busRemoved => _busRemoved.stream;
 
   @override
   Stream<LineSnapshot> get snapshots => _snapshots.stream;
@@ -126,6 +132,7 @@ final class SignalRLiveFeed implements LiveFeed {
     _disposed = true;
     await Future.wait([
       _busMoved.close(),
+      _busRemoved.close(),
       _snapshots.close(),
       _statusChanges.close(),
       _connectionFailures.close(),
@@ -211,6 +218,19 @@ final class SignalRLiveFeed implements LiveFeed {
     }
     if (!_lines.contains((event.lineId, event.direction))) return;
     _busMoved.add(event);
+  }
+
+  void _onBusRemoved(List<Object?> args) {
+    if (args.isEmpty || _busRemoved.isClosed) return;
+    final BusRemoved event;
+    try {
+      event = BusRemoved.fromJson(asJsonObject(args.first, 'BusRemoved'));
+    } on FormatException catch (error) {
+      _lastError = error;
+      return;
+    }
+    if (!_lines.contains((event.lineId, event.direction))) return;
+    _busRemoved.add(event);
   }
 
   void _onClosed(Object? error) {

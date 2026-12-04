@@ -18,11 +18,15 @@ BusMoved _bus(String busId, DateTime recordedAt, {double lat = -17.39}) =>
 
 final class _ManualFeed implements LiveFeed {
   final busMovedController = StreamController<BusMoved>.broadcast();
+  final busRemovedController = StreamController<BusRemoved>.broadcast();
   final snapshotController = StreamController<LineSnapshot>.broadcast();
   final _status = StreamController<LiveFeedStatus>.broadcast();
 
   @override
   Stream<BusMoved> get busMoved => busMovedController.stream;
+
+  @override
+  Stream<BusRemoved> get busRemoved => busRemovedController.stream;
 
   @override
   Stream<LineSnapshot> get snapshots => snapshotController.stream;
@@ -133,6 +137,77 @@ void main() {
       await pumpEventQueue();
 
       expect(controller.buses.single, latest);
+    });
+  });
+
+  group('PasajeroPocController BusRemoved', () {
+    late _ManualFeed feed;
+    late PasajeroPocController controller;
+
+    BusRemoved removed(
+      String busId, {
+      Direction direction = Direction.outbound,
+      BusRemovedReason? reason = BusRemovedReason.shiftEnded,
+    }) => BusRemoved(
+      busId: busId,
+      lineId: pocLine105Id,
+      direction: direction,
+      reason: reason,
+    );
+
+    setUp(() async {
+      feed = _ManualFeed();
+      controller = PasajeroPocController(feed: feed, now: () => _t0);
+      await controller.start();
+      feed.snapshot([_bus('b1', _t0), _bus('b2', _t0)]);
+      await pumpEventQueue();
+    });
+
+    tearDown(() => controller.dispose());
+
+    test('removes the bus and logs that its shift ended', () async {
+      feed.busRemovedController.add(removed('b1'));
+      await pumpEventQueue();
+
+      expect(controller.buses.map((bus) => bus.busId), ['b2']);
+      expect(controller.log.first.message, 'Bus b1: terminó su turno');
+    });
+
+    test('logs a direction change', () async {
+      feed.busRemovedController.add(
+        removed('b2', reason: BusRemovedReason.directionChanged),
+      );
+      await pumpEventQueue();
+
+      expect(controller.buses.map((bus) => bus.busId), ['b1']);
+      expect(controller.log.first.message, 'Bus b2: cambió de sentido');
+    });
+
+    test('removes the bus when the reason is unknown', () async {
+      feed.busRemovedController.add(removed('b1', reason: null));
+      await pumpEventQueue();
+
+      expect(controller.buses.map((bus) => bus.busId), ['b2']);
+      expect(controller.log.first.message, 'Bus b1: salió de la línea');
+    });
+
+    test('ignores a removal for the other direction', () async {
+      feed.busRemovedController.add(
+        removed('b1', direction: Direction.inbound),
+      );
+      await pumpEventQueue();
+
+      expect(controller.buses, hasLength(2));
+    });
+
+    test('ignores a removal of an unknown bus without logging', () async {
+      final logLength = controller.log.length;
+
+      feed.busRemovedController.add(removed('b9'));
+      await pumpEventQueue();
+
+      expect(controller.buses, hasLength(2));
+      expect(controller.log, hasLength(logLength));
     });
   });
 

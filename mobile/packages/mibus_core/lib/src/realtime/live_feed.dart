@@ -1,4 +1,5 @@
 import 'bus_moved.dart';
+import 'bus_removed.dart';
 import 'direction.dart';
 
 enum LiveFeedStatus {
@@ -39,6 +40,8 @@ final class LineSnapshot {
 
 abstract interface class LiveFeed {
   Stream<BusMoved> get busMoved;
+
+  Stream<BusRemoved> get busRemoved;
 
   Stream<LineSnapshot> get snapshots;
 
