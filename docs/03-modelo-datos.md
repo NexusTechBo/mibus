@@ -1,6 +1,6 @@
 # 03 · Modelo de datos (MVP)
 
-PostgreSQL + PostGIS. Geometrías en SRID 4326. Todas las tablas de negocio tienen `tenant_id` con RLS (`FORCE`). Montos en centavos (`int`). Fechas `timestamptz` en UTC (`date` para fechas sin hora). Llaves `uuid` **v7 generadas en el dominio** salvo `positions` (`bigint`). Nombres en **snake_case**; enums como `text` + `CHECK`; todas las tablas llevan `created_at` y `updated_at` (salvo `audit_logs`, solo `created_at`). Detalle del aislamiento en `02-arquitectura.md` → Multi-tenant.
+PostgreSQL + PostGIS. Geometrías en SRID 4326. Todas las tablas de negocio tienen `tenant_id` con RLS (`FORCE`). Montos en centavos (`int`). Fechas `timestamptz` en UTC (`date` para fechas sin hora). Llaves `uuid` **v7 generadas en el dominio** salvo `positions` (sin `id`: PK `(bus_id, recorded_at)`). Nombres en **snake_case**; enums como `text` + `CHECK`; todas las tablas llevan `created_at` y `updated_at` (salvo `audit_logs`, solo `created_at`, y `positions`, cuyo `received_at` cumple ese papel). Detalle del aislamiento en `02-arquitectura.md` → Multi-tenant.
 
 Tablas implementadas en el Hito 2: `tenants`, `lines`, `users`, `owners`, `buses`, `drivers`, `audit_logs` (2a) y `refresh_tokens`, `user_recovery_codes` (2b).
 
@@ -44,24 +44,31 @@ Una tabla publicada no se modifica: se crea una nueva versión (trigger de inmut
 | Tabla | Columnas clave |
 |---|---|
 | `shifts` | id, tenant_id, line_id, bus_id, driver_id, started_at, ended_at, status (`Active`/`Ended`/`ForceClosed`/`AutoClosed`/`Replaced`), started_by_user_id, closed_by_user_id, close_note, created_at, updated_at. CHECK `ended_at IS NULL` ⇔ `Active`; únicos parciales `(bus_id)` y `(driver_id)` `WHERE status = 'Active'`; versión de fila `xmin`; una vuelta abierta exige turno activo (triggers diferidos, `MB002`) |
-| `trips` | id, tenant_id, shift_id, sequence, direction, **route_id** (ruta publicada al abrir la vuelta), started_at, ended_at, distance_m. Únicos `(shift_id, sequence)` y parcial `(shift_id) WHERE ended_at IS NULL` |
+| `trips` | id, tenant_id, shift_id, sequence, direction, **route_id** (ruta publicada al abrir la vuelta), started_at, ended_at, distance_m (metros; la calcula el Worker desde el Hito 4c, ver `02-arquitectura.md` → Worker). Únicos `(shift_id, sequence)` y parcial `(shift_id) WHERE ended_at IS NULL`; parcial `(tenant_id, ended_at) WHERE distance_m IS NULL AND ended_at IS NOT NULL` para las vueltas pendientes de distancia |
 | `occupancy_reports` | id, tenant_id, shift_id, level (`Empty`/`Seats`/`Full`), reported_at; índice `(shift_id, reported_at desc)`. Lo escribe `PUT /driver/shifts/{id}/occupancy` (Hito 4b); repetir el mismo nivel antes de 10 s no agrega fila |
-| `positions` | id (bigint), tenant_id, bus_id, shift_id, recorded_at, received_at, geom `Point`, speed_kmh, heading, accuracy_m, route_progress (0–1), off_route_m. **Particionada por mes**; retención 90 días |
+| `positions` | tenant_id, bus_id, shift_id, trip_id, recorded_at, received_at, geom `Point` 4326, speed_kmh (`real`, 0–200), heading (`real`, 0–<360), accuracy_m (`real`, 0–50), progress_m (`int`, metros sobre la ruta de la vuelta), off_route_m (`int`). PK `(bus_id, recorded_at)` (incluye la clave de partición y es el destino de `ON CONFLICT DO NOTHING`); índices `(shift_id, recorded_at)` y `(trip_id, recorded_at)`. **Sin `id`, sin FK, sin GIST y sin `created_at`/`updated_at`** (Hito 4c). **Particionada por mes** por `recorded_at` (`positions_pYYYY_MM`, sin partición default). Fuera del modelo de EF Core: se crea con SQL en la migración y se accede con SQL parametrizado solo desde `Infrastructure`. RLS: solo `SELECT`/`INSERT` para `mibus_app`; nadie tiene `UPDATE`/`DELETE` en ejecución |
 | `alerts` | id, tenant_id, bus_id, shift_id, type (`OffRoute`/`Stopped`/`NoSignal`), opened_at, closed_at, acknowledged_by, acknowledged_at, note |
+
+### Historial de posiciones (Hito 4c)
+- **Particiones:** la función `app_maintain_positions_partitions(months_ahead, retention_days)` (`SECURITY DEFINER` con `SET search_path = pg_catalog, public, pg_temp` y nombres calificados, dueña `mibus_migrator`, `EXECUTE` solo para `mibus_platform`) crea el mes actual y los `months_ahead` siguientes que falten (con `ENABLE` + `FORCE ROW LEVEL SECURITY` y `REVOKE ALL` a todos los roles de ejecución: solo se accede por la tabla padre) y borra (`DETACH` + `DROP`) las particiones cuyo límite superior quedó antes de `now() − retention_days`. Rechaza `months_ahead` fuera de 1–12 y `retention_days` fuera de 90–3650 (`22023`), usa `lock_timeout` de 5 s y es idempotente. La migración crea el mes actual y los 2 siguientes; el Worker la ejecuta a diario.
+- **Retención efectiva:** entre 90 y ~120 días (se borran meses enteros).
+- **Escritura:** solo el writer en lote de la API (`INSERT … SELECT FROM unnest(...) ON CONFLICT (bus_id, recorded_at) DO NOTHING`), por central y con `app.tenant_id` fijado en la transacción.
+- **Volumen esperado:** ~23 M filas/día con 2.000 buses cada 5 s (~2.000 M en 90 días). Se revisa con datos del piloto.
 
 ## Soporte
 | Tabla | Columnas clave |
 |---|---|
 | `push_tokens` | id, owner_type (`Installation`/`Driver`/`User`), owner_id, fcm_token, platform, updated_at |
 | `audit_logs` | id, tenant_id (null en acciones de plataforma), actor_type, actor_id, action, entity, entity_id, data `jsonb`, created_at. Sin `UPDATE`/`DELETE` para los roles de ejecución |
-| `refresh_tokens` | id, family_id, subject_type (`User`/`Driver`), subject_id, tenant_id, token_hash (`bytea`, SHA-256, único), device_id, security_stamp, created_at, expires_at, absolute_expires_at, replaced_by_id, rotated_at, revoked_at. **Solo `mibus_platform`** (sin DELETE; UPDATE solo de rotación/revocación) |
+| `refresh_tokens` | id, family_id, subject_type (`User`/`Driver`), subject_id, tenant_id, token_hash (`bytea`, SHA-256, único), device_id, security_stamp, created_at, expires_at, absolute_expires_at, replaced_by_id, rotated_at, revoked_at. **Solo `mibus_platform`** (UPDATE solo de rotación/revocación; `DELETE` desde el Hito 4c, limitado por la política **restrictiva** `platform_purge_expired` a los vencidos hace más de 1 día: la purga del Worker no puede borrar uno vigente) |
 | `user_recovery_codes` | id, user_id (cascade), code_hash (SHA-256), used_at, created_at. **Solo `mibus_platform`** |
 
-Se auditan: publicar tarifas o rutas, cambios de choferes y buses, cierres forzados de turno y gestión de usuarios. Acciones implementadas en el Hito 2: `tenant.*`, `user.created|updated|role_changed|disabled|enabled|access_reset`, `driver.created|updated|suspended|reactivated|pin_reset|device_unlinked|device_bound`, `bus.created|updated|retired`, `route.published|archived`, `shift.force_closed|taken_over|created_by_central`, `zone.created|updated|archived`, `fare_table.published|archived` (con la diferencia de montos General respecto de la versión anterior), además de los eventos de login (bloqueos, MFA, replay de refresh). Las acciones de plataforma llevan `tenant_id` null y la central afectada en `entity_id`/`data`. `data` nunca contiene PIN, contraseñas, hashes ni el CI del chofer. Los eventos `*.updated` solo se registran si algo cambió. La creación de PlatformAdmins (`create-platform-admin`) no se audita en la base porque corre como `mibus_migrator`; queda en el registro del despliegue.
+Se auditan: publicar tarifas o rutas, cambios de choferes y buses, cierres forzados de turno y gestión de usuarios. Acciones implementadas en el Hito 2: `tenant.*`, `user.created|updated|role_changed|disabled|enabled|access_reset`, `driver.created|updated|suspended|reactivated|pin_reset|device_unlinked|device_bound`, `bus.created|updated|retired`, `route.published|archived`, `shift.force_closed|taken_over|created_by_central`, `shift.auto_closed` (Hito 4c, actor `System`, con `busId`, `driverId`, `reason` = `Inactivity`/`DailyCutoff` y `lastPositionAt`), `zone.created|updated|archived`, `fare_table.published|archived` (con la diferencia de montos General respecto de la versión anterior), además de los eventos de login (bloqueos, MFA, replay de refresh). Las acciones de plataforma llevan `tenant_id` null y la central afectada en `entity_id`/`data`. `data` nunca contiene PIN, contraseñas, hashes ni el CI del chofer. Los eventos `*.updated` solo se registran si algo cambió. La creación de PlatformAdmins (`create-platform-admin`) no se audita en la base porque corre como `mibus_migrator`; queda en el registro del despliegue.
 
 ## Índices importantes
-- `GIST` en `routes.geom`, `zones.geom`, `positions.geom`.
-- `positions (bus_id, recorded_at desc)` por partición.
+- `GIST` en `routes.geom` y `zones.geom` (en `positions` no: ninguna consulta la filtra por espacio).
+- `positions`: PK `(bus_id, recorded_at)`, `(shift_id, recorded_at)` y `(trip_id, recorded_at)`, heredados por cada partición.
+- `trips (tenant_id, ended_at) WHERE distance_m IS NULL AND ended_at IS NOT NULL` para la tarea de distancia.
 - Únicos parciales: un turno `Active` por bus y uno por chofer; una ruta `Published` por (line_id, direction).
 
 ## Estado vivo en Redis (no en Postgres)

@@ -27,7 +27,7 @@ Es **multi-tenant**: cada central es un tenant con una o más líneas; sus datos
 mibus/
 ├─ global.json     SDK de .NET fijado (11.0.100) y runner de pruebas Microsoft.Testing.Platform
 ├─ backend/        MiBus.slnx → src/{Api, Application, Domain, Infrastructure, Worker},
-│                  tests/{MiBus.UnitTests, MiBus.IntegrationTests}; Directory.{Build,Packages}.props
+│                  tests/{MiBus.UnitTests, MiBus.IntegrationTests}, tools/MiBus.LoadSim; Directory.{Build,Packages}.props
 ├─ frontend/       Panel web Angular (src/app/{core, shared, api, features}); Node en .nvmrc
 ├─ mobile/         Workspace de pub (un solo pubspec.lock): packages/mibus_core, pasajero/, chofer/
 ├─ infra/          docker-compose.yml (Postgres+PostGIS, Redis), .env.example, postgres/init/
@@ -78,12 +78,13 @@ dotnet ef migrations add <Nombre> --project backend/src/MiBus.Infrastructure --s
 # Backend
 dotnet build backend/MiBus.slnx
 dotnet run --project backend/src/MiBus.Api -- seed     # datos de prueba (solo Development y base local; requiere ConnectionStrings__Migrator; idempotente); credenciales en docs/02 → Datos de desarrollo
+dotnet run --project backend/src/MiBus.Api -- seed-load --buses 2000   # central-carga para pruebas de carga: 20 líneas con la ruta de la 105, 100 buses por línea y un chofer por bus (solo Development y base local; idempotente)
 dotnet run --project backend/src/MiBus.Api -- create-platform-admin --email <correo> --name "<nombre>"   # despliegue: crea un PlatformAdmin (requiere ConnectionStrings__Migrator)
 dotnet test backend/MiBus.slnx                        # requiere Docker (Testcontainers)
 dotnet format backend/MiBus.slnx --verify-no-changes
 dotnet run --project backend/src/MiBus.Api            # http://localhost:5080 (/health, /health/ready, /openapi/v1.json); necesita Redis levantado (sin él arranca en modo degradado: confirma posiciones pero no hay estado vivo ni difusión)
 dotnet run --project backend/src/MiBus.Api --launch-profile lan   # escucha en la LAN (0.0.0.0:5080) para Android físico
-dotnet run --project backend/src/MiBus.Worker
+dotnet run --project backend/src/MiBus.Worker      # particiones, purga de tokens, cierre automático de turnos y distancias; necesita las conexiones App, Platform y Redis (Development: appsettings.Development.json del Worker)
 cloudflared tunnel --url http://localhost:5080        # HTTPS público para pruebas de campo con datos móviles
 
 # Panel web
@@ -100,6 +101,9 @@ cd mobile && dart format .
 cd mobile/packages/mibus_core && flutter test         # ídem en pasajero/ y chofer/
 cd mobile/pasajero && flutter run --dart-define=MIBUS_API_URL=http://10.0.2.2:5080
 cd mobile/chofer && flutter run --dart-define=MIBUS_DEVICE_TOKEN=<jwt>   # jwt de: dotnet run --project backend/src/MiBus.Api -- dev-driver-token --ci 7000001 (y un turno abierto)
+# Carga: tokens de todos los choferes de una central (ci;busId;jwt por línea) y simulador por SignalR
+dotnet run --project backend/src/MiBus.Api -- dev-driver-token --tenant central-carga --all --hours 2 --out tokens-carga.txt
+dotnet run --project backend/tools/MiBus.LoadSim -c Release -- --tokens tokens-carga.txt --buses 2000 --interval 5s --duration 15m   # --offline-every 20 --offline-for 2m; métricas: dotnet-counters monitor -n MiBus.Api --counters MiBus.Tracking
 # Pruebas de campo: --profile y --dart-define=MIBUS_API_URL=https://<túnel>.trycloudflare.com
 # Panel de prueba del tiempo real: http://localhost:4200/dev/tracking
 
