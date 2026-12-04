@@ -14,7 +14,7 @@ Un solo backend .NET desplegado en **dos procesos** (`Api` y `Worker`). Sin micr
 - SDK fijado en `global.json` (raíz del repo; 11.0.100, `rollForward: latestFeature`), que además activa el runner **Microsoft.Testing.Platform** para `dotnet test`.
 - `backend/MiBus.slnx`. `Directory.Build.props`: `net11.0`, nullable, advertencias como errores (salvo los avisos de vulnerabilidades NU190x), `EnforceCodeStyleInBuild`. `Directory.Packages.props`: versiones centralizadas.
 - Pruebas con **xUnit v3**: `MiBus.UnitTests` (incluye pruebas de dependencias entre capas: Domain no referencia Infrastructure, EF Core ni Npgsql; Application no referencia Infrastructure) y `MiBus.IntegrationTests` (`WebApplicationFactory` + Testcontainers con la misma imagen de PostGIS que `infra/docker-compose.yml`).
-- `MiBus.Api` expone `GET /health` y OpenAPI (`/openapi/v1.json`) solo en Development. En local escucha solo HTTP en `http://localhost:5080` (el emulador de Android no confía en el certificado de desarrollo y llega por `10.0.2.2`); en producción el TLS termina en el balanceador. Para un Android físico: perfil `lan` (`--launch-profile lan`, escucha en `0.0.0.0:5080`, requiere regla de firewall en red privada) y `network_security_config` que permite HTTP sin cifrar **solo en debug**; para datos móviles, túnel `cloudflared` (HTTPS).
+- `MiBus.Api` expone `GET /health` (liveness, sin dependencias), `GET /health/ready` (Hito 4b, ver Operación) y OpenAPI (`/openapi/v1.json`) solo en Development. En local escucha solo HTTP en `http://localhost:5080` (el emulador de Android no confía en el certificado de desarrollo y llega por `10.0.2.2`); en producción el TLS termina en el balanceador. Para un Android físico: perfil `lan` (`--launch-profile lan`, escucha en `0.0.0.0:5080`, requiere regla de firewall en red privada) y `network_security_config` que permite HTTP sin cifrar **solo en debug**; para datos móviles, túnel `cloudflared` (HTTPS).
 - Infra local (`infra/docker-compose.yml`): `postgis/postgis:18-3.6` y `redis:8.12.0-alpine`, publicados solo en `127.0.0.1`. Redis **sin persistencia**: solo guarda estado vivo y sirve de backplane.
 - **Rol de la aplicación:** API y Worker se conectan como `mibus_app` (`NOSUPERUSER NOBYPASSRLS`, solo `USAGE` en el schema), creado en `infra/postgres/init/01-roles.sh`. Postgres no aplica RLS a superusuarios ni al dueño de la tabla (salvo `FORCE ROW LEVEL SECURITY`). Las migraciones corren como `mibus_migrator` y la extensión `postgis` la crea `00-postgis.sql` como superusuario (ver Multi-tenant).
 
@@ -51,17 +51,17 @@ Un solo backend .NET desplegado en **dos procesos** (`Api` y `Worker`). Sin micr
 **Hub:** `/hubs/tracking` (SignalR, backplane en Redis).
 
 1. **Chofer → servidor:** `SendPositions(Lote)` por el hub, **siempre en lotes** (1..500) desde una cola local: el envío normal y el reenvío tras un corte son el mismo camino. GPS cada ~5 s (en el Hito 5: ~30 s detenido). En el Hito 4 se rechaza si no hay turno activo.
-2. **Proyección sobre la ruta:** la geometría de cada ruta se cachea en memoria (NetTopologySuite, en UTM 19S / EPSG:32719). Con `LengthIndexedLine.Project` se obtiene el avance (0–1) y la distancia a la ruta en metros.
-3. **Estado vivo en Redis:** hash `bus:{busId}` (posición, avance, sentido, ocupación, último reporte) e índice `GEOADD line:{lineId}:{dir}`.
+2. **Proyección sobre la ruta (Hito 4b):** cada vuelta fija su `route_id`; la geometría completa (`routes.geom`) se carga una vez por `routeId` y se cachea en memoria ya pasada a UTM 19S (EPSG:32719). Se proyecta con una **ventana** alrededor del avance anterior del bus, para no saltar de rama en rutas raqueta. Da el avance en metros (`progressM`, escalado a `routes.length_m`) y la distancia a la ruta (`offRouteM`). Detalle en "Proyección" más abajo.
+3. **Estado vivo en Redis (Hito 4b):** hash `bus:{busId}` y dos índices **ZSET** por `recordedAt` (sin `GEOADD`): `line:{lineId}:{dir}` para la foto de los pasajeros y `tenant:{tenantId}:buses` para el panel. Escritura con compare-and-set en Lua. Detalle en "Estado vivo en Redis".
 4. **Difusión por grupos de SignalR:**
-   - `line:{lineId}:{dir}`: pasajeros que miran esa línea y sentido → evento `BusMoved`.
-   - `tenant:{tenantId}`: panel de la central → eventos `BusMoved`, `AlertOpened`, `AlertClosed`.
+   - `line:{lineId}:{dir}`: pasajeros que miran esa línea y sentido → eventos `BusMoved` y `BusRemoved`.
+   - `tenant:{tenantId}`: panel de la central (el tenant sale del claim, nunca del cliente) → `BusMoved` y `BusRemoved` desde el Hito 4b; `AlertOpened` y `AlertClosed` en el Hito 8.
 5. **Historial:** las posiciones van a un `Channel<T>` y el Worker las inserta en lote en `positions` (particionada por mes). Retención: 90 días.
 
 **Decisión (Hito 1): todo el tiempo real va por SignalR**, incluido el envío del chofer. Clientes: `signalr_netcore` en Dart (pasajero y chofer) y `@microsoft/signalr` en Angular. Se comparó en campo contra `POST /driver/positions` (HTTP en lotes): misma confiabilidad, pero SignalR gastó ~45 % menos datos (~0,6 vs ~1,1 MB/h) y ~40 % menos batería; la diferencia de datos (~500 KB/h) superó el umbral de 300 KB/h fijado de antemano. El endpoint HTTP se eliminó. Resultados completos más abajo.
 
 ### Detalle de la implementación (PoC del Hito 1)
-- Sin backplane de Redis ni base de datos todavía: estado vivo en memoria detrás de `ILiveBusStore` (Redis en el Hito 4).
+- Estado vivo en Redis detrás de `ILiveBusStore` desde el Hito 4b (`RedisLiveBusStore`); el backplane de SignalR es opcional (ver "Degradación y backplane").
 - **Identidad del emisor (desde el Hito 4a):** JWT de chofer (política `Driver`, que exige `tenant_id` y `driver_id`), por `Authorization: Bearer` o `access_token` en la query del hub. En cada lote se resuelve el **turno activo** del `driver_id` (caché en memoria de 15 s, invalidada en el mismo proceso al abrir, cambiar o cerrar; con varios nodos puede desfasarse hasta 15 s; si no está, se lee como `mibus_app` con el tenant del claim fijado con la anulación de tenant con alcance, que solo pueden usar `Tracking/Ingestion` y el Worker). **Bus, línea y sentido salen del turno**, nunca del token ni del payload. El esquema `PocDevice` del Hito 1 se eliminó. El hub cierra la conexión al vencer el JWT (`CloseOnAuthenticationExpiration`); el panel conectado por cookie (Hito 7) debe reconectarse al renovar.
 
 **Contratos** (JSON camelCase, fechas ISO-8601 UTC):
@@ -73,15 +73,23 @@ Un solo backend .NET desplegado en **dos procesos** (`Api` y `Worker`). Sin micr
 { "sessionId": "uuid", "positions": [ /* 1..500 Posición */ ] }
 // Confirmación
 { "accepted": 11, "duplicates": 1, "rejected": 0, "lastSeq": 1842 }
-// BusMoved (servidor → clientes; solo datos públicos)
+// BusMoved (servidor → clientes; solo datos públicos; mismo payload para la línea y para la central)
 { "busId": "uuid", "lineId": "uuid", "direction": "Outbound", "lat": -17.3935, "lng": -66.1570,
-  "speedKmh": 23.4, "heading": 270, "recordedAt": "2026-12-03T14:05:10.123Z" }
+  "speedKmh": 23.4, "heading": 270, "recordedAt": "2026-12-03T14:05:10.123Z",
+  "internalNumber": "12", "plate": "9001XYZ",
+  "progressM": 1830, "routeLengthM": 4535,
+  "avgSpeedKmh": 18.2,
+  "occupancy": "Seats" }
+// BusRemoved (servidor → línea afectada y central)
+{ "busId": "uuid", "lineId": "uuid", "direction": "Outbound", "reason": "DirectionChanged" }
 ```
+Campos nuevos de `BusMoved` (Hito 4b, aditivos: un cliente viejo los ignora): `progressM` y `routeLengthM` son enteros y `null` si no hubo proyección; `avgSpeedKmh` es `null` con menos de 60 s de muestras; `occupancy` es `Empty`/`Seats`/`Full`, o `null` si no hay dato o tiene más de 20 min. **Nunca** incluye `offRouteM`, el turno ni el chofer (eso solo va en `GET /admin/live`). `reason` de `BusRemoved`: `DirectionChanged` (el bus empezó la vuelta en el otro sentido; reaparece en el otro grupo con su siguiente posición) o `ShiftEnded` (cualquier cierre del turno).
 | Canal | Contrato |
 |---|---|
 | Hub (chofer → servidor) | `SendPositions(Lote) → Confirmación` (JWT de chofer con turno activo) |
-| Hub (cliente → servidor, anónimo) | `JoinLine(lineId, direction) → BusMoved[]` (foto actual) · `LeaveLine(lineId, direction)` |
-| Hub (servidor → cliente) | `BusMoved` al grupo `line:{lineId}:{outbound\|inbound}` |
+| Hub (cliente → servidor, anónimo) | `JoinLine(lineId, direction) → BusMoved[]` (foto actual; solo líneas públicas: el conjunto de IDs de líneas públicas activas se carga con `mibus_public` en una sola consulta cada 60 s, con carga única aunque lleguen pedidos en paralelo, y se responde desde memoria, así que un GUID inventado no consulta la base y una línea recién activada tarda hasta 60 s en verse; **máximo 4 grupos de línea por conexión** y **20 intentos fallidos** por conexión) · `LeaveLine(lineId, direction)` |
+| Hub (panel, `TenantStaff`; cookie con `Origin` permitido o Bearer) | `JoinTenant() → BusMoved[]` (foto de la central del claim) · `LeaveTenant()` |
+| Hub (servidor → cliente) | `BusMoved` y `BusRemoved` a `line:{lineId}:{outbound\|inbound}` y a `tenant:{tenantId}` |
 | Solo Development | `GET /poc/stats` (por dispositivo: recibidas, duplicadas, rechazadas, huecos > 15 s, latencia p50/p95/máx de `receivedAt - recordedAt`) · `GET /poc/positions.csv` |
 
 `direction`: `"Outbound"` (ida) / `"Inbound"` (vuelta).
@@ -90,19 +98,72 @@ Un solo backend .NET desplegado en **dos procesos** (`Api` y `Worker`). Sin micr
 
 **Campos opcionales:** `speedKmh` (0–200) y `heading` (0–<360) pueden ser `null` en Posición y en `BusMoved` (el GPS no siempre los entrega). Un valor fuera de rango no invalida nada: el servidor lo trata como `null` y lo cuenta.
 
-**Errores:** `HubException` con el texto `invalid-batch:` (SignalR antepone su propio texto, así que el cliente lo busca *dentro* del mensaje) solo por errores estructurales del lote: vacío, > 500, `sessionId` vacío, `seq` decreciente, campos obligatorios ausentes (`RespectRequiredConstructorParameters`) o `recordedAt` sin valor. El chofer **descarta** ese lote y lo registra; cualquier otro error ("unauthorized", identidad incompleta, timeout, red) se reintenta con backoff. El timeout de 10 s es del sender, que reinicia la conexión antes de reintentar. **`no-active-shift:`** (Hito 4a): el chofer no tiene turno activo ni uno cerrado hace menos de 30 min; el cliente **descarta** el lote (no lo reintenta) y debe pedir "inicie turno".
+**Errores:** `HubException` con el texto `invalid-batch:` (SignalR antepone su propio texto, así que el cliente lo busca *dentro* del mensaje) solo por errores estructurales del lote: vacío, > 500, `sessionId` vacío, `seq` decreciente, campos obligatorios ausentes (`RespectRequiredConstructorParameters`) o `recordedAt` sin valor. El chofer **descarta** ese lote y lo registra; cualquier otro error ("unauthorized", identidad incompleta, timeout, red) se reintenta con backoff. El timeout de 10 s es del sender, que reinicia la conexión antes de reintentar. **`no-active-shift:`** (Hito 4a): el chofer no tiene turno activo ni uno cerrado hace menos de 30 min; el cliente **descarta** el lote (no lo reintenta) y debe pedir "inicie turno". **`line-not-found: La línea no existe o no está disponible.`** (Hito 4b): `JoinLine` con una línea inexistente, inactiva o de una central suspendida. **`too-many-lines:`** (Hito 4b): el quinto grupo de línea en la misma conexión; hay que llamar `LeaveLine` antes. **`too-many-attempts:`** (Hito 4b): después de 20 `line-not-found` en la misma conexión, el servidor responde con este error y cierra la conexión. Un `direction` numérico no definido (p. ej. `5`) se rechaza con `invalid-batch:` en el hub y con 400 (`errors.dir`) en `GET /public/lines/{id}/buses` y `GET /admin/live`. `JoinTenant` sin un token de panel con tenant responde "unauthorized".
 
 **Turno y vueltas en la recepción (Hito 4a):** cada posición se asigna a la vuelta por `recordedAt`; fuera de `[started_at − 1 min, ended_at]` se rechaza y se cuenta (`RejectedOutsideShift`). Posiciones de un turno cerrado hace menos de 30 min (`Ended`, `ForceClosed`, `Replaced`) se aceptan pero **no se difunden**; si el chofer ya abrió otro turno, se compara solo contra ese. La deduplicación por `seq` es por `(driverId, sessionId)`.
 
 **`/poc/*`** (hasta el Hito 4c): solo en Development, desde loopback y sin cabeceras de proxy (el túnel no lo publica); estadísticas por turno (`shiftId`, `rejectedOutsideShift`…).
 
-**Receptores:** los `BusMoved` pueden llegar fuera de orden (foto de `JoinLine` vs. evento simultáneo, reconexiones); el receptor guarda el último `recordedAt` por bus y descarta los iguales o más viejos, también al aplicar la foto.
+**Receptores:** al recibir `BusRemoved` se saca el bus de esa línea y sentido (o del panel). Los `BusMoved` pueden llegar fuera de orden (foto de `JoinLine` vs. evento simultáneo, reconexiones); el receptor guarda el último `recordedAt` por bus y descarta los iguales o más viejos, también al aplicar la foto.
 
 **Reglas de recepción:** descartar duplicados por `(busId, sessionId, seq)`; rechazar (pero contar y confirmar, para que no se reenvíen en bucle) posiciones con `recordedAt` > 1 min en el futuro, coordenadas fuera de rango o `accuracyM` > 50; difundir `BusMoved` solo si la posición es más reciente que la última conocida del bus (las atrasadas de un lote se cuentan, no se difunden); por lote se difunde **un solo** `BusMoved` (la más reciente aceptada). `lastSeq` = mayor `seq` del lote (incluye duplicadas y rechazadas). Tamaño máximo de mensaje del hub: 256 KB (un lote de 500 ≈ 90 KB). Los grupos de SignalR no sobreviven a una reconexión: el cliente vuelve a llamar `JoinLine`.
 
 **Cola del chofer:** en memoria, tope 720 posiciones (descarta las más viejas), lotes de hasta 100, un envío en curso, timeout 10 s, backoff exponencial 2–30 s con jitter; al confirmar se borran las de `seq <= lastSeq`. GPS cada 5 s, prioridad alta, se descartan precisiones > 50 m.
 
 **Reconexión (cliente Dart):** reintentos a 0, 2, 5, 10, 20, 30 s y luego cada 30 s mientras la app esté visible; al reconectar vuelve a llamar `JoinLine`; al volver a primer plano fuerza reconexión; en segundo plano el pasajero se desconecta a los 30 s. Cada intento arma un `HubConnection` **nuevo** (reutilizarlo tras `stop()` se colgaba en `signalr_netcore`), con timeouts de 15 s al conectar y 5 s al cerrar, y la reconexión automática interna de la librería está **desactivada** (reconectaba sin volver a llamar `JoinLine`). Ambos bugs aparecieron en las pruebas de campo.
+
+### Estado vivo en Redis (Hito 4b)
+- Configuración: `ConnectionStrings:Redis` (en Development `127.0.0.1:6379,abortConnect=false,connectTimeout=2000,syncTimeout=1000,asyncTimeout=1000`) y `Redis:KeyPrefix` (se usa `127.0.0.1` y no `localhost` porque en Windows `localhost` resuelve primero a `::1` y Docker publica Redis solo en IPv4; por defecto `mibus:v1:`; las pruebas usan uno distinto por fábrica). Fuera de Development la cadena es obligatoria al arrancar (salvo al generar el OpenAPI en build).
+- Un solo `IConnectionMultiplexer` (`RedisConnection`) que se conecta de forma perezosa con `abortConnect=false` y `BacklogPolicy.FailFast`: la API arranca aunque Redis no esté y, con Redis caído, cada operación falla de inmediato en vez de esperar el timeout. Si el intento de conexión lanza una excepción no queda cacheado: el siguiente uso vuelve a intentar. La cadena se valida con `ConfigurationOptions.Parse` al arrancar (en todos los entornos): una cadena mal escrita impide arrancar.
+- Claves (`{p}` = prefijo):
+
+  | Clave | Tipo | Contenido |
+  |---|---|---|
+  | `{p}bus:{busId}` | HASH, `EXPIRE` 600 s renovado en cada escritura | `tenantId`, `lineId`, `direction`, `shiftId`, `tripId`, `tripSeq`, `routeId`, `routeLengthM`, `internalNumber`, `plate`, `lat`, `lng`, `recordedAtMs`, `speedKmh`, `heading`, `progressM`, `offRouteM`, `avgSpeedKmh`, `samples` (`"ms:m;ms:m"`, ≤ 11), `occupancy`, `occupancyAtMs`, `receivedAtMs` |
+  | `{p}line:{lineId}:{outbound\|inbound}` | ZSET | member `busId`, score `recordedAtMs` |
+  | `{p}tenant:{tenantId}:buses` | ZSET | ídem, para el panel |
+
+  Números con cultura invariante; un valor nulo es un campo ausente. Sin nombre del chofer.
+- **Scripts Lua** (todas las claves en `KEYS`; StackExchange.Redis usa `EVALSHA` y reintenta con `EVAL` ante `NOSCRIPT`):
+  - `update_position`: compare-and-set. Se rechaza si el hash tiene `closedShiftId` igual al turno. Mismo turno: se rechaza si `tripSeq` es menor, o igual con `recordedAt` ≤ el guardado. Otro turno: se rechaza si `recordedAt` ≤ el guardado; si gana, borra el hash anterior (la ocupación del turno viejo no pasa al nuevo). Si el hash era de la misma línea y otro sentido (la primera posición de la vuelta nueva llegó antes que `start_trip`), saca el bus del ZSET del sentido viejo y devuelve un código distinto: con él la recepción difunde `BusRemoved(DirectionChanged)` al grupo viejo y a la central, y el `start_trip` posterior ya no hace nada. Escribe los campos (los nulos con `HDEL`; la ocupación se conserva), renueva el TTL, hace `ZADD` en la línea y la central, limpia de ambos ZSET los miembros con más de 10 min y **devuelve `occupancy` y `occupancyAtMs`** leídos después de escribir: el `BusMoved` se arma con eso (incluye una ocupación marcada antes de la primera posición y no pierde una marcada al mismo tiempo).
+  - `start_trip` (cambio de sentido): solo si el hash es del mismo turno y de una vuelta anterior; saca el bus del ZSET del sentido viejo, guarda la vuelta nueva y borra `routeLengthM`, `progressM`, `offRouteM`, `avgSpeedKmh` y `samples` (la ocupación se conserva; la longitud la repone la siguiente posición, así el evento no espera a cargar la ruta). El bus vuelve a una línea con su siguiente posición: nunca se muestra con avance 0 y posición vieja.
+  - `remove_bus` (cierre): si el hash es de **otro** turno no hace nada (un cierre tardío del turno reemplazado no borra el del turno nuevo). Si es del mismo turno, o el hash no existe o no tiene `shiftId`, lo borra, lo saca de los 3 ZSET y deja una marca `closedShiftId` con el mismo TTL para que un lote en vuelo o una ocupación tardía de ese turno no lo vuelvan a agregar. **Limitación aceptada:** hay un solo marcador por bus; si en esos 10 min se cierra otro turno del mismo bus sin posición, el marcador nuevo reemplaza al anterior y un lote muy tardío del primer turno podría volver a mostrar el bus hasta que expire (10 min).
+  - `set_occupancy`: devuelve nil sin escribir si `closedShiftId` es el turno (ocupación tardía de un turno cerrado) o si el hash es de otro turno que ya tiene posición. Si es de otro turno sin posición lo borra; guarda `shiftId`, `occupancy` y `occupancyAtMs` y devuelve el hash. Funciona aunque todavía no haya posición.
+- **Lecturas:** `ZRANGEBYSCORE (ahora − 10 min, +inf]` y `HGETALL` en pipeline; se descartan los miembros sin hash, sin posición o con `lineId`/`direction` (o `tenantId`, en la central) distintos. La limpieza perezosa es otro script Lua que, para cada miembro descartado, vuelve a mirar el hash y solo hace `ZREM` si **sigue** sin posición o inconsistente (no borra un bus que se escribió entre la lectura y la limpieza). Una lectura con un sentido no definido devuelve vacío sin tocar los ZSET. Las lecturas distinguen "Redis no disponible" de "vacío".
+- `recordedAt` se guarda en milisegundos: la foto puede diferir del `BusMoved` en fracciones de milisegundo (las apps mandan milisegundos).
+
+### Proyección (Hito 4b)
+- `IRouteProjector` (Application) con `Utm19SRouteProjector` (Infrastructure, ProjNet): pasa la ruta a UTM una vez y precalcula la longitud acumulada; proyecta por segmentos con búsqueda binaria del rango de la ventana, sin asignaciones (equivale a `LengthIndexedLine.Project`, que se usa como oráculo en las pruebas). El avance se escala a `routes.length_m`, que es la longitud que se muestra.
+- `RouteProjectionCache`: clave `routeId`, carga `geom` y `length_m` con `mibus_app` y el tenant del turno (anulación de tenant de `Tracking/Ingestion`), una sola carga por clave aunque lleguen lotes en paralelo, LRU de 500 rutas (`Tracking:Projection:MaxCachedRoutes`), guarda el tenant y no devuelve la ruta a otro. Nunca se invalida: una ruta publicada es inmutable y cada vuelta fija su `routeId`.
+- **Ventana** (`Tracking:Projection`):
+  - Con avance previo de la **misma vuelta**: `[prev − 100 m, prev + max(500 m, 2 × 80 km/h × Δt)]`, con Δt tope 10 min.
+  - Primera posición de la vuelta (el estado guardado es de una vuelta anterior o no tiene avance): `[0, 1000 m]`. Sin ningún estado (Redis vacío o reiniciado) también se usa `[0, 1000 m]` si la posición es de los primeros 5 min de la vuelta (`TripStartGrace`); si no, proyección global.
+  - Salto: si en la ventana la distancia a la ruta pasa de 150 m y la global es al menos 50 m menor, se usa la global (métrica `mibus.tracking.projection_jumps`).
+  - Fuera de ruta: con `offRouteM` > 300 m el avance conserva el anterior (o la global si no hay anterior).
+- **En el lote:** las aceptadas se ordenan por `recordedAt` y se proyectan encadenadas, cada una con la ruta de su vuelta. El encadenado empieza en el estado de Redis si la primera es más nueva, o en la global si es atrasada. Se proyectan todas (el Hito 4c las guarda con `progressM` y `offRouteM`), pero solo la más nueva va a Redis.
+- **Velocidad promedio:** `samples` agrega `(recordedAtMs, progressM)` si pasaron al menos 30 s desde la última muestra, descarta las de más de 5 min y guarda como máximo 11; se reinicia al cambiar de vuelta. `avgSpeedKmh = (avance actual − avance de la muestra más vieja) / tiempo` si el intervalo es de al menos 60 s (si no, `null`); un valor negativo se toma como 0. Los límites 10–60 km/h son del ETA (Hito 4c), no de este valor.
+
+### Eventos de turno (Hito 4b)
+`IShiftLiveEvents` (`Application/Tracking/Live`) es el único punto, posterior al commit, que invalida la caché de turnos (siempre **antes** de tocar Redis) (prueba de arquitectura: nadie fuera de `Tracking` llama a `IActiveShiftCache.Invalidate`) y actualiza el estado vivo. Nunca lanza excepciones ni hace fallar la operación del turno:
+
+| Evento | Efecto | Lo llaman |
+|---|---|---|
+| `ShiftOpenedAsync` | Invalida la caché | Inicio de turno |
+| `TripStartedAsync` | Invalida la caché, `start_trip` y `BusRemoved(DirectionChanged)` al grupo viejo y a la central. Si la primera posición de la vuelta nueva gana la carrera, `update_position` difunde el `BusRemoved` y `start_trip` no repite nada | `switch-direction` |
+| `ShiftClosedAsync` | `remove_bus`, `BusRemoved(ShiftEnded)` e invalida la caché | `end`, `force-close`, relevo (`Replaced`), suspender al chofer, bus a taller o de baja |
+| `OccupancyReportedAsync` | `set_occupancy` y, si el bus ya tiene posición, un `BusMoved` inmediato | `PUT /driver/shifts/{id}/occupancy` |
+
+### Degradación y backplane (Hito 4b)
+| Componente | Sin Redis |
+|---|---|
+| Recepción (`SendPositions`) | Confirma igual; sin estado vivo ni difusión (aviso en el log como máximo cada 30 s y métrica `mibus.tracking.live_unavailable`) |
+| `JoinLine` / `JoinTenant` | Se une al grupo y devuelve `[]` |
+| `GET /public/lines/{id}/buses` y `GET /admin/live` | 503 `live-unavailable` con `Retry-After: 5` |
+| `/health/ready` | `Degraded` con 200 |
+| Ocupación | La fila en Postgres se guarda; Redis y la difusión se omiten |
+| Eventos de turno | Solo invalidan la caché; el TTL limpia después |
+
+Al volver Redis, el multiplexer se reconecta solo y la siguiente posición de cada bus repone su estado. **Backplane** de SignalR: `SignalR:UseRedisBackplane` (por defecto `false` en todos los entornos); con `true` usa `AddStackExchangeRedis` reutilizando el mismo multiplexer y el canal `{KeyPrefix}signalr`. Con el backplane encendido y Redis caído, las difusiones entre nodos se pierden mientras dure el corte. `Tracking:LineBroadcastMinInterval` (limitar `BusMoved` por línea) **no** se implementó: se decide con mediciones en el Hito 6, junto con MessagePack.
 
 ### Resultados de campo (Hito 1)
 Pixel 10 Pro XL, Android 17, build profile, túnel `cloudflared`:
@@ -129,7 +190,7 @@ Hallazgos que pasan a otros hitos:
 ## ETA, bus delante/detrás y ocupación
 - **ETA:** se proyecta al pasajero sobre la ruta de la línea y sentido; se toman los buses con avance menor (que vienen detrás de él); `ETA = distancia por la ruta / velocidad promedio reciente del bus` (ventana de 5 min, con un mínimo razonable). Más adelante: velocidad histórica por tramo y hora.
 - **Bus delante/detrás (para el chofer):** los buses vecinos por avance en la misma ruta y sentido, con el tiempo estimado entre ellos.
-- **Ocupación:** la marca el chofer. Si lleva más de 20 min sin actualizarla, se muestra como "sin dato reciente".
+- **Ocupación:** la marca el chofer con `PUT /driver/shifts/{id}/occupancy` (`Empty`/`Seats`/`Full`; 204; repetir el mismo nivel antes de 10 s no agrega fila; 404 si el turno es de otro chofer; 409 `shift-closed`). Se guarda en `occupancy_reports`, va al estado vivo y se difunde con un `BusMoved`. Si lleva más de 20 min sin actualizarla (`Tracking:Live:OccupancyStaleAfter`), `occupancy` llega `null` ("sin dato reciente"). `DriverShiftResponse.occupancy` devuelve la última marca del turno.
 
 ## Alertas (Worker)
 | Alerta | Condición inicial (configurable por central) |
@@ -144,7 +205,7 @@ Se cierran solas cuando la condición desaparece; el panel puede marcarlas como 
 - Un turno activo por bus y por chofer (índices únicos parciales). **Licencia vencida** (fecha de La Paz) → 422 `license-expired`.
 - **Relevo:** si el bus tiene turno de otro chofer → 409 `bus-in-shift` con interno y chofer; reenviando con `takeover: true` el turno anterior pasa a `Replaced` (auditado `shift.taken_over`).
 - Una vuelta (`Trip`) empieza al iniciar el turno o al cambiar de sentido (`switch-direction`, idempotente) y fija la **ruta publicada** de ese sentido (`route_id`; 422 `no-published-route` si no hay). Termina al cambiar de sentido o al cerrar el turno. La distancia se calcula en el Hito 4c.
-- Cierre: `end` (idempotente) por el chofer, `force-close` por la central (`ForceClosed`, auditado) y automático al suspender al chofer o pasar el bus a `Workshop`/`Retired`. El cierre automático por inactividad llega en el Hito 4c.
+- Cierre: `end` (idempotente) por el chofer, `force-close` por la central (`ForceClosed`, auditado) y automático al suspender al chofer o pasar el bus a `Workshop`/`Retired`. El cierre automático por inactividad llega en el Hito 4c. Desde el Hito 4b todo cambio o cierre de turno pasa por los eventos de turno (ver arriba): el bus sale de la foto y se difunde `BusRemoved`.
 - Errores: `license-expired`, `driver-in-shift` (con `shiftId`), `bus-in-shift` (también al cambiar la línea de un bus con turno activo), `bus-unavailable`, `driver-unavailable`, `no-published-route`, `shift-closed` (también ante un cierre concurrente y por `MB002`), `line-has-active-shifts` (desactivar una línea con turnos activos, con `activeShifts`) y `conflict` (otra solicitud cambió el turno al mismo tiempo).
 - **Concurrencia:** `shifts` usa `xmin` como versión de fila (un cambio de sentido invalida un cierre cargado antes y viceversa). Triggers diferidos `trips_require_active_shift` y `shifts_close_open_trips_first` (código `MB002`) impiden una vuelta abierta en un turno no activo. El inicio de turno relee chofer, bus y línea con `FOR SHARE` dentro de su transacción; suspender un chofer, cambiar un bus o desactivar una línea toman `FOR UPDATE` antes de buscar turnos activos (`IRowLocks`). Se aceptan posiciones hasta 10 s después de `ended_at` por el desfase del reloj del celular. `GET /driver/shifts?period=Today|Week|Month` (semana desde el lunes, fechas de La Paz) devuelve el resumen y la lista.
 
@@ -173,7 +234,7 @@ Roles: `PlatformAdmin`, `TenantAdmin`, `TenantOperator`, `Driver`. Autorización
 - **Administración (Hito 2c):** el CRUD de la central (`/admin/*`) usa `MiBusDbContext` (`mibus_app`, filtro + RLS): un recurso de otra central responde **404**. Las lecturas de flota y líneas admiten `TenantStaff`; las mutaciones y **todo `/admin/users`** exigen `TenantAdmin` (el operador no ve usuarios, como dice `04-panel-web.md`). `/platform/tenants*` exige `Platform` y usa `PlatformDbContext`. `POST /admin/users/{id}/reset-access` también corre como plataforma (borra los códigos de recuperación, tabla exclusiva de `mibus_platform`), filtrando explícitamente por el `tenant_id` del claim y excluyendo PlatformAdmins.
 - **Credenciales mostradas una sola vez:** el PIN del chofer (6 dígitos, RNG criptográfico) al crearlo o restablecerlo y la contraseña temporal del usuario al crearlo o restablecer su acceso. Nunca se guardan en claro ni en la auditoría.
 - **Riesgos aceptados de administración:** (1) al deshabilitar, degradar, restablecer el acceso o suspender una central, el access token vigente sigue valiendo hasta 15 min (el refresh se corta de inmediato). (2) La regla "no quitar al último TenantAdmin" tiene una carrera posible (dos admins que se deshabilitan entre sí a la vez); se recupera con `POST /platform/tenants/{id}/admins`. (3) El correo y la placa son únicos globales: el 409 `duplicate` revela que un correo o una placa existen en otra central (la placa es pública; el correo solo lo prueba un TenantAdmin).
-- **Hub:** solo JWT (`Bearer`) en todos los entornos desde el Hito 4a.
+- **Hub:** solo JWT en todos los entornos desde el Hito 4a (Bearer o `access_token`; el panel también puede usar la cookie con `Origin` permitido para `JoinTenant`, Hito 4b).
 
 ### Datos de desarrollo (seed)
 `dotnet run --project backend/src/MiBus.Api -- seed` (solo Development, **solo contra una base local** y con `ConnectionStrings__Migrator` definida, porque crea su PlatformAdmin por el mismo camino que `create-platform-admin`; idempotente; con los ids de la PoC del Hito 1). Credenciales **solo de desarrollo**:
@@ -211,16 +272,16 @@ Central `central-prueba` (`…0001`), línea 105 (`…0105`) con su ruta de ida 
 - La CI (`contracts.yml`) ejecuta el script con `--require-all` y **falla si el contrato o los clientes no están al día**.
 - **GeoJSON tipado** (RFC 7946, `[lng, lat]`): `LineStringGeometry`, `PointGeometry` y `PolygonGeometry` (`Array<Array<Array<number>>>` / `List<List<List<num>>>`) como DTOs concretos, sin `oneOf` ni `NetTopologySuite.IO.GeoJSON`; la entrada de rutas usa `LineStringInput {type: LineString|Feature, coordinates?, geometry?}`. En los clientes salen como `Array<Array<number>>` (TypeScript) y `List<List<num>>` (Dart).
 - Los eventos de SignalR se documentan en `docs/02-arquitectura.md` y sus DTOs se definen en `Application/Tracking/Contracts`.
-- Los DTOs del hub (`PositionBatch`, `PositionDto`, `PositionBatchResult`, `BusMoved`) no pasan por OpenAPI: sus modelos en Dart (`mibus_core/lib/src/realtime/`) y TypeScript (`features/dev-tracking`) se escriben a mano. 
+- Los DTOs del hub (`PositionBatch`, `PositionDto`, `PositionBatchResult`, `BusMoved`, `BusRemoved`) no pasan por OpenAPI: sus modelos en Dart (`mibus_core/lib/src/realtime/`) y TypeScript (`features/dev-tracking`) se escriben a mano. 
 - Sin comentarios XML en el código (ver `CLAUDE.md`): los endpoints del Hito 2 se describen con `WithSummary`/`WithDescription` y, si hace falta, `[Description]` en los DTOs.
 - `ConfigureHttpJsonOptions` usa `NumberHandling.Strict`, `RespectRequiredConstructorParameters` y `RespectNullableAnnotations` (sin `Strict`, OpenAPI describe los números como `integer|string` y los clientes generados salen mal).
 
 ## API principal del MVP
 | Consumidor | Endpoints |
 |---|---|
-| Público (pasajero) | `GET /public/lines?lat&lng&radiusM&q` (cercanas: `radiusM` 800 por defecto, máximo 2000, tope 50; o búsqueda por código/nombre) · `GET /public/lines/{id}` (rutas publicadas con geometría simplificada y puntos de referencia; tarifas en el Hito 3b) · `GET /public/lines/{id}/buses?dir=` · hub: `JoinLine(lineId, dir)` |
+| Público (pasajero) | `GET /public/lines?lat&lng&radiusM&q` (cercanas: `radiusM` 800 por defecto, máximo 2000, tope 50; o búsqueda por código/nombre) · `GET /public/lines/{id}` (rutas publicadas con geometría simplificada y puntos de referencia; tarifas en el Hito 3b) · `GET /public/lines/{id}/buses?dir=` (Hito 4b: los campos de `BusMoved`; `dir` opcional = ambos sentidos; 404 si la línea no es pública; 503 `live-unavailable`; `Cache-Control: no-store`; rate limit público) · hub: `JoinLine(lineId, dir)` |
 | Chofer | `GET /driver/buses` · `GET /driver/shifts/{id}` · `POST /driver/auth/login` · `GET /driver/me/assignment` · `POST /driver/shifts` · `POST /driver/shifts/{id}/trips/switch-direction` · `POST /driver/shifts/{id}/end` · `PUT /driver/shifts/{id}/occupancy` · `GET /driver/shifts?period=` · hub: `SendPositions` (lotes) |
-| Panel | CRUD `/admin/buses`, `/admin/drivers` (incluye `pin/reset` y `device/unlink`), `/admin/owners`, `/admin/lines` (Hito 2c) · `/admin/routes` y `/admin/zones` (GeoJSON) · `/admin/fares` (borrador, publicar, programar, archivar, versiones; Hito 3) · `/admin/shifts` · `GET /admin/live` · `/admin/alerts` · `/admin/reports/operations` · `/admin/users` |
+| Panel | CRUD `/admin/buses`, `/admin/drivers` (incluye `pin/reset` y `device/unlink`), `/admin/owners`, `/admin/lines` (Hito 2c) · `/admin/routes` y `/admin/zones` (GeoJSON) · `/admin/fares` (borrador, publicar, programar, archivar, versiones; Hito 3) · `/admin/shifts` · `GET /admin/live?lineId&dir` (Hito 4b, `TenantStaff`: campos de `BusMoved` más `offRouteM`, `occupancyReportedAt`, `receivedAt`, `shiftId`, `tripSequence`, `lineCode` y `driver {id, fullName}`; el chofer y la línea se unen por los `shiftId` de Redis con `mibus_app`, y una entrada cuyo turno no es de la central o ya no está `Active` se descarta; 503 `live-unavailable`) · `/admin/alerts` · `/admin/reports/operations` · `/admin/users` |
 | Plataforma | `/platform/tenants` (alta con primer admin, suspensión, `/{id}/admins`) |
 
 Listados paginados con `page` (máximo 10 000)/`pageSize` (máximo 100) y respuesta `PagedResult<T>{items, total, page, pageSize}`; filtro `q` en todos.
@@ -230,3 +291,4 @@ Listados paginados con `page` (máximo 10 000)/`pageSize` (máximo 100) y respue
 - Errores con Sentry (backend, Angular y Flutter).
 - Límite de peticiones por IP/usuario en login.
 - Carga esperada: 2.000 buses cada 5 s ≈ 400 mensajes/s → un nodo `Api` + Redis es suficiente al inicio.
+- **Salud (Hito 4b):** `GET /health` es liveness sin dependencias. `GET /health/ready` (fuera de OpenAPI) chequea `postgres` (`SELECT 1` con el data source de `mibus_app`; si falla, `Unhealthy` y 503) y `redis` (`PING`, máximo 1 s; si falla, `Degraded` con 200, para que un nodo único no salga del balanceador si cae Redis). Cuerpo `{status, checks: {postgres, redis}}`.

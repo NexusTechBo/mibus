@@ -45,7 +45,7 @@ Una tabla publicada no se modifica: se crea una nueva versión (trigger de inmut
 |---|---|
 | `shifts` | id, tenant_id, line_id, bus_id, driver_id, started_at, ended_at, status (`Active`/`Ended`/`ForceClosed`/`AutoClosed`/`Replaced`), started_by_user_id, closed_by_user_id, close_note, created_at, updated_at. CHECK `ended_at IS NULL` ⇔ `Active`; únicos parciales `(bus_id)` y `(driver_id)` `WHERE status = 'Active'`; versión de fila `xmin`; una vuelta abierta exige turno activo (triggers diferidos, `MB002`) |
 | `trips` | id, tenant_id, shift_id, sequence, direction, **route_id** (ruta publicada al abrir la vuelta), started_at, ended_at, distance_m. Únicos `(shift_id, sequence)` y parcial `(shift_id) WHERE ended_at IS NULL` |
-| `occupancy_reports` | id, tenant_id, shift_id, level (`Empty`/`Seats`/`Full`), reported_at; índice `(shift_id, reported_at desc)` (el endpoint llega en el Hito 4b) |
+| `occupancy_reports` | id, tenant_id, shift_id, level (`Empty`/`Seats`/`Full`), reported_at; índice `(shift_id, reported_at desc)`. Lo escribe `PUT /driver/shifts/{id}/occupancy` (Hito 4b); repetir el mismo nivel antes de 10 s no agrega fila |
 | `positions` | id (bigint), tenant_id, bus_id, shift_id, recorded_at, received_at, geom `Point`, speed_kmh, heading, accuracy_m, route_progress (0–1), off_route_m. **Particionada por mes**; retención 90 días |
 | `alerts` | id, tenant_id, bus_id, shift_id, type (`OffRoute`/`Stopped`/`NoSignal`), opened_at, closed_at, acknowledged_by, acknowledged_at, note |
 
@@ -65,6 +65,15 @@ Se auditan: publicar tarifas o rutas, cambios de choferes y buses, cierres forza
 - Únicos parciales: un turno `Active` por bus y uno por chofer; una ruta `Published` por (line_id, direction).
 
 ## Estado vivo en Redis (no en Postgres)
-- `bus:{busId}` → hash: lat, lng, progress, direction, occupancy, speed, last_seen, shift_id, driver_name
-- `line:{lineId}:{dir}` → índice geográfico (GEOADD) de buses activos
-- Expira si el bus no reporta en 10 min.
+Desde el Hito 4b; prefijo `Redis:KeyPrefix` (por defecto `mibus:v1:`). Detalle de los scripts en `02-arquitectura.md`.
+
+| Clave | Tipo | Contenido |
+|---|---|---|
+| `bus:{busId}` | HASH | `tenantId`, `lineId`, `direction`, `shiftId`, `tripId`, `tripSeq`, `routeId`, `routeLengthM`, `internalNumber`, `plate`, `lat`, `lng`, `recordedAtMs`, `speedKmh`, `heading`, `progressM` (metros sobre la ruta), `offRouteM`, `avgSpeedKmh`, `samples` (`"ms:m;ms:m"`, hasta 11 muestras de avance), `occupancy`, `occupancyAtMs`, `receivedAtMs`. Tras un cierre queda solo `closedShiftId` hasta que expira |
+| `line:{lineId}:{outbound\|inbound}` | ZSET | member `busId`, score `recordedAtMs`; foto de los pasajeros |
+| `tenant:{tenantId}:buses` | ZSET | ídem; foto del panel |
+
+- El hash expira a los 10 min sin escrituras (`Tracking:Live:BusTtl`); los miembros de más de 10 min se limpian de los ZSET en cada escritura y se ignoran al leer.
+- Números con cultura invariante; un valor nulo es un campo ausente.
+- **Sin nombre del chofer** ni otros datos personales: `GET /admin/live` los une desde Postgres por `shiftId`.
+- Redis no tiene persistencia: si se reinicia, cada bus reaparece con su siguiente posición.
