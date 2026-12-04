@@ -46,9 +46,11 @@ internal static class DevDriverTokenCommand
         }
 
         var jwt = builder.Configuration.GetSection(JwtOptions.Section).Get<JwtOptions>() ?? new JwtOptions();
-        if (!jwt.HasValidSigningKey())
+        if (!jwt.HasValidSigningKey() || !DevelopmentAuthKeys.IsDevelopmentKey(jwt.SigningKey))
         {
-            await error.WriteLineAsync(JwtOptions.InvalidKeyMessage);
+            await error.WriteLineAsync(
+                $"{Name} solo firma con la clave de desarrollo de appsettings.Development.json (Auth:Jwt:SigningKey); " +
+                "quite la clave propia de user-secrets o variables de entorno para usarlo.");
             return 2;
         }
 
@@ -74,6 +76,12 @@ internal static class DevDriverTokenCommand
                 await error.WriteLineAsync(
                     $"El chofer no tenía celular vinculado: se vinculó '{driver.DeviceId}' (desvincúlelo desde el panel " +
                     "antes de iniciar sesión con un celular real).");
+            }
+
+            if (driver.UsesLinkedPhone)
+            {
+                await error.WriteLineAsync(
+                    $"Atención: el chofer ya tiene vinculado el celular '{driver.DeviceId}'; el token usa ese device_id.");
             }
 
             await error.WriteLineAsync("Úselo como MIBUS_DEVICE_TOKEN en la app del chofer o como Authorization: Bearer en /driver/*.");

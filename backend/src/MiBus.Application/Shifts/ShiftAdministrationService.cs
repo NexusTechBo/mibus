@@ -90,7 +90,20 @@ public sealed class ShiftAdministrationService(
         }
 
         closures.ForceClose(shift, request.Note);
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            if (await ShiftQueries.StatusAsync(db, id, cancellationToken) is not ShiftStatus.Active)
+            {
+                throw ShiftRuleException.ShiftClosed();
+            }
+
+            throw new ConflictException("Otra solicitud modificó el turno al mismo tiempo. Vuelva a cargarlo e intente de nuevo.");
+        }
+
         cache.Invalidate(shift.DriverId);
         return await GetAsync(id, cancellationToken);
     }

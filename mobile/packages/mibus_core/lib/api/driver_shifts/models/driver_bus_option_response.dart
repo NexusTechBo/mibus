@@ -17,7 +17,7 @@ class DriverBusOptionResponse {
     required this.lineId,
     required this.lineCode,
 
-    /// El bus tiene un turno activo de otro chofer.
+    /// El bus tiene un turno activo (también cuando es el turno del propio chofer).
     required this.inShift,
     this.additionalProperties = const {},
   });
@@ -40,7 +40,7 @@ class DriverBusOptionResponse {
   @JsonKey(required: true, disallowNullValue: true)
   final String lineCode;
 
-  /// El bus tiene un turno activo de otro chofer.
+  /// El bus tiene un turno activo (también cuando es el turno del propio chofer).
   @JsonKey(required: true, disallowNullValue: true)
   final bool inShift;
 

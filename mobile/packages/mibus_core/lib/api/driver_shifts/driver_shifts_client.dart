@@ -112,7 +112,7 @@ abstract class DriverShiftsClient {
 
   /// Resumen y turnos del chofer en el período
   ///
-  /// period: Today (por defecto), Week (desde el lunes) o Month (desde el día 1), en fecha de Bolivia. Totales de turnos, vueltas y minutos; distanceKm es null mientras no se calcule la distancia. Lista paginada.
+  /// period: Today (por defecto), Week (desde el lunes) o Month (desde el día 1), en fecha de Bolivia; se escribe tal cual (otro valor, en minúsculas o numérico, responde 400). Totales de turnos, vueltas y minutos; distanceKm es null mientras no se calcule la distancia. Lista paginada.
   Future<models.DriverShiftHistoryResponse> listDriverShifts({
     Map<String, Object?> extra = const {},
     CancelToken? cancelToken,

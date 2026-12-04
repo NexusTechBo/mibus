@@ -52,6 +52,8 @@ internal sealed partial class ApiExceptionHandler(
         DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.ObjectNotInPrerequisiteState } notDraft } =>
             NotADraft(notDraft),
         PostgresException { SqlState: PostgresErrorCodes.ObjectNotInPrerequisiteState } notDraft => NotADraft(notDraft),
+        DbUpdateException { InnerException: PostgresException { SqlState: DatabaseErrorCodes.ShiftClosed } }
+            or PostgresException { SqlState: DatabaseErrorCodes.ShiftClosed } => ShiftProblems.For(ShiftRuleException.ShiftClosed()),
         DbUpdateException { InnerException: PostgresException { SqlState: DatabaseErrorCodes.ZoneOverlap } overlap } => ZoneOverlap(overlap),
         PostgresException { SqlState: DatabaseErrorCodes.ZoneOverlap } overlap => ZoneOverlap(overlap),
         DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.DeadlockDetected } }

@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace MiBus.Infrastructure.Persistence.Migrations;
 
 [DbContext(typeof(MiBusDbContext))]
-[Migration("20261203191917_Shifts")]
+[Migration("20261203195004_Shifts")]
 partial class Shifts
 {
     /// <inheritdoc />
@@ -1040,7 +1040,6 @@ partial class Shifts
                     .HasColumnName("started_by_user_id");
 
                 b.Property<string>("Status")
-                    .IsConcurrencyToken()
                     .IsRequired()
                     .HasMaxLength(20)
                     .HasColumnType("character varying(20)")
@@ -1053,6 +1052,12 @@ partial class Shifts
                 b.Property<DateTimeOffset>("UpdatedAt")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("updated_at");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
 
                 b.HasKey("Id")
                     .HasName("pk_shifts");

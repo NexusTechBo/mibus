@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using MiBus.Api.Auth;
 using MiBus.Api.Bootstrap;
 using MiBus.Api.Tenancy;
 using MiBus.Application.Identity.Login;
@@ -39,6 +40,11 @@ public sealed class DevDriverTokenTests(PostgresFixture database)
         Assert.Contains("se vinculó", errors.ToString(), StringComparison.Ordinal);
         Assert.Equal(DevelopmentDriverAccess.DeviceId, await database.AdminScalarAsync<string>("SELECT device_id FROM drivers WHERE id = @id", driver.Id, _ct));
         Assert.Equal(1, await database.CountAuditAsync(AuthAuditActions.DriverDeviceBound, driver.Id, _ct));
+        var audit = await database.AdminScalarAsync<string>(
+            "SELECT actor_type || ':' || (actor_id IS NULL) || ':' || (data->>'source') FROM audit_logs WHERE entity_id = @id AND action = 'driver.device_bound'",
+            driver.Id,
+            _ct);
+        Assert.Equal("System:true:dev-driver-token", audit);
         var claims = Payload(token);
         Assert.Equal("mibus-driver", claims.GetProperty("aud").GetString());
         Assert.Equal(driver.Id.ToString(), claims.GetProperty("driver_id").GetString());
@@ -46,7 +52,9 @@ public sealed class DevDriverTokenTests(PostgresFixture database)
         Assert.Equal(DevelopmentDriverAccess.DeviceId, claims.GetProperty("device_id").GetString());
         Assert.Equal(48 * 3600, claims.GetProperty("exp").GetInt64() - claims.GetProperty("iat").GetInt64());
 
-        await using var api = new IdentityApiFactory(database);
+        await using var api = new IdentityApiFactory(
+            database,
+            settings: new Dictionary<string, string> { ["Auth:Jwt:SigningKey"] = DevelopmentAuthKeys.JwtSigningKey });
         using var client = api.CreateApiClient();
         using var response = await client.GetWithAsync("/driver/me/assignment", _ct, bearer: token);
         var assignment = await response.ExpectAsync<DriverAssignmentResponse>(HttpStatusCode.OK, _ct);
@@ -69,6 +77,7 @@ public sealed class DevDriverTokenTests(PostgresFixture database)
         Assert.Equal(0, exitCode);
         Assert.Equal(driver.DeviceId, Payload(output.ToString().Trim()).GetProperty("device_id").GetString());
         Assert.DoesNotContain("se vinculó", errors.ToString(), StringComparison.Ordinal);
+        Assert.Contains($"ya tiene vinculado el celular '{driver.DeviceId}'", errors.ToString(), StringComparison.Ordinal);
         Assert.Equal(stamp, await database.AdminScalarAsync<string>("SELECT security_stamp FROM drivers WHERE id = @id", driver.Id, _ct));
         Assert.Equal(72 * 3600, Payload(output.ToString().Trim()).GetProperty("exp").GetInt64() - Payload(output.ToString().Trim()).GetProperty("iat").GetInt64());
     }
@@ -86,6 +95,21 @@ public sealed class DevDriverTokenTests(PostgresFixture database)
         Assert.Equal(2, exitCode);
         Assert.Equal(string.Empty, output.ToString());
         Assert.Contains("solo se puede ejecutar en Development", errors.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WithASigningKeyThatIsNotTheDevelopmentOne_Fails()
+    {
+        var builder = CreateBuilder("Development");
+        builder.Configuration["Auth:Jwt:SigningKey"] = TestKeys.JwtSigningKey;
+        var output = new StringWriter();
+        var errors = new StringWriter();
+
+        var exitCode = await DevDriverTokenCommand.RunAsync(builder, ["dev-driver-token", "--ci", "7000001"], output, errors);
+
+        Assert.Equal(2, exitCode);
+        Assert.Equal(string.Empty, output.ToString());
+        Assert.Contains("clave de desarrollo", errors.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -120,7 +144,7 @@ public sealed class DevDriverTokenTests(PostgresFixture database)
             ["ConnectionStrings:App"] = database.AppConnectionString,
             ["ConnectionStrings:Platform"] = database.PlatformConnectionString,
             ["ConnectionStrings:Public"] = database.PublicConnectionString,
-            ["Auth:Jwt:SigningKey"] = TestKeys.JwtSigningKey,
+            ["Auth:Jwt:SigningKey"] = DevelopmentAuthKeys.JwtSigningKey,
         });
         builder.Services.AddTenancyAndPersistence();
         return builder;

@@ -34,6 +34,7 @@ public partial class Shifts : Migration
                 started_by_user_id = table.Column<Guid>(type: "uuid", nullable: true),
                 closed_by_user_id = table.Column<Guid>(type: "uuid", nullable: true),
                 close_note = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: true),
+                xmin = table.Column<uint>(type: "xid", rowVersion: true, nullable: false),
                 created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                 updated_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
             },
@@ -241,6 +242,7 @@ public partial class Shifts : Migration
         migrationBuilder.EnableTenantRls("shifts");
         migrationBuilder.EnableTenantRls("trips");
         migrationBuilder.EnableTenantRls("occupancy_reports");
+        migrationBuilder.CreateOpenTripRequiresActiveShiftTriggers(DatabaseErrorCodes.ShiftClosed);
     }
 
     protected override void Down(MigrationBuilder migrationBuilder)
@@ -253,6 +255,8 @@ public partial class Shifts : Migration
 
         migrationBuilder.DropTable(
             name: "shifts");
+
+        migrationBuilder.DropOpenTripRequiresActiveShiftTriggers();
 
         migrationBuilder.DropUniqueConstraint(
             name: "ak_drivers_tenant_id_id",

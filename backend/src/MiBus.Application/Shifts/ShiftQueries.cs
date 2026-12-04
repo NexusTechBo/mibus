@@ -96,6 +96,27 @@ internal static class ShiftQueries
             .Select(s => (Guid?)s.Id)
             .FirstOrDefaultAsync(cancellationToken);
 
+    public static async Task<ShiftRuleException?> BusInShiftAsync(
+        IAppDbContext db,
+        Guid busId,
+        string internalNumber,
+        CancellationToken cancellationToken)
+    {
+        var active = await (
+                from shift in db.Shifts.AsNoTracking()
+                join driver in db.Drivers on shift.DriverId equals driver.Id
+                where shift.BusId == busId && shift.Status == ShiftStatus.Active
+                select new { shift.Id, driver.FullName })
+            .FirstOrDefaultAsync(cancellationToken);
+        return active is null ? null : ShiftRuleException.BusInShift(active.Id, internalNumber, active.FullName);
+    }
+
+    public static Task<ShiftStatus?> StatusAsync(IAppDbContext db, Guid shiftId, CancellationToken cancellationToken) =>
+        db.Shifts.AsNoTracking()
+            .Where(s => s.Id == shiftId)
+            .Select(s => (ShiftStatus?)s.Status)
+            .FirstOrDefaultAsync(cancellationToken);
+
     public static Task<Guid?> PublishedRouteAsync(IAppDbContext db, Guid lineId, Direction direction, CancellationToken cancellationToken) =>
         db.Routes.AsNoTracking()
             .Where(r => r.LineId == lineId && r.Direction == direction && r.Status == RouteStatus.Published)

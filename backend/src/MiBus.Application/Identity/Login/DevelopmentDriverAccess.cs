@@ -12,12 +12,16 @@ public sealed record DevelopmentDriver(
     string TenantSlug,
     string FullName,
     string DeviceId,
-    bool DeviceBoundNow);
+    bool DeviceBoundNow)
+{
+    public bool UsesLinkedPhone => !DeviceBoundNow && DeviceId != DevelopmentDriverAccess.DeviceId;
+}
 
 public sealed class DevelopmentDriverAccess(IPlatformDbContext db, AuthAudit audit, TimeProvider timeProvider)
 {
     public const string DeviceId = "mibus-dev-device";
     public const string DeviceModel = "Dispositivo de desarrollo";
+    public const string Source = "dev-driver-token";
 
     public async Task<DevelopmentDriver> PrepareAsync(string ci, string tenantSlug, CancellationToken cancellationToken)
     {
@@ -41,7 +45,12 @@ public sealed class DevelopmentDriverAccess(IPlatformDbContext db, AuthAudit aud
         if (driver.DeviceId is null)
         {
             driver.BindDevice(DeviceId, DeviceModel, timeProvider.GetUtcNow());
-            audit.ByDriver(driver, AuthAuditActions.DriverDeviceBound, new { deviceId = DeviceId, deviceModel = DeviceModel, source = "dev-driver-token" });
+            audit.BySystem(
+                AuthAuditActions.DriverDeviceBound,
+                AuthAudit.DriverEntity,
+                driver.Id,
+                driver.TenantId,
+                new { deviceId = DeviceId, deviceModel = DeviceModel, source = Source });
             await db.SaveChangesAsync(cancellationToken);
             boundNow = true;
         }

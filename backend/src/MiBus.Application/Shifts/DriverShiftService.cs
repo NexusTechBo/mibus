@@ -15,6 +15,10 @@ public sealed class DriverShiftService(
     IActiveShiftCache cache,
     TimeProvider timeProvider)
 {
+    public const string InvalidPeriodMessage = "El período no es válido. Use Today, Week o Month.";
+
+    private const string ConcurrentChangeMessage = "Otra solicitud modificó el turno al mismo tiempo. Vuelva a cargarlo e intente de nuevo.";
+
     public async Task<DriverAssignmentResponse?> GetAssignmentAsync(CancellationToken cancellationToken)
     {
         var driverId = currentDriver.DriverId;
@@ -97,9 +101,14 @@ public sealed class DriverShiftService(
             }
             catch (DbUpdateException)
             {
+                if (await ShiftQueries.StatusAsync(db, id, cancellationToken) is not ShiftStatus.Active)
+                {
+                    throw ShiftRuleException.ShiftClosed();
+                }
+
                 if (!await IsAlreadyInDirectionAsync(id, request, cancellationToken))
                 {
-                    throw;
+                    throw new ConflictException(ConcurrentChangeMessage);
                 }
             }
 
@@ -127,6 +136,10 @@ public sealed class DriverShiftService(
             }
             catch (DbUpdateConcurrencyException)
             {
+                if (await ShiftQueries.StatusAsync(db, id, cancellationToken) is ShiftStatus.Active)
+                {
+                    throw new ConflictException(ConcurrentChangeMessage);
+                }
             }
 
             cache.Invalidate(shift.DriverId);
@@ -142,7 +155,7 @@ public sealed class DriverShiftService(
     {
         if (!Enum.IsDefined(period))
         {
-            throw RequestErrors.Invalid("period", "El período no es válido. Use today, week o month.");
+            throw RequestErrors.Invalid("period", InvalidPeriodMessage);
         }
 
         var now = timeProvider.GetUtcNow();

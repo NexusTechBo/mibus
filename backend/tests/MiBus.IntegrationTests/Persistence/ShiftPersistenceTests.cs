@@ -1,3 +1,4 @@
+using MiBus.Infrastructure.Persistence;
 using MiBus.IntegrationTests.Database;
 using MiBus.IntegrationTests.Identity;
 using MiBus.IntegrationTests.Tracking;
@@ -63,7 +64,10 @@ public sealed class ShiftPersistenceTests(PostgresFixture database)
         var sameDriver = await Assert.ThrowsAsync<PostgresException>(() => InsertShiftAsync(seeded.Fleet, otherBus, seeded.DriverId));
         var secondOpenTrip = await Assert.ThrowsAsync<PostgresException>(() => InsertTripAsync(seeded, 2));
         var repeatedSequence = await Assert.ThrowsAsync<PostgresException>(() => InsertTripAsync(seeded, 1, ended: true));
-        await database.ExecuteAsync("UPDATE shifts SET status = 'Ended', ended_at = now() WHERE id = @id", seeded.ShiftId, _ct);
+        await database.ExecuteAsync(
+            "UPDATE trips SET ended_at = now() WHERE shift_id = @id; UPDATE shifts SET status = 'Ended', ended_at = now() WHERE id = @id",
+            seeded.ShiftId,
+            _ct);
         await InsertShiftAsync(seeded.Fleet, seeded.BusId, otherDriver.Id);
 
         Assert.Equal((UniqueViolation, "ix_shifts_bus_id_active"), (sameBus.SqlState, sameBus.ConstraintName));
@@ -107,6 +111,28 @@ public sealed class ShiftPersistenceTests(PostgresFixture database)
         Assert.Equal((ForeignKeyViolation, "fk_shifts_buses_tenant_id_bus_id"), (bus.SqlState, bus.ConstraintName));
         Assert.Equal((ForeignKeyViolation, "fk_shifts_drivers_tenant_id_driver_id"), (driver.SqlState, driver.ConstraintName));
         Assert.Equal((ForeignKeyViolation, "fk_trips_routes_tenant_id_route_id"), (route.SqlState, route.ConstraintName));
+    }
+
+    [Fact]
+    public async Task OpenTrip_RequiresAnActiveShift_InBothDirections()
+    {
+        var seeded = await SeedShiftAsync();
+        var other = await SeedShiftAsync();
+        await database.ExecuteAsync(
+            "UPDATE trips SET ended_at = now() WHERE shift_id = @id; UPDATE shifts SET status = 'Ended', ended_at = now() WHERE id = @id",
+            other.ShiftId,
+            _ct);
+
+        var endingWithOpenTrip = await Assert.ThrowsAsync<PostgresException>(() => database.ExecuteAsync(
+            "UPDATE shifts SET status = 'ForceClosed', ended_at = now() WHERE id = @id", seeded.ShiftId, _ct));
+        var openTripOnEndedShift = await Assert.ThrowsAsync<PostgresException>(() => InsertTripAsync(other, 2));
+        var reopenedTrip = await Assert.ThrowsAsync<PostgresException>(() => database.ExecuteAsync(
+            "UPDATE trips SET ended_at = NULL WHERE shift_id = @id", other.ShiftId, _ct));
+
+        Assert.All(
+            new[] { endingWithOpenTrip, openTripOnEndedShift, reopenedTrip },
+            error => Assert.Equal(DatabaseErrorCodes.ShiftClosed, error.SqlState));
+        Assert.Equal("Active", await database.AdminScalarAsync<string>("SELECT status FROM shifts WHERE id = @id", seeded.ShiftId, _ct));
     }
 
     private async Task<SeededShift> SeedShiftAsync()

@@ -111,7 +111,7 @@ export class DriverShiftsService extends BaseService {
   /**
    * Resumen y turnos del chofer en el período.
    *
-   * period: Today (por defecto), Week (desde el lunes) o Month (desde el día 1), en fecha de Bolivia. Totales de turnos, vueltas y minutos; distanceKm es null mientras no se calcule la distancia. Lista paginada.
+   * period: Today (por defecto), Week (desde el lunes) o Month (desde el día 1), en fecha de Bolivia; se escribe tal cual (otro valor, en minúsculas o numérico, responde 400). Totales de turnos, vueltas y minutos; distanceKm es null mientras no se calcule la distancia. Lista paginada.
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
    * To access only the response body, use `listDriverShifts()` instead.
@@ -126,7 +126,7 @@ export class DriverShiftsService extends BaseService {
   /**
    * Resumen y turnos del chofer en el período.
    *
-   * period: Today (por defecto), Week (desde el lunes) o Month (desde el día 1), en fecha de Bolivia. Totales de turnos, vueltas y minutos; distanceKm es null mientras no se calcule la distancia. Lista paginada.
+   * period: Today (por defecto), Week (desde el lunes) o Month (desde el día 1), en fecha de Bolivia; se escribe tal cual (otro valor, en minúsculas o numérico, responde 400). Totales de turnos, vueltas y minutos; distanceKm es null mientras no se calcule la distancia. Lista paginada.
    *
    * This method provides access only to the response body.
    * To access the full response (for headers, for example), `listDriverShifts$Response()` instead.

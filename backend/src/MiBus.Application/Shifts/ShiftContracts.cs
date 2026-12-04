@@ -45,7 +45,7 @@ public sealed record DriverBusOptionResponse(
     string Plate,
     Guid LineId,
     string LineCode,
-    [property: Description("El bus tiene un turno activo de otro chofer.")] bool InShift);
+    [property: Description("El bus tiene un turno activo (también cuando es el turno del propio chofer).")] bool InShift);
 
 public sealed record DriverAssignmentResponse(
     AssignedDriverResponse Driver,

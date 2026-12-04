@@ -17,6 +17,8 @@ public enum ShiftRule
     NoPublishedRoute,
 
     ShiftClosed,
+
+    LineHasActiveShifts,
 }
 
 public sealed class ShiftRuleException(ShiftRule rule, string message, IReadOnlyDictionary<string, object?>? details = null)
@@ -56,4 +58,9 @@ public sealed class ShiftRuleException(ShiftRule rule, string message, IReadOnly
         $"La línea no tiene una ruta publicada de {(direction == Direction.Outbound ? "ida" : "vuelta")}. Pida a la central que la publique.");
 
     public static ShiftRuleException ShiftClosed() => new(ShiftRule.ShiftClosed, "El turno ya terminó.");
+
+    public static ShiftRuleException LineHasActiveShifts(int activeShifts) => new(
+        ShiftRule.LineHasActiveShifts,
+        $"La línea tiene {activeShifts} turno(s) activo(s). Ciérrelos antes de desactivarla.",
+        new Dictionary<string, object?> { ["activeShifts"] = activeShifts });
 }

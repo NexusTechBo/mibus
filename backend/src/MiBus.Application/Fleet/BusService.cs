@@ -12,6 +12,7 @@ namespace MiBus.Application.Fleet;
 public sealed class BusService(
     IAppDbContext db,
     ICurrentUser currentUser,
+    IRowLocks rowLocks,
     ShiftClosures shiftClosures,
     IActiveShiftCache shiftCache)
 {
@@ -68,6 +69,8 @@ public sealed class BusService(
 
     public async Task<BusResponse?> UpdateAsync(Guid id, SaveBusRequest request, CancellationToken cancellationToken)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await rowLocks.LockBusAsync(id, cancellationToken);
         var bus = await db.Buses.SingleOrDefaultAsync(b => b.Id == id, cancellationToken);
         if (bus is null)
         {
@@ -80,6 +83,13 @@ public sealed class BusService(
         }
 
         await EnsureReferencesAsync(request, bus.LineId, cancellationToken);
+        if (request.LineId != bus.LineId
+            && request.Status == BusStatus.Active
+            && await ShiftQueries.BusInShiftAsync(db, bus.Id, bus.InternalNumber, cancellationToken) is { } inShift)
+        {
+            throw inShift;
+        }
+
         var before = Snapshot(bus);
         var previousStatus = bus.Status;
         bus.AssignLine(request.LineId);
@@ -101,6 +111,7 @@ public sealed class BusService(
                 cancellationToken)
             : null;
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         if (closedShift is not null)
         {
             shiftCache.Invalidate(closedShift.DriverId);

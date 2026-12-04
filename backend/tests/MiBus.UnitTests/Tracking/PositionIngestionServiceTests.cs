@@ -362,7 +362,7 @@ public sealed class PositionIngestionServiceTests
 
         var outcome = await service.IngestAsync(
             Driver1,
-            Batch(Guid.NewGuid(), Position(1, Now.AddMinutes(-6)), Position(2, Now.AddMinutes(-5)), Position(3, Now.AddMinutes(-4))),
+            Batch(Guid.NewGuid(), Position(1, Now.AddMinutes(-6)), Position(2, Now.AddMinutes(-5).AddSeconds(10)), Position(3, Now.AddMinutes(-5).AddSeconds(11))),
             PositionTransport.Hub,
             _ct);
 

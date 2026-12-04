@@ -13,6 +13,7 @@ internal sealed class ShiftConfiguration : IEntityTypeConfiguration<Shift>
     public const string Table = "shifts";
     public const string ActiveBusIndex = "ix_shifts_bus_id_active";
     public const string ActiveDriverIndex = "ix_shifts_driver_id_active";
+    public const string RowVersion = "Version";
 
     private const string IsActive = $"status = '{nameof(ShiftStatus.Active)}'";
 
@@ -25,7 +26,8 @@ internal sealed class ShiftConfiguration : IEntityTypeConfiguration<Shift>
         });
         builder.HasKey(s => s.Id);
         builder.Property(s => s.Id).ValueGeneratedNever();
-        builder.HasTextEnum(s => s.Status, "status").IsConcurrencyToken();
+        builder.HasTextEnum(s => s.Status, "status");
+        builder.Property<uint>(RowVersion).IsRowVersion();
         builder.Property(s => s.CloseNote).HasMaxLength(Shift.CloseNoteMaxLength);
         builder.Ignore(s => s.IsActive);
         builder.Ignore(s => s.CurrentTrip);

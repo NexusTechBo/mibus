@@ -66,7 +66,8 @@ internal static class DriverShiftEndpoints
             .WithName("ListDriverShifts")
             .WithSummary("Resumen y turnos del chofer en el período")
             .WithDescription(
-                "period: Today (por defecto), Week (desde el lunes) o Month (desde el día 1), en fecha de Bolivia. " +
+                "period: Today (por defecto), Week (desde el lunes) o Month (desde el día 1), en fecha de Bolivia; " +
+                "se escribe tal cual (otro valor, en minúsculas o numérico, responde 400). " +
                 "Totales de turnos, vueltas y minutos; distanceKm es null mientras no se calcule la distancia. Lista paginada.")
             .ProducesProblem(StatusCodes.Status400BadRequest);
 
@@ -116,9 +117,18 @@ internal static class DriverShiftEndpoints
 
     private static async Task<Ok<DriverShiftHistoryResponse>> GetHistoryAsync(
         DriverShiftService service,
+        HttpRequest request,
         CancellationToken cancellationToken,
         ShiftPeriod period = ShiftPeriod.Today,
         int? page = null,
-        int? pageSize = null) =>
-        TypedResults.Ok(await service.GetHistoryAsync(period, PageRequest.Create(page, pageSize), cancellationToken));
+        int? pageSize = null)
+    {
+        var raw = request.Query["period"].ToString();
+        if (raw.Length > 0 && !Enum.GetNames<ShiftPeriod>().Contains(raw, StringComparer.Ordinal))
+        {
+            throw RequestErrors.Invalid("period", DriverShiftService.InvalidPeriodMessage);
+        }
+
+        return TypedResults.Ok(await service.GetHistoryAsync(period, PageRequest.Create(page, pageSize), cancellationToken));
+    }
 }

@@ -33,12 +33,13 @@ public sealed class ShiftAssignmentTests
     }
 
     [Fact]
-    public void TripAt_AfterTheEndOfAClosedShift_IsNull()
+    public void TripAt_AfterTheEndOfAClosedShift_ToleratesTenSecondsOfClockSkew()
     {
         var closed = Active with { EndedAt = Start.AddHours(2) };
 
         Assert.Equal(3, closed.TripAt(Start.AddHours(2))?.Sequence);
-        Assert.Null(closed.TripAt(Start.AddHours(2).AddTicks(1)));
+        Assert.Equal(3, closed.TripAt(Start.AddHours(2).AddSeconds(10))?.Sequence);
+        Assert.Null(closed.TripAt(Start.AddHours(2).AddSeconds(10).AddTicks(1)));
         Assert.False(closed.IsActive);
     }
 

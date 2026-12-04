@@ -12,6 +12,7 @@ internal static class ShiftProblems
     public const string BusInShift = "bus-in-shift";
     public const string NoPublishedRoute = "no-published-route";
     public const string ShiftClosed = "shift-closed";
+    public const string LineHasActiveShifts = "line-has-active-shifts";
 
     public static ProblemDetails For(ShiftRuleException exception)
     {
@@ -24,6 +25,7 @@ internal static class ShiftProblems
             ShiftRule.BusInShift => (StatusCodes.Status409Conflict, BusInShift, "El bus ya está en turno"),
             ShiftRule.NoPublishedRoute => (StatusCodes.Status422UnprocessableEntity, NoPublishedRoute, "Sin ruta publicada"),
             ShiftRule.ShiftClosed => (StatusCodes.Status409Conflict, ShiftClosed, "Turno terminado"),
+            ShiftRule.LineHasActiveShifts => (StatusCodes.Status409Conflict, LineHasActiveShifts, "La línea tiene turnos activos"),
             _ => throw new ArgumentOutOfRangeException(nameof(exception), exception.Rule, null),
         };
 

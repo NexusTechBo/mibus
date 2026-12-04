@@ -13,6 +13,7 @@ public sealed class DriverService(
     IAppDbContext db,
     IPasswordHasher passwordHasher,
     ICurrentUser currentUser,
+    IRowLocks rowLocks,
     ShiftClosures shiftClosures,
     IActiveShiftCache shiftCache,
     TimeProvider timeProvider)
@@ -98,6 +99,8 @@ public sealed class DriverService(
 
     public async Task<DriverDetailResponse?> UpdateAsync(Guid id, UpdateDriverRequest request, CancellationToken cancellationToken)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await rowLocks.LockDriverAsync(id, cancellationToken);
         var driver = await db.Drivers.SingleOrDefaultAsync(d => d.Id == id, cancellationToken);
         if (driver is null)
         {
@@ -134,6 +137,7 @@ public sealed class DriverService(
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         if (closedShift)
         {
             shiftCache.Invalidate(driver.Id);

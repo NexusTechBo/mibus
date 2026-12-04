@@ -396,6 +396,57 @@ internal static class RowLevelSecurityMigrationExtensions
     public static void DropZoneOverlapTrigger(this MigrationBuilder migrationBuilder) =>
         migrationBuilder.Sql("DROP FUNCTION IF EXISTS zones_prevent_overlap();");
 
+    public static void CreateOpenTripRequiresActiveShiftTriggers(this MigrationBuilder migrationBuilder, string sqlState)
+    {
+        migrationBuilder.Sql($$"""
+            CREATE FUNCTION trips_require_active_shift() RETURNS trigger
+            LANGUAGE plpgsql
+            AS $$
+            DECLARE
+                shift_status text;
+            BEGIN
+                IF NEW.ended_at IS NULL THEN
+                    SELECT s.status INTO shift_status FROM shifts s WHERE s.id = NEW.shift_id FOR SHARE;
+                    IF shift_status IS DISTINCT FROM 'Active' THEN
+                        RAISE EXCEPTION 'El turno % ya terminó: no puede tener una vuelta en curso.', NEW.shift_id
+                            USING ERRCODE = '{{sqlState}}', TABLE = TG_TABLE_NAME;
+                    END IF;
+                END IF;
+                RETURN NULL;
+            END
+            $$;
+            """);
+        migrationBuilder.Sql("""
+            CREATE CONSTRAINT TRIGGER trips_require_active_shift AFTER INSERT OR UPDATE ON trips
+            DEFERRABLE INITIALLY DEFERRED
+            FOR EACH ROW EXECUTE FUNCTION trips_require_active_shift();
+            """);
+        migrationBuilder.Sql($$"""
+            CREATE FUNCTION shifts_close_open_trips_first() RETURNS trigger
+            LANGUAGE plpgsql
+            AS $$
+            BEGIN
+                IF NEW.status <> 'Active' AND EXISTS (SELECT 1 FROM trips t WHERE t.shift_id = NEW.id AND t.ended_at IS NULL) THEN
+                    RAISE EXCEPTION 'El turno % terminó con una vuelta en curso.', NEW.id
+                        USING ERRCODE = '{{sqlState}}', TABLE = TG_TABLE_NAME;
+                END IF;
+                RETURN NULL;
+            END
+            $$;
+            """);
+        migrationBuilder.Sql("""
+            CREATE CONSTRAINT TRIGGER shifts_close_open_trips_first AFTER UPDATE OF status ON shifts
+            DEFERRABLE INITIALLY DEFERRED
+            FOR EACH ROW EXECUTE FUNCTION shifts_close_open_trips_first();
+            """);
+    }
+
+    public static void DropOpenTripRequiresActiveShiftTriggers(this MigrationBuilder migrationBuilder)
+    {
+        migrationBuilder.Sql("DROP FUNCTION IF EXISTS shifts_close_open_trips_first();");
+        migrationBuilder.Sql("DROP FUNCTION IF EXISTS trips_require_active_shift();");
+    }
+
     private static void ForceRls(this MigrationBuilder migrationBuilder, string table)
     {
         migrationBuilder.Sql($"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY;");

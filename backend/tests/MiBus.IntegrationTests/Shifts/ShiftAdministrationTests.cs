@@ -21,7 +21,7 @@ public sealed class ShiftAdministrationTests(PostgresFixture database)
         await using var api = new IdentityApiFactory(database);
         using var client = api.CreateApiClient();
         var fleet = await database.CreateFleetAsync(_ct);
-        var busId = await database.AddBusAsync(fleet, _ct, internalNumber: "7");
+        var busId = await database.AddBusAsync(fleet, _ct, internalNumber: "Q7");
         var driver = await database.AddDriverAsync(fleet.TenantId, _ct);
         var other = await api.StartDrivingAsync(client, _ct, fleet: fleet);
         var operatorUser = await api.SignInAsAsync(client, fleet.TenantId, "TenantOperator", _ct);
@@ -37,7 +37,7 @@ public sealed class ShiftAdministrationTests(PostgresFixture database)
         var assignment = await client.GetWithAsync("/driver/me/assignment", _ct, bearer: api.TokenFor(driver));
         var active = await GetAsync<PagedResult<ShiftSummaryResponse>>(client, operatorUser, "/admin/shifts?status=Active");
         var byDriver = await GetAsync<PagedResult<ShiftSummaryResponse>>(client, operatorUser, $"/admin/shifts?driverId={driver.Id}");
-        var byNumber = await GetAsync<PagedResult<ShiftSummaryResponse>>(client, operatorUser, "/admin/shifts?q=7");
+        var byNumber = await GetAsync<PagedResult<ShiftSummaryResponse>>(client, operatorUser, "/admin/shifts?q=q7");
         api.Clock.Advance(TimeSpan.FromMinutes(10));
         var closed = await PostAsync<ShiftDetailResponse>(client, operatorUser, $"/admin/shifts/{shift.Id}/force-close", new { note = "Bus con falla mecánica" });
         using var closedAgain = await client.PostAsAsync($"/admin/shifts/{shift.Id}/force-close", operatorUser, _ct, new { });

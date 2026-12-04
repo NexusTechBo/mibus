@@ -12,50 +12,18 @@ namespace MiBus.Application.Shifts;
 
 public sealed record ShiftOpening(Guid DriverId, Guid BusId, Direction Direction, bool Takeover, Guid? OpenedByUserId);
 
-public sealed class ShiftStarter(IAppDbContext db, IActiveShiftCache cache, TimeProvider timeProvider)
+public sealed class ShiftStarter(IAppDbContext db, IRowLocks rowLocks, IActiveShiftCache cache, TimeProvider timeProvider)
 {
     public async Task<Guid> StartAsync(ShiftOpening opening, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(opening);
-        var driver = await db.Drivers.AsNoTracking()
-            .Where(d => d.Id == opening.DriverId)
-            .Select(d => new { d.Status, d.LicenseExpiresOn })
-            .SingleOrDefaultAsync(cancellationToken)
-            ?? throw RequestErrors.Invalid("driverId", "El chofer no existe.");
-        if (driver.Status != DriverStatus.Active)
-        {
-            throw ShiftRuleException.DriverSuspended();
-        }
-
-        if (Driver.IsLicenseExpired(driver.LicenseExpiresOn, BoliviaTime.Today(timeProvider)))
-        {
-            throw ShiftRuleException.LicenseExpired(driver.LicenseExpiresOn);
-        }
-
+        await EnsureDriverCanStartAsync(opening.DriverId, cancellationToken);
         if (await ShiftQueries.ActiveShiftOfDriverAsync(db, opening.DriverId, cancellationToken) is { } activeShiftId)
         {
             throw ShiftRuleException.DriverInShift(activeShiftId);
         }
 
-        var bus = await (
-                from b in db.Buses.AsNoTracking()
-                join line in db.Lines on b.LineId equals line.Id
-                where b.Id == opening.BusId
-                select new { b.Id, b.LineId, b.Status, b.InternalNumber, LineActive = line.Active })
-            .SingleOrDefaultAsync(cancellationToken)
-            ?? throw RequestErrors.Invalid("busId", "El bus no existe.");
-        if (bus.Status != BusStatus.Active)
-        {
-            throw ShiftRuleException.BusUnavailable(bus.Status == BusStatus.Workshop
-                ? $"El bus {bus.InternalNumber} está en taller."
-                : $"El bus {bus.InternalNumber} está dado de baja.");
-        }
-
-        if (!bus.LineActive)
-        {
-            throw ShiftRuleException.BusUnavailable($"La línea del bus {bus.InternalNumber} está inactiva.");
-        }
-
+        var bus = await EnsureBusCanStartAsync(opening.BusId, cancellationToken);
         var routeId = await ShiftQueries.PublishedRouteAsync(db, bus.LineId, opening.Direction, cancellationToken)
             ?? throw ShiftRuleException.NoPublishedRoute(opening.Direction);
 
@@ -66,6 +34,20 @@ public sealed class ShiftStarter(IAppDbContext db, IActiveShiftCache cache, Time
         {
             try
             {
+                await rowLocks.ShareDriverAsync(opening.DriverId, cancellationToken);
+                await rowLocks.ShareBusAsync(bus.Id, cancellationToken);
+                await rowLocks.ShareLineAsync(bus.LineId, cancellationToken);
+                await EnsureDriverCanStartAsync(opening.DriverId, cancellationToken);
+                var locked = await EnsureBusCanStartAsync(opening.BusId, cancellationToken);
+                if (locked.LineId != bus.LineId)
+                {
+                    await rowLocks.ShareLineAsync(locked.LineId, cancellationToken);
+                    routeId = await ShiftQueries.PublishedRouteAsync(db, locked.LineId, opening.Direction, cancellationToken)
+                        ?? throw ShiftRuleException.NoPublishedRoute(opening.Direction);
+                }
+
+                bus = locked;
+
                 var current = await db.Shifts
                     .Include(s => s.Trips)
                     .SingleOrDefaultAsync(s => s.BusId == bus.Id && s.Status == ShiftStatus.Active, cancellationToken);
@@ -73,7 +55,7 @@ public sealed class ShiftStarter(IAppDbContext db, IActiveShiftCache cache, Time
                 {
                     if (!opening.Takeover)
                     {
-                        throw await BusInShiftAsync(current.Id, current.DriverId, bus.InternalNumber, cancellationToken);
+                        throw (await ShiftQueries.BusInShiftAsync(db, bus.Id, bus.InternalNumber, cancellationToken))!;
                     }
 
                     current.Replace(now, opening.OpenedByUserId);
@@ -100,7 +82,7 @@ public sealed class ShiftStarter(IAppDbContext db, IActiveShiftCache cache, Time
                 await db.SaveChangesAsync(cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
             }
-            catch (DbUpdateException error) when (error is not DbUpdateConcurrencyException)
+            catch (DbUpdateException)
             {
                 await transaction.RollbackAsync(CancellationToken.None);
                 var explained = await ExplainConflictAsync(opening.DriverId, bus.Id, bus.InternalNumber, cancellationToken);
@@ -122,6 +104,45 @@ public sealed class ShiftStarter(IAppDbContext db, IActiveShiftCache cache, Time
         return shift.Id;
     }
 
+    private async Task EnsureDriverCanStartAsync(Guid driverId, CancellationToken cancellationToken)
+    {
+        var driver = await db.Drivers.AsNoTracking()
+            .Where(d => d.Id == driverId)
+            .Select(d => new { d.Status, d.LicenseExpiresOn })
+            .SingleOrDefaultAsync(cancellationToken)
+            ?? throw RequestErrors.Invalid("driverId", "El chofer no existe.");
+        if (driver.Status != DriverStatus.Active)
+        {
+            throw ShiftRuleException.DriverSuspended();
+        }
+
+        if (Driver.IsLicenseExpired(driver.LicenseExpiresOn, BoliviaTime.Today(timeProvider)))
+        {
+            throw ShiftRuleException.LicenseExpired(driver.LicenseExpiresOn);
+        }
+    }
+
+    private async Task<StartingBus> EnsureBusCanStartAsync(Guid busId, CancellationToken cancellationToken)
+    {
+        var bus = await (
+                from b in db.Buses.AsNoTracking()
+                join line in db.Lines on b.LineId equals line.Id
+                where b.Id == busId
+                select new { b.Id, b.LineId, b.Status, b.InternalNumber, LineActive = line.Active })
+            .SingleOrDefaultAsync(cancellationToken)
+            ?? throw RequestErrors.Invalid("busId", "El bus no existe.");
+        if (bus.Status != BusStatus.Active)
+        {
+            throw ShiftRuleException.BusUnavailable(bus.Status == BusStatus.Workshop
+                ? $"El bus {bus.InternalNumber} está en taller."
+                : $"El bus {bus.InternalNumber} está dado de baja.");
+        }
+
+        return bus.LineActive
+            ? new StartingBus(bus.Id, bus.LineId, bus.InternalNumber)
+            : throw ShiftRuleException.BusUnavailable($"La línea del bus {bus.InternalNumber} está inactiva.");
+    }
+
     private static AuditLog Audit(ShiftOpening opening, string action, Guid shiftId, object data) =>
         opening.OpenedByUserId is { } userId
             ? AuditTrail.ByUser(userId, action, AuditEntities.Shift, shiftId, data)
@@ -131,32 +152,10 @@ public sealed class ShiftStarter(IAppDbContext db, IActiveShiftCache cache, Time
         Guid driverId,
         Guid busId,
         string internalNumber,
-        CancellationToken cancellationToken)
-    {
-        if (await ShiftQueries.ActiveShiftOfDriverAsync(db, driverId, cancellationToken) is { } driverShiftId)
-        {
-            return ShiftRuleException.DriverInShift(driverShiftId);
-        }
+        CancellationToken cancellationToken) =>
+        await ShiftQueries.ActiveShiftOfDriverAsync(db, driverId, cancellationToken) is { } driverShiftId
+            ? ShiftRuleException.DriverInShift(driverShiftId)
+            : await ShiftQueries.BusInShiftAsync(db, busId, internalNumber, cancellationToken);
 
-        var busShift = await db.Shifts.AsNoTracking()
-            .Where(s => s.BusId == busId && s.Status == ShiftStatus.Active)
-            .Select(s => new { s.Id, s.DriverId })
-            .FirstOrDefaultAsync(cancellationToken);
-        return busShift is null
-            ? null
-            : await BusInShiftAsync(busShift.Id, busShift.DriverId, internalNumber, cancellationToken);
-    }
-
-    private async Task<ShiftRuleException> BusInShiftAsync(
-        Guid shiftId,
-        Guid driverId,
-        string internalNumber,
-        CancellationToken cancellationToken)
-    {
-        var driverName = await db.Drivers.AsNoTracking()
-            .Where(d => d.Id == driverId)
-            .Select(d => d.FullName)
-            .SingleAsync(cancellationToken);
-        return ShiftRuleException.BusInShift(shiftId, internalNumber, driverName);
-    }
+    private sealed record StartingBus(Guid Id, Guid LineId, string InternalNumber);
 }

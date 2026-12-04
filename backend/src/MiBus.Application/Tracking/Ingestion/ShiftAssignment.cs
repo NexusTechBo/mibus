@@ -16,6 +16,8 @@ public sealed record ShiftAssignment(
 {
     public static readonly TimeSpan EarlyTolerance = TimeSpan.FromMinutes(1);
 
+    public static readonly TimeSpan LateTolerance = TimeSpan.FromSeconds(10);
+
     public static readonly TimeSpan ClosedGrace = TimeSpan.FromMinutes(30);
 
     public bool IsActive => EndedAt is null;
@@ -24,7 +26,7 @@ public sealed record ShiftAssignment(
 
     public ShiftTripWindow? TripAt(DateTimeOffset recordedAt)
     {
-        if (Trips.Count == 0 || recordedAt < StartedAt - EarlyTolerance || recordedAt > EndedAt)
+        if (Trips.Count == 0 || recordedAt < StartedAt - EarlyTolerance || recordedAt > EndedAt + LateTolerance)
         {
             return null;
         }

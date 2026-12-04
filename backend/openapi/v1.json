@@ -1040,7 +1040,7 @@
           "DriverShifts"
         ],
         "summary": "Resumen y turnos del chofer en el período",
-        "description": "period: Today (por defecto), Week (desde el lunes) o Month (desde el día 1), en fecha de Bolivia. Totales de turnos, vueltas y minutos; distanceKm es null mientras no se calcule la distancia. Lista paginada.",
+        "description": "period: Today (por defecto), Week (desde el lunes) o Month (desde el día 1), en fecha de Bolivia; se escribe tal cual (otro valor, en minúsculas o numérico, responde 400). Totales de turnos, vueltas y minutos; distanceKm es null mientras no se calcule la distancia. Lista paginada.",
         "operationId": "ListDriverShifts",
         "parameters": [
           {
@@ -6159,7 +6159,7 @@
           },
           "inShift": {
             "type": "boolean",
-            "description": "El bus tiene un turno activo de otro chofer."
+            "description": "El bus tiene un turno activo (también cuando es el turno del propio chofer)."
           }
         }
       },

@@ -5,7 +5,7 @@ export interface DriverBusOptionResponse {
   id: string;
 
   /**
-   * El bus tiene un turno activo de otro chofer.
+   * El bus tiene un turno activo (también cuando es el turno del propio chofer).
    */
   inShift: boolean;
   internalNumber: string;
