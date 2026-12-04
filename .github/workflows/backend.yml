@@ -36,6 +36,5 @@ jobs:
       - name: Format
         run: dotnet format MiBus.slnx --verify-no-changes --no-restore
 
-      # Las pruebas de integración usan Testcontainers con el Docker del runner.
       - name: Test
         run: dotnet test MiBus.slnx -c Release --no-build

@@ -1,18 +1,13 @@
-# Servicios de desarrollo local de MiBus: PostgreSQL + PostGIS y Redis.
-# Uso: cp infra/.env.example infra/.env && docker compose -f infra/docker-compose.yml up -d
 name: mibus
 
 services:
   postgres:
-    # Mantener sincronizada con PostgisImage.Name en
-    # backend/tests/MiBus.IntegrationTests/Database/PostgisImage.cs (Testcontainers).
     image: postgis/postgis:18-3.6
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?Definir POSTGRES_USER en infra/.env}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Definir POSTGRES_PASSWORD en infra/.env}
       POSTGRES_DB: ${POSTGRES_DB:-mibus}
-      # Los lee postgres/init/01-roles.sh para crear los roles de la aplicación.
       MIBUS_APP_PASSWORD: ${MIBUS_APP_PASSWORD:?Definir MIBUS_APP_PASSWORD en infra/.env}
       MIBUS_MIGRATOR_PASSWORD: ${MIBUS_MIGRATOR_PASSWORD:?Definir MIBUS_MIGRATOR_PASSWORD en infra/.env}
       MIBUS_PLATFORM_PASSWORD: ${MIBUS_PLATFORM_PASSWORD:?Definir MIBUS_PLATFORM_PASSWORD en infra/.env}
@@ -21,7 +16,6 @@ services:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - mibus-pgdata:/var/lib/postgresql
-      # Los scripts de init solo corren cuando el volumen está vacío (primer arranque).
       - ./postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
@@ -31,7 +25,6 @@ services:
       start_period: 10s
 
   redis:
-    # Estado vivo y backplane de SignalR: efímero a propósito, sin persistencia ni volumen.
     image: redis:8.12.0-alpine
     restart: unless-stopped
     command: ["redis-server", "--save", "", "--appendonly", "no"]

@@ -1,17 +1,4 @@
 #!/usr/bin/env bash
-# Crea los roles de MiBus. Ninguno es superusuario ni tiene BYPASSRLS:
-#   - mibus_app:      API y Worker. Solo USAGE en el schema; RLS filtra por app.tenant_id.
-#   - mibus_migrator: aplica las migraciones y es dueño de las tablas (FORCE ROW
-#                     LEVEL SECURITY hace que RLS le aplique igual).
-#   - mibus_platform: código de plataforma (login, gestión de tenants). Solo tiene
-#                     las políticas y grants que la migración le da explícitamente.
-#   - mibus_public:   endpoints públicos (/public/*). Solo SELECT de columnas
-#                     públicas y políticas FOR SELECT que la migración le da;
-#                     máximo 50 conexiones, statement_timeout de 2 s y sin TEMP
-#                     (TEMP se quita a PUBLIC y se devuelve a los demás roles).
-#
-# Se ejecuta solo en el primer arranque (volumen vacío), como POSTGRES_USER.
-# Es un .sh y no un .sql porque necesita leer las contraseñas del entorno.
 set -eo pipefail
 
 : "${MIBUS_APP_PASSWORD:?MIBUS_APP_PASSWORD no está definida}"
