@@ -88,7 +88,7 @@ public sealed class ShiftAdministrationTests(PostgresFixture database)
 
         Assert.Equal(HttpStatusCode.OK, suspended.StatusCode);
         Assert.Equal((ShiftStatus.ForceClosed, "Chofer suspendido por la central."), (shift.Status, shift.CloseNote));
-        Assert.Equal(new(1, 0, 0, 2), after);
+        Assert.Equal(new(1, 0, 0, 2), after with { Neighbors = null });
         Assert.False(receiver.HasPending);
         Assert.Contains(await database.AuditAsync(driving.Shift.Id, _ct), row => row.Action == "shift.force_closed");
     }

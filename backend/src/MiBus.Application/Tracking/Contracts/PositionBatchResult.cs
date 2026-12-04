@@ -1,3 +1,3 @@
 namespace MiBus.Application.Tracking.Contracts;
 
-public sealed record PositionBatchResult(int Accepted, int Duplicates, int Rejected, long LastSeq);
+public sealed record PositionBatchResult(int Accepted, int Duplicates, int Rejected, long LastSeq, BusNeighbors? Neighbors = null);

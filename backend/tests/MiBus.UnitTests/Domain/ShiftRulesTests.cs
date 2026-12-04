@@ -179,6 +179,51 @@ public sealed class ShiftRulesTests
         Assert.Equal(new DateTimeOffset(2026, 12, 3, 4, 0, 0, TimeSpan.Zero), BoliviaTime.StartOfDay(new DateOnly(2026, 12, 3)));
     }
 
+    [Fact]
+    public void AutoClose_ClosesWithoutUserAndClosesTheOpenTrip()
+    {
+        var shift = Start();
+        shift.SwitchDirection(Direction.Inbound, InboundRoute, Now.AddMinutes(30));
+
+        var closed = shift.AutoClose(Now.AddMinutes(50), "  Cerrado automáticamente: sin posiciones durante 60 min.  ");
+
+        Assert.True(closed);
+        Assert.Equal(ShiftStatus.AutoClosed, shift.Status);
+        Assert.Equal(Now.AddMinutes(50), shift.EndedAt);
+        Assert.Null(shift.ClosedByUserId);
+        Assert.Equal("Cerrado automáticamente: sin posiciones durante 60 min.", shift.CloseNote);
+        Assert.All(shift.Trips, trip => Assert.NotNull(trip.EndedAt));
+        Assert.Equal(Now.AddMinutes(50), shift.Trips[^1].EndedAt);
+        Assert.Null(shift.CurrentTrip);
+    }
+
+    [Fact]
+    public void AutoClose_BeforeTheStart_EndsAtTheStart()
+    {
+        var shift = Start();
+
+        Assert.True(shift.AutoClose(Now.AddHours(-2), "Sin señal."));
+
+        Assert.Equal(Now, shift.EndedAt);
+        Assert.Equal(Now, shift.Trips[0].EndedAt);
+    }
+
+    [Fact]
+    public void AutoClose_IsIdempotentAndDoesNotOverrideAnotherClosure()
+    {
+        var shift = Start();
+        shift.End(Now.AddMinutes(10));
+
+        var closed = shift.AutoClose(Now.AddMinutes(20), "Corte diario.");
+
+        Assert.False(closed);
+        Assert.Equal((ShiftStatus.Ended, Now.AddMinutes(10), (string?)null), (shift.Status, shift.EndedAt, shift.CloseNote));
+        var auto = Start();
+        Assert.True(auto.AutoClose(Now.AddMinutes(5), "Corte diario."));
+        Assert.False(auto.AutoClose(Now.AddMinutes(6), "Corte diario."));
+        Assert.Equal(Now.AddMinutes(5), auto.EndedAt);
+    }
+
     private static Shift Start(Direction direction = Direction.Outbound, Guid? routeId = null) =>
         Shift.Start(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), direction, routeId ?? OutboundRoute, Now);
 

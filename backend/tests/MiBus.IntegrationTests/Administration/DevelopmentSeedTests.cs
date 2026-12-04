@@ -233,6 +233,7 @@ public sealed partial class DevelopmentSeedTests(PostgresFixture database)
         builder.Services.AddGeography();
         builder.Services.AddCentralAdministration();
         builder.Services.AddTracking(builder.Environment, builder.Configuration);
+        builder.Services.AddPublicInformation();
         builder.Services.AddIdentityInfrastructure();
         builder.Services.Configure<TotpEncryptionOptions>(options => options.TotpEncryptionKey = TestKeys.TotpEncryptionKey);
         builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();

@@ -161,7 +161,7 @@ public sealed class TrackingHardeningTests(PostgresFixture database)
 
         var result = await api.SendAsync(driving.Token, batch, _ct);
 
-        Assert.Equal(new(1, 0, 0, 3), result);
+        Assert.Equal(new(1, 0, 0, 3), result with { Neighbors = null });
     }
 
     [Fact]
@@ -175,53 +175,6 @@ public sealed class TrackingHardeningTests(PostgresFixture database)
 
         Assert.Equal(["Bearer"], schemes.Select(scheme => scheme.Name));
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-    }
-
-    [Theory]
-    [InlineData("Cf-Connecting-Ip", "190.129.1.10")]
-    [InlineData("X-Forwarded-For", "190.129.1.10")]
-    [InlineData("Forwarded", "for=190.129.1.10")]
-    public async Task Poc_WithProxyHeaders_Returns404(string header, string value)
-    {
-        await using var api = new IdentityApiFactory(database);
-        using var client = api.CreateClient();
-
-        foreach (var path in new[] { "/poc/stats", "/poc/positions.csv" })
-        {
-            using var request = new HttpRequestMessage(HttpMethod.Get, path);
-            request.Headers.TryAddWithoutValidation(header, value);
-            using var response = await client.SendAsync(request, _ct);
-            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-        }
-
-        using var direct = await client.GetAsync("/poc/stats", _ct);
-        Assert.Equal(HttpStatusCode.OK, direct.StatusCode);
-    }
-
-    [Fact]
-    public async Task Poc_FromNonLoopbackAddress_Returns404()
-    {
-        await using var api = new IdentityApiFactory(database, configureServices: services =>
-            services.AddSingleton<IStartupFilter>(new RemoteIpStartupFilter(IPAddress.Parse("192.168.1.50"))));
-        using var client = api.CreateClient();
-
-        using var stats = await client.GetAsync("/poc/stats", _ct);
-        using var csv = await client.GetAsync("/poc/positions.csv", _ct);
-
-        Assert.Equal(HttpStatusCode.NotFound, stats.StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, csv.StatusCode);
-    }
-
-    [Fact]
-    public async Task Poc_FromIpv6Loopback_Returns200()
-    {
-        await using var api = new IdentityApiFactory(database, configureServices: services =>
-            services.AddSingleton<IStartupFilter>(new RemoteIpStartupFilter(IPAddress.IPv6Loopback)));
-        using var client = api.CreateClient();
-
-        using var stats = await client.GetAsync("/poc/stats", _ct);
-
-        Assert.Equal(HttpStatusCode.OK, stats.StatusCode);
     }
 
     private async Task AssertOnlySentinelIsBroadcastAsync(IdentityApiFactory api, OnShift driving, BusMovedReceiver receiver)

@@ -14,6 +14,9 @@ import { findPublicLines } from '../fn/public/find-public-lines';
 import { FindPublicLines$Params } from '../fn/public/find-public-lines';
 import { getPublicLine } from '../fn/public/get-public-line';
 import { GetPublicLine$Params } from '../fn/public/get-public-line';
+import { getPublicLineEta } from '../fn/public/get-public-line-eta';
+import { GetPublicLineEta$Params } from '../fn/public/get-public-line-eta';
+import { LineEtaResponse } from '../models/line-eta-response';
 import { listPublicLineBuses } from '../fn/public/list-public-line-buses';
 import { ListPublicLineBuses$Params } from '../fn/public/list-public-line-buses';
 import { PublicFareQuoteResponse } from '../models/public-fare-quote-response';
@@ -166,6 +169,41 @@ export class PublicService extends BaseService {
     const resp = this.listPublicLineBuses$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<Array<PublicLiveBusResponse>>): Array<PublicLiveBusResponse> => r.body)
+    );
+  }
+
+  /** Path part for operation `getPublicLineEta()` */
+  static readonly GetPublicLineEtaPath = '/public/lines/{id}/eta';
+
+  /**
+   * Estima cuánto tardan en llegar los buses que vienen hacia el pasajero.
+   *
+   * Anónimo. dir (Outbound o Inbound), lat y lng obligatorios, dentro del área de servicio. Proyecta al pasajero sobre la ruta y devuelve hasta 5 buses que vienen detrás de él (reportaron en los últimos 2 min y no están a más de 300 m de la ruta), con la distancia por la ruta y el tiempo estimado con su velocidad promedio reciente (entre 10 y 60 km/h). Sin buses en servicio devuelve buses vacío y los datos de la ruta en null. 404 si la línea no es pública; 503 live-unavailable con Retry-After si la ubicación en vivo no está disponible. Cache-Control: no-store.
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getPublicLineEta()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getPublicLineEta$Response(params: GetPublicLineEta$Params, context?: HttpContext): Observable<StrictHttpResponse<LineEtaResponse>> {
+    const obs = getPublicLineEta(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Estima cuánto tardan en llegar los buses que vienen hacia el pasajero.
+   *
+   * Anónimo. dir (Outbound o Inbound), lat y lng obligatorios, dentro del área de servicio. Proyecta al pasajero sobre la ruta y devuelve hasta 5 buses que vienen detrás de él (reportaron en los últimos 2 min y no están a más de 300 m de la ruta), con la distancia por la ruta y el tiempo estimado con su velocidad promedio reciente (entre 10 y 60 km/h). Sin buses en servicio devuelve buses vacío y los datos de la ruta en null. 404 si la línea no es pública; 503 live-unavailable con Retry-After si la ubicación en vivo no está disponible. Cache-Control: no-store.
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getPublicLineEta$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getPublicLineEta(params: GetPublicLineEta$Params, context?: HttpContext): Observable<LineEtaResponse> {
+    const resp = this.getPublicLineEta$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<LineEtaResponse>): LineEtaResponse => r.body)
     );
   }
 

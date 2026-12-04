@@ -19,7 +19,7 @@ public sealed class DatabaseCatalogTests(PostgresFixture database)
                            WHERE p.schemaname = 'public' AND p.tablename = c.relname AND 'mibus_app' = ANY (p.roles))
             FROM pg_class c
             JOIN pg_namespace n ON n.oid = c.relnamespace
-            WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
+            WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relispartition
               AND NOT (c.relname = ANY (@platform_only))
               AND (c.relname = 'tenants'
                    OR EXISTS (SELECT 1 FROM pg_attribute a
@@ -42,7 +42,7 @@ public sealed class DatabaseCatalogTests(PostgresFixture database)
             new HashSet<string>
             {
                 "tenants", "lines", "users", "owners", "buses", "drivers", "audit_logs", "routes", "route_landmarks",
-                "zones", "fare_tables", "fare_categories", "fare_rules", "shifts", "trips", "occupancy_reports",
+                "zones", "fare_tables", "fare_categories", "fare_rules", "shifts", "trips", "occupancy_reports", "positions",
             },
             tables.ToHashSet());
     }
@@ -84,7 +84,7 @@ public sealed class DatabaseCatalogTests(PostgresFixture database)
     }
 
     [Theory]
-    [InlineData("refresh_tokens", "SELECT,INSERT", "DELETE,TRUNCATE,REFERENCES,TRIGGER", "replaced_by_id,revoked_at,rotated_at")]
+    [InlineData("refresh_tokens", "SELECT,INSERT,DELETE", "TRUNCATE,REFERENCES,TRIGGER", "replaced_by_id,revoked_at,rotated_at")]
     [InlineData("user_recovery_codes", "SELECT,INSERT,DELETE", "TRUNCATE,REFERENCES,TRIGGER", "used_at")]
     public async Task PlatformOnlyTables_GrantExactlyTheNeededPrivileges(
         string table,
@@ -246,11 +246,11 @@ public sealed class DatabaseCatalogTests(PostgresFixture database)
               AND c.relname IN ('tenants', 'lines', 'users', 'owners', 'buses', 'drivers', 'audit_logs',
                                 'refresh_tokens', 'user_recovery_codes', 'routes', 'route_landmarks',
                                 'zones', 'fare_tables', 'fare_categories', 'fare_rules',
-                                'shifts', 'trips', 'occupancy_reports')
+                                'shifts', 'trips', 'occupancy_reports', 'positions')
               AND pg_get_userbyid(c.relowner) = 'mibus_migrator'
             """);
 
-        Assert.Equal(18L, await command.ExecuteScalarAsync(_ct));
+        Assert.Equal(19L, await command.ExecuteScalarAsync(_ct));
     }
 
     [Fact]

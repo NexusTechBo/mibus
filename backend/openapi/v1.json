@@ -5995,6 +5995,95 @@
           }
         }
       }
+    },
+    "/public/lines/{id}/eta": {
+      "get": {
+        "tags": [
+          "Public"
+        ],
+        "summary": "Estima cuánto tardan en llegar los buses que vienen hacia el pasajero",
+        "description": "Anónimo. dir (Outbound o Inbound), lat y lng obligatorios, dentro del área de servicio. Proyecta al pasajero sobre la ruta y devuelve hasta 5 buses que vienen detrás de él (reportaron en los últimos 2 min y no están a más de 300 m de la ruta), con la distancia por la ruta y el tiempo estimado con su velocidad promedio reciente (entre 10 y 60 km/h). Sin buses en servicio devuelve buses vacío y los datos de la ruta en null. 404 si la línea no es pública; 503 live-unavailable con Retry-After si la ubicación en vivo no está disponible. Cache-Control: no-store.",
+        "operationId": "GetPublicLineEta",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "dir",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/Direction"
+            }
+          },
+          {
+            "name": "lat",
+            "in": "query",
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "lng",
+            "in": "query",
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LineEtaResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6149,6 +6238,139 @@
             "description": "La licencia ya venció (fecha de Bolivia): no se puede iniciar turno."
           }
         }
+      },
+      "BusEtaResponse": {
+        "required": [
+          "busId",
+          "internalNumber",
+          "plate",
+          "routeId",
+          "progressM",
+          "distanceM",
+          "etaSeconds",
+          "speedKmhUsed",
+          "occupancy",
+          "recordedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "busId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "internalNumber": {
+            "type": "string"
+          },
+          "plate": {
+            "type": "string"
+          },
+          "routeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "progressM": {
+            "type": "integer",
+            "description": "Avance del bus sobre su ruta, en metros.",
+            "format": "int32"
+          },
+          "distanceM": {
+            "type": "integer",
+            "description": "Distancia por la ruta hasta el pasajero, en metros.",
+            "format": "int32"
+          },
+          "etaSeconds": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "speedKmhUsed": {
+            "type": "number",
+            "description": "Velocidad usada para el cálculo: la promedio reciente o la del GPS, entre 10 y 60 km/h.",
+            "format": "double"
+          },
+          "occupancy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OccupancyLevel"
+              },
+              {
+                "enum": [
+                  null
+                ]
+              }
+            ]
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "BusNeighbor": {
+        "required": [
+          "busId",
+          "internalNumber",
+          "gapM",
+          "gapMinutes"
+        ],
+        "type": "object",
+        "properties": {
+          "busId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "internalNumber": {
+            "type": "string"
+          },
+          "gapM": {
+            "type": "integer",
+            "description": "Distancia por la ruta, en metros.",
+            "format": "int32"
+          },
+          "gapMinutes": {
+            "type": "integer",
+            "description": "Minutos estimados entre los dos buses, redondeados hacia arriba.",
+            "format": "int32"
+          }
+        }
+      },
+      "BusNeighbors": {
+        "required": [
+          "ahead",
+          "behind",
+          "computedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "ahead": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BusNeighbor"
+              },
+              {
+                "enum": [
+                  null
+                ]
+              }
+            ]
+          },
+          "behind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BusNeighbor"
+              },
+              {
+                "enum": [
+                  null
+                ]
+              }
+            ]
+          },
+          "computedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "description": "Buses vecinos en la misma ruta y sentido: ahead es el que va adelante y behind el que viene atrás (null si no hay o no reportó en los últimos 2 min). gapMinutes es una estimación con la velocidad promedio reciente, entre 10 y 60 km/h."
       },
       "BusResponse": {
         "required": [
@@ -6481,6 +6703,18 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/DriverBusOptionResponse"
+              },
+              {
+                "enum": [
+                  null
+                ]
+              }
+            ]
+          },
+          "neighbors": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BusNeighbors"
               },
               {
                 "enum": [
@@ -7371,6 +7605,63 @@
             "type": "string"
           }
         }
+      },
+      "LineEtaResponse": {
+        "required": [
+          "lineId",
+          "direction",
+          "routeId",
+          "routeLengthM",
+          "passengerProgressM",
+          "distanceToRouteM",
+          "farFromRoute",
+          "computedAt",
+          "buses"
+        ],
+        "type": "object",
+        "properties": {
+          "lineId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "direction": {
+            "$ref": "#/components/schemas/Direction"
+          },
+          "routeId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "routeLengthM": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "passengerProgressM": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "distanceToRouteM": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "farFromRoute": {
+            "type": "boolean"
+          },
+          "computedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "buses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusEtaResponse"
+            }
+          }
+        },
+        "description": "Tiempo estimado de llegada de los buses que vienen hacia el pasajero. routeId, routeLengthM y passengerProgressM son de la ruta con más buses en servicio (null si no hay buses); passengerProgressM es la proyección del pasajero sobre esa ruta, distanceToRouteM su distancia a ella y farFromRoute es true si pasa de 500 m (el ETA se calcula igual). buses: como máximo 5, ordenados por etaSeconds."
       },
       "LineResponse": {
         "required": [

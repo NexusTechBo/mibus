@@ -33,7 +33,7 @@ public sealed class TrackingHubSendPositionsTests(PostgresFixture database)
             Batch(Position(1, now.AddSeconds(-6)), Position(1, now.AddSeconds(-6)), Position(2, now.AddSeconds(-1), lat: -17.5)),
             _ct);
 
-        Assert.Equal(new(2, 1, 0, 2), result);
+        Assert.Equal(new(2, 1, 0, 2), result with { Neighbors = null });
         var moved = await receiver.NextAsync();
         Assert.Equal((driving.BusId, driving.Fleet.LineId, Direction.Inbound), (moved.BusId, moved.LineId, moved.Direction));
         Assert.Equal(-17.5, moved.Lat);
@@ -49,7 +49,7 @@ public sealed class TrackingHubSendPositionsTests(PostgresFixture database)
         var result = await api.SendAsync(
             driving.Token, Batch(Position(1, api.Clock.Now.AddSeconds(-1), speedKmh: null, heading: null)), _ct);
 
-        Assert.Equal(new(1, 0, 0, 1), result);
+        Assert.Equal(new(1, 0, 0, 1), result with { Neighbors = null });
     }
 
     [Fact]
@@ -63,7 +63,7 @@ public sealed class TrackingHubSendPositionsTests(PostgresFixture database)
 
         var result = await driver.InvokeAsync<PositionBatchResult>("SendPositions", Batch(Position(9, api.Clock.Now.AddSeconds(-1))), _ct);
 
-        Assert.Equal(new(1, 0, 0, 9), result);
+        Assert.Equal(new(1, 0, 0, 9), result with { Neighbors = null });
     }
 
     [Fact]
@@ -78,7 +78,7 @@ public sealed class TrackingHubSendPositionsTests(PostgresFixture database)
 
         var result = await api.SendAsync(api.TokenFor(driving.Driver), Batch(positions), _ct);
 
-        Assert.Equal(new(500, 0, 0, 500), result);
+        Assert.Equal(new(500, 0, 0, 500), result with { Neighbors = null });
     }
 
     [Theory]
@@ -154,7 +154,7 @@ public sealed class TrackingHubSendPositionsTests(PostgresFixture database)
         var error = await Assert.ThrowsAsync<HubException>(() =>
             api.SendAsync(api.TokenFor(driving.Driver), Batch(Position(5, endedAt.AddSeconds(-2))), _ct));
 
-        Assert.Equal(new(2, 0, 2, 4), late);
+        Assert.Equal(new(2, 0, 2, 4), late with { Neighbors = null });
         Assert.False(receiver.HasPending);
         Assert.Empty(await receiver.JoinLineAsync(driving.Fleet.LineId, Direction.Outbound, _ct));
         Assert.Contains(NoActiveShiftMarker, error.Message, StringComparison.Ordinal);

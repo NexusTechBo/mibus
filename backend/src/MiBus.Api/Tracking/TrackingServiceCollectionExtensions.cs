@@ -3,11 +3,13 @@ using FluentValidation;
 using MiBus.Api.Auth;
 using MiBus.Application.Tracking;
 using MiBus.Application.Tracking.Contracts;
+using MiBus.Application.Tracking.Eta;
 using MiBus.Application.Tracking.Ingestion;
 using MiBus.Application.Tracking.Live;
+using MiBus.Application.Tracking.Neighbors;
 using MiBus.Application.Tracking.Projection;
+using MiBus.Infrastructure.Tracking.History;
 using MiBus.Infrastructure.Tracking.Live;
-using MiBus.Infrastructure.Tracking.Poc;
 using Microsoft.AspNetCore.SignalR.StackExchangeRedis;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -35,8 +37,18 @@ internal static class TrackingServiceCollectionExtensions
             .BindConfiguration(ProjectionOptions.Section)
             .Validate(options => options.IsValid, $"{ProjectionOptions.Section} tiene valores inválidos.")
             .ValidateOnStart();
+        services.AddOptions<EtaOptions>()
+            .BindConfiguration(EtaOptions.Section)
+            .Validate(options => options.IsValid, $"{EtaOptions.Section} tiene valores inválidos.")
+            .ValidateOnStart();
+        services.AddOptions<NeighborOptions>()
+            .BindConfiguration(NeighborOptions.Section)
+            .Validate(options => options.IsValid, $"{NeighborOptions.Section} tiene valores inválidos.")
+            .ValidateOnStart();
         services.AddSingleton(provider => provider.GetRequiredService<IOptions<LiveBusOptions>>().Value);
         services.AddSingleton(provider => provider.GetRequiredService<IOptions<ProjectionOptions>>().Value);
+        services.AddSingleton(provider => provider.GetRequiredService<IOptions<EtaOptions>>().Value);
+        services.AddSingleton(provider => provider.GetRequiredService<IOptions<NeighborOptions>>().Value);
 
         var redis = services.AddLiveState();
         if (!environment.IsDevelopment() && !BuildTimeOpenApi.IsGeneratingDocument)
@@ -53,19 +65,15 @@ internal static class TrackingServiceCollectionExtensions
         services.AddSingleton<RouteProjectionCache>();
         services.AddSingleton<IRouteProjectionSource>(provider => provider.GetRequiredService<RouteProjectionCache>());
         services.AddSingleton<IShiftLiveEvents, ShiftLiveEvents>();
+        services.AddSingleton<INeighborService, NeighborService>();
         services.AddSingleton<IPositionIngestionService, PositionIngestionService>();
+        services.TryAddSingleton<IValidator<LineEtaQuery>, LineEtaQueryValidator>();
+        services.AddSingleton<EtaService>();
         services.AddScoped<AdminLiveService>();
-
-        if (environment.IsDevelopment())
-        {
-            services.AddSingleton(sp => new InMemoryPocStats(sp.GetRequiredService<TimeProvider>()));
-            services.AddSingleton<IPocStats>(sp => sp.GetRequiredService<InMemoryPocStats>());
-            services.AddSingleton<IPositionIngestionObserver>(sp => sp.GetRequiredService<InMemoryPocStats>());
-        }
-        else
-        {
-            services.AddSingleton<IPositionIngestionObserver>(NullPositionIngestionObserver.Instance);
-        }
+        services.AddPositionHistoryWriter();
+        services.AddPositionHistoryStatusPublisher();
+        services.AddSingleton<IShiftStatusReader, ShiftStatusReader>();
+        services.AddLiveEventSubscriber();
 
         var signalR = services.AddSignalR()
             .AddJsonProtocol(options =>

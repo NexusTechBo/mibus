@@ -6,6 +6,7 @@ import 'package:retrofit/retrofit.dart'
     show RestApi, Extras, CancelRequest, GET, ParseErrorLogger, Path, Query;
 
 import '../driver_shifts/models/direction.dart' as models show Direction;
+import 'models/line_eta_response.dart' as models show LineEtaResponse;
 import 'models/public_fare_quote_response.dart' show PublicFareQuoteResponse;
 import 'models/public_line_detail_response.dart' show PublicLineDetailResponse;
 import 'models/public_line_summary_response.dart'
@@ -176,6 +177,43 @@ abstract class PublicClient {
           ),
         )
         .toList();
+  }
+
+  /// Estima cuánto tardan en llegar los buses que vienen hacia el pasajero
+  ///
+  /// Anónimo. dir (Outbound o Inbound), lat y lng obligatorios, dentro del área de servicio. Proyecta al pasajero sobre la ruta y devuelve hasta 5 buses que vienen detrás de él (reportaron en los últimos 2 min y no están a más de 300 m de la ruta), con la distancia por la ruta y el tiempo estimado con su velocidad promedio reciente (entre 10 y 60 km/h). Sin buses en servicio devuelve buses vacío y los datos de la ruta en null. 404 si la línea no es pública; 503 live-unavailable con Retry-After si la ubicación en vivo no está disponible. Cache-Control: no-store.
+  Future<models.LineEtaResponse> getPublicLineEta({
+    Map<String, Object?> extra = const {},
+    CancelToken? cancelToken,
+    Options? options,
+    required String id,
+    models.Direction? dir,
+    num? lat,
+    num? lng,
+  }) async {
+    if (const {'', '.', '..'}.contains(Uri.encodeComponent(id))) {
+      throw ArgumentError('Invalid path segment.');
+    }
+    final _options = (options ?? Options()).copyWith(
+      method: "GET",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      headers: {...?options?.headers, 'Accept': "application/json"},
+      validateStatus: (status) => status != null && (status == 200),
+    );
+    final response = await _transport.request<dynamic>(
+      "/public/lines/" + Uri.encodeComponent(id) + "/eta",
+      options: _options,
+      queryParameters: <String, Object?>{
+        if (dir != null) "dir": dir.toJson(),
+        if (lat != null) "lat": lat,
+        if (lng != null) "lng": lng,
+      },
+      cancelToken: cancelToken,
+    );
+    return models.LineEtaResponse.fromJson(
+      response.data as Map<String, Object?>,
+    );
   }
 }
 

@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\MiBus.Api\MiBus.Api.csproj" />
+    <ProjectReference Include="..\..\src\MiBus.Worker\MiBus.Worker.csproj" />
   </ItemGroup>
 
 </Project>

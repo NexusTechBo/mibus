@@ -28,6 +28,9 @@ DriverAssignmentResponse _$DriverAssignmentResponseFromJson(
         : DriverBusOptionResponse.fromJson(
             json['suggestedBus'] as Map<String, dynamic>,
           ),
+    neighbors: json['neighbors'] == null
+        ? null
+        : BusNeighbors.fromJson(json['neighbors'] as Map<String, dynamic>),
     additionalProperties:
         DriverAssignmentResponse._extras(json, 'additionalProperties') == null
         ? const {}
@@ -43,4 +46,5 @@ Map<String, dynamic> _$DriverAssignmentResponseToJson(
   'driver': instance.driver.toJson(),
   'activeShift': instance.activeShift?.toJson(),
   'suggestedBus': instance.suggestedBus?.toJson(),
+  'neighbors': ?instance.neighbors?.toJson(),
 };

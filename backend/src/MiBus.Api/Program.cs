@@ -90,6 +90,12 @@ if (SeedCommand.IsRequested(args))
     return;
 }
 
+if (LoadSeedCommand.IsRequested(args))
+{
+    Environment.ExitCode = await LoadSeedCommand.RunAsync(builder, args, Console.Out, Console.Error);
+    return;
+}
+
 if (DevDriverTokenCommand.IsRequested(args))
 {
     Environment.ExitCode = await DevDriverTokenCommand.RunAsync(builder, args, Console.Out, Console.Error);
@@ -121,11 +127,6 @@ app.MapDriverShiftEndpoints();
 app.MapAdministrationEndpoints();
 app.MapPublicEndpoints();
 app.MapHub<TrackingHub>(TrackingHub.Path, options => options.CloseOnAuthenticationExpiration = true);
-
-if (app.Environment.IsDevelopment())
-{
-    app.MapPocEndpoints();
-}
 
 app.Run();
 

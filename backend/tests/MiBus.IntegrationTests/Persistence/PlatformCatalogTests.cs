@@ -13,6 +13,7 @@ public sealed class PlatformCatalogTests(PostgresFixture database)
         "drivers|platform_select|SELECT|mibus_platform|true|",
         "drivers|platform_update|UPDATE|mibus_platform|true|true",
         "refresh_tokens|platform_all|ALL|mibus_platform|true|true",
+        "refresh_tokens|platform_purge_expired|DELETE|mibus_platform|(expires_at < (now() - '1 day'::interval))|",
         "tenants|platform_insert|INSERT|mibus_platform||((status)::text = 'Active'::text)",
         "tenants|platform_select|SELECT|mibus_platform|true|",
         "tenants|platform_update|UPDATE|mibus_platform|true|true",
@@ -49,12 +50,18 @@ public sealed class PlatformCatalogTests(PostgresFixture database)
     }
 
     [Fact]
-    public async Task AllPolicies_ArePermissive()
+    public async Task AllPolicies_ArePermissive_ExceptTheRefreshTokenPurgeLimit()
     {
         await using var command = database.Admin.CreateCommand(
-            "SELECT count(*) FROM pg_policies WHERE schemaname = 'public' AND permissive <> 'PERMISSIVE'");
+            "SELECT tablename || '.' || policyname FROM pg_policies WHERE schemaname = 'public' AND permissive <> 'PERMISSIVE'");
+        var restrictive = new List<string>();
+        await using var reader = await command.ExecuteReaderAsync(_ct);
+        while (await reader.ReadAsync(_ct))
+        {
+            restrictive.Add(reader.GetString(0));
+        }
 
-        Assert.Equal(0L, await command.ExecuteScalarAsync(_ct));
+        Assert.Equal(["refresh_tokens.platform_purge_expired"], restrictive);
     }
 
     [Theory]

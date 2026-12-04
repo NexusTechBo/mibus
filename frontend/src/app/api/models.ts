@@ -3,6 +3,9 @@
 
 export type { AdminLiveBusResponse } from './models/admin-live-bus-response';
 export type { AssignedDriverResponse } from './models/assigned-driver-response';
+export type { BusEtaResponse } from './models/bus-eta-response';
+export type { BusNeighbor } from './models/bus-neighbor';
+export type { BusNeighbors } from './models/bus-neighbors';
 export type { BusResponse } from './models/bus-response';
 export type { BusStatus } from './models/bus-status';
 export type { ChangePasswordRequest } from './models/change-password-request';
@@ -52,6 +55,7 @@ export type { GeoJsonPointType } from './models/geo-json-point-type';
 export type { GeoJsonPolygonType } from './models/geo-json-polygon-type';
 export type { HttpValidationProblemDetails } from './models/http-validation-problem-details';
 export type { InitialPasswordRequest } from './models/initial-password-request';
+export type { LineEtaResponse } from './models/line-eta-response';
 export type { LineResponse } from './models/line-response';
 export type { LineStringGeometry } from './models/line-string-geometry';
 export type { LineStringInput } from './models/line-string-input';

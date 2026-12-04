@@ -67,4 +67,5 @@ public static class AuditActions
     public const string ShiftCreatedByCentral = "shift.created_by_central";
     public const string ShiftForceClosed = "shift.force_closed";
     public const string ShiftTakenOver = "shift.taken_over";
+    public const string ShiftAutoClosed = "shift.auto_closed";
 }
