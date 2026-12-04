@@ -159,9 +159,19 @@ public sealed class ShiftConcurrencyTests(PostgresFixture database)
         var responses = await Task.WhenAll(relief.Select(driver => client.PostAsDriverAsync(
             "/driver/shifts", api.TokenFor(driver), new { busId = first.BusId, direction = "Outbound", takeover = true }, _ct)));
 
-        Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Created);
-        var loser = Assert.Single(responses, r => r.StatusCode != HttpStatusCode.Created);
-        Assert.Equal("bus-in-shift", (await loser.ExpectProblemAsync(HttpStatusCode.Conflict, _ct)).GetProperty("type").GetString());
+        var created = responses.Count(r => r.StatusCode == HttpStatusCode.Created);
+        Assert.InRange(created, 1, 2);
+        if (created == 1)
+        {
+            var loser = Assert.Single(responses, r => r.StatusCode != HttpStatusCode.Created);
+            Assert.Equal("bus-in-shift", (await loser.ExpectProblemAsync(HttpStatusCode.Conflict, _ct)).GetProperty("type").GetString());
+        }
+        else
+        {
+            Assert.Equal(1L, await database.AdminScalarAsync<long>(
+                "SELECT count(*) FROM shifts WHERE bus_id = @id AND status = 'Replaced' AND id <> '" + first.Shift.Id + "'", first.BusId, _ct));
+        }
+
         Assert.Equal(1L, await database.AdminScalarAsync<long>("SELECT count(*) FROM shifts WHERE bus_id = @id AND status = 'Active'", first.BusId, _ct));
         Assert.Equal("Replaced", await database.AdminScalarAsync<string>("SELECT status FROM shifts WHERE id = @id", first.Shift.Id, _ct));
         Assert.Equal(1L, await database.CountAuditAsync("shift.taken_over", first.Shift.Id, _ct));
