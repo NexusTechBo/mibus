@@ -1,5 +1,3 @@
-import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { HubConnection } from '@microsoft/signalr';
 import { API_BASE_URL } from '../../core/config/api-base-url';
@@ -25,37 +23,21 @@ describe('DevTracking', () => {
     connection = connectionJoining(async () => []);
     TestBed.configureTestingModule({
       providers: [
-        provideHttpClient(),
-        provideHttpClientTesting(),
         { provide: API_BASE_URL, useValue: 'http://api.test' },
         { provide: HUB_CONNECTION_FACTORY, useValue: () => connection },
       ],
     });
   });
 
-  async function renderWithStatsStatus(status: number): Promise<string> {
+  async function render(): Promise<string> {
     const fixture = TestBed.createComponent(DevTracking);
     TestBed.tick();
-    TestBed.inject(HttpTestingController)
-      .expectOne('http://api.test/poc/stats')
-      .flush(null, { status, statusText: 'x' });
     await new Promise((resolve) => setTimeout(resolve));
     await fixture.whenStable();
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     fixture.destroy();
     return text;
   }
-
-  it('avisa que las estadísticas solo están disponibles desde el servidor si responde 404', async () => {
-    const text = await renderWithStatsStatus(404);
-    expect(text).toContain('Estadísticas no disponibles: solo desde la máquina del servidor');
-    expect(text).not.toContain('No se pudo consultar');
-  });
-
-  it('muestra un error genérico ante otros fallos', async () => {
-    const text = await renderWithStatsStatus(500);
-    expect(text).toContain('No se pudo consultar las estadísticas');
-  });
 
   it('muestra interno, placa, avance, velocidad promedio y ocupación de cada bus', async () => {
     const snapshot: BusMoved = {
@@ -76,7 +58,7 @@ describe('DevTracking', () => {
     };
     connection = connectionJoining(async () => [snapshot]);
 
-    const text = await renderWithStatsStatus(404);
+    const text = await render();
 
     expect(text).toContain('9001XYZ');
     expect(text).toContain('40%');
@@ -84,12 +66,19 @@ describe('DevTracking', () => {
     expect(text).toContain('Lleno');
   });
 
+  it('no consulta estadísticas del servidor', async () => {
+    const text = await render();
+
+    expect(text).not.toContain('Estadísticas');
+    expect(text).toContain('Todavía no hay buses en la línea 105.');
+  });
+
   it('avisa que la línea no existe si JoinLine responde line-not-found', async () => {
     connection = connectionJoining(async () => {
       throw new Error('HubException: line-not-found: La línea no existe o no está disponible.');
     });
 
-    const text = await renderWithStatsStatus(404);
+    const text = await render();
 
     expect(text).toContain('La línea 105 no existe o no está disponible.');
     expect(text).toContain('Último error: La línea no existe o no está disponible.');

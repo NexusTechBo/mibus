@@ -86,58 +86,5 @@
         </tbody>
       </table>
     </section>
-
-    <section class="flex flex-col gap-3 rounded-2xl border border-[#DDE3E0] bg-white p-4">
-      <div class="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 class="text-base font-semibold">Estadísticas del servidor</h2>
-        <span class="text-xs text-[#5A6662]">
-          <code>GET {{ statsUrl }}</code> · cada 5 s
-          @if (stats.isLoading()) {
-            · actualizando…
-          }
-        </span>
-      </div>
-
-      @if (statsUnavailable()) {
-        <p class="rounded-lg bg-[#FCEFD2] px-3 py-2 text-sm text-[#7A4F00]">
-          Estadísticas no disponibles: solo desde la máquina del servidor.
-        </p>
-      } @else if (stats.error()) {
-        <p class="rounded-lg bg-[#FDE7E5] px-3 py-2 text-sm text-[#A11A10]">
-          No se pudo consultar las estadísticas. ¿Está levantado el backend?
-        </p>
-      }
-
-      @if (statsView(); as view) {
-        @if (view.kind === 'table') {
-          <div class="overflow-x-auto">
-            <table class="w-full text-left text-sm tabular-nums">
-              <thead class="text-xs text-[#42504B]">
-                <tr class="border-b border-[#DDE3E0]">
-                  @for (column of view.columns; track $index) {
-                    <th scope="col" class="px-3 py-2">{{ column }}</th>
-                  }
-                </tr>
-              </thead>
-              <tbody>
-                @for (row of view.rows; track $index) {
-                  <tr class="border-b border-[#DDE3E0] last:border-0">
-                    @for (cell of row; track $index) {
-                      <td class="px-3 py-2 font-mono text-xs">{{ cell }}</td>
-                    }
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-        } @else {
-          <pre class="overflow-x-auto rounded-lg bg-[#F4F6F5] p-3 font-mono text-xs">{{
-            view.text
-          }}</pre>
-        }
-      } @else if (!stats.error()) {
-        <p class="text-sm text-[#5A6662]">Sin datos todavía.</p>
-      }
-    </section>
   </div>
 </div>
