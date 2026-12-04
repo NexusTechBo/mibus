@@ -42,11 +42,15 @@
         </caption>
         <thead class="text-xs uppercase text-[#42504B]">
           <tr class="border-b border-[#DDE3E0]">
-            <th scope="col" class="px-4 py-3">Bus</th>
+            <th scope="col" class="px-4 py-3">Interno</th>
+            <th scope="col" class="px-4 py-3">Placa</th>
             <th scope="col" class="px-4 py-3">Sentido</th>
+            <th scope="col" class="px-4 py-3 text-right">Avance</th>
+            <th scope="col" class="px-4 py-3">Ocupación</th>
             <th scope="col" class="px-4 py-3 text-right">Latitud</th>
             <th scope="col" class="px-4 py-3 text-right">Longitud</th>
             <th scope="col" class="px-4 py-3 text-right">Velocidad</th>
+            <th scope="col" class="px-4 py-3 text-right">Vel. promedio</th>
             <th scope="col" class="px-4 py-3 text-right">Rumbo</th>
             <th scope="col" class="px-4 py-3 text-right">Última posición</th>
             <th scope="col" class="px-4 py-3 text-right">Hora (La Paz)</th>
@@ -55,19 +59,27 @@
         <tbody class="tabular-nums">
           @for (row of rows(); track row.busId) {
             <tr class="border-b border-[#DDE3E0] last:border-0">
-              <td class="px-4 py-3 font-mono text-xs">{{ row.busId }}</td>
+              <td class="px-4 py-3 font-semibold" [title]="row.busId">{{ row.internalNumber }}</td>
+              <td class="px-4 py-3 font-mono text-xs">{{ row.plate }}</td>
               <td class="px-4 py-3">{{ row.direction }}</td>
+              <td class="px-4 py-3 text-right">{{ row.progress }}</td>
+              <td class="px-4 py-3">{{ row.occupancy }}</td>
               <td class="px-4 py-3 text-right font-mono">{{ row.lat }}</td>
               <td class="px-4 py-3 text-right font-mono">{{ row.lng }}</td>
               <td class="px-4 py-3 text-right">{{ row.speed }}</td>
+              <td class="px-4 py-3 text-right">{{ row.avgSpeed }}</td>
               <td class="px-4 py-3 text-right">{{ row.heading }}</td>
               <td class="px-4 py-3 text-right">hace {{ row.ageSeconds }} s</td>
               <td class="px-4 py-3 text-right">{{ row.recordedAt }}</td>
             </tr>
           } @empty {
             <tr>
-              <td colspan="8" class="px-4 py-6 text-center text-[#5A6662]">
-                Todavía no hay buses en la línea 105.
+              <td colspan="12" class="px-4 py-6 text-center text-[#5A6662]">
+                @if (lineNotFound()) {
+                  La línea 105 no existe o no está disponible.
+                } @else {
+                  Todavía no hay buses en la línea 105.
+                }
               </td>
             </tr>
           }

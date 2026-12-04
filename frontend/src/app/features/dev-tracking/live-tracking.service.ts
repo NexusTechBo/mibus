@@ -1,10 +1,19 @@
 import { computed, DestroyRef, inject, Injectable, InjectionToken, signal } from '@angular/core';
 import { HubConnection, HubConnectionBuilder } from '@microsoft/signalr';
 import { API_BASE_URL } from '../../core/config/api-base-url';
-import { BusMoved, ConnectionStatus, Direction, DIRECTIONS, POC_LINE_ID } from './tracking.models';
+import {
+  BusMoved,
+  BusRemoved,
+  ConnectionStatus,
+  Direction,
+  DIRECTIONS,
+  POC_LINE_ID,
+} from './tracking.models';
 
 export const RECONNECT_DELAYS_MS = [0, 2000, 5000, 10000, 20000, 30000];
 const RESTART_DELAY_MS = 30000;
+const LINE_NOT_FOUND = 'line-not-found:';
+const LINE_NOT_FOUND_MESSAGE = 'La línea no existe o no está disponible.';
 
 export type HubConnectionFactory = (url: string) => HubConnection;
 
@@ -32,12 +41,14 @@ export class LiveTrackingService {
   readonly status = signal<ConnectionStatus>('disconnected');
   readonly reconnects = signal(0);
   readonly lastError = signal<string | null>(null);
+  readonly lineNotFound = signal(false);
   readonly buses = computed(() =>
     [...this.busesById().values()].sort((a, b) => a.busId.localeCompare(b.busId)),
   );
 
   constructor() {
     this.connection.on('BusMoved', (bus: BusMoved) => this.apply([bus]));
+    this.connection.on('BusRemoved', (removed: BusRemoved) => this.remove(removed));
     this.connection.onreconnecting((error) => {
       this.status.set('reconnecting');
       this.lastError.set(error?.message ?? null);
@@ -81,12 +92,21 @@ export class LiveTrackingService {
     this.hasConnectedBefore = true;
     this.status.set('connected');
     this.lastError.set(null);
-    try {
-      const snapshots = await Promise.all(DIRECTIONS.map((direction) => this.join(direction)));
-      this.apply(snapshots.flat());
-    } catch (error) {
-      this.lastError.set(errorMessage(error));
+    const results = await Promise.allSettled(DIRECTIONS.map((direction) => this.join(direction)));
+    const snapshot = results.flatMap((result) =>
+      result.status === 'fulfilled' ? result.value : [],
+    );
+    const failure = results.find(
+      (result): result is PromiseRejectedResult => result.status === 'rejected',
+    );
+    const notFound = failure !== undefined && isLineNotFound(failure.reason);
+    this.lineNotFound.set(notFound);
+    if (failure) {
+      this.lastError.set(notFound ? LINE_NOT_FOUND_MESSAGE : errorMessage(failure.reason));
+      this.apply(snapshot);
+      return;
     }
+    this.replace(snapshot);
   }
 
   private join(direction: Direction): Promise<BusMoved[]> {
@@ -107,12 +127,42 @@ export class LiveTrackingService {
     });
   }
 
+  private replace(snapshot: readonly BusMoved[]): void {
+    this.busesById.update((current) => {
+      const next = new Map<string, BusMoved>();
+      for (const bus of snapshot) {
+        const known = current.get(bus.busId);
+        next.set(
+          bus.busId,
+          known && Date.parse(known.recordedAt) > Date.parse(bus.recordedAt) ? known : bus,
+        );
+      }
+      return next;
+    });
+  }
+
+  private remove(removed: BusRemoved): void {
+    this.busesById.update((current) => {
+      const known = current.get(removed.busId);
+      if (!known || known.lineId !== removed.lineId || known.direction !== removed.direction) {
+        return current;
+      }
+      const next = new Map(current);
+      next.delete(removed.busId);
+      return next;
+    });
+  }
+
   private scheduleStart(delayMs: number): void {
     clearTimeout(this.restartTimer);
     this.restartTimer = setTimeout(() => {
       if (!this.stopped) void this.start();
     }, delayMs);
   }
+}
+
+function isLineNotFound(error: unknown): boolean {
+  return errorMessage(error).includes(LINE_NOT_FOUND);
 }
 
 function errorMessage(error: unknown): string {
