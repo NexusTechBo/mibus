@@ -63,7 +63,7 @@ internal static class RouteTestData
         return line;
     }
 
-    public static async Task<Guid> InsertRouteAsync(
+    public static Task<Guid> InsertRouteAsync(
         this PostgresFixture database,
         TestLine line,
         string direction,
@@ -71,7 +71,19 @@ internal static class RouteTestData
         int version,
         string lineWkt,
         CancellationToken cancellationToken,
-        params (string Name, string PointWkt)[] landmarks)
+        params (string Name, string PointWkt)[] landmarks) =>
+        database.InsertRouteWithLandmarksAsync(
+            line, direction, status, version, lineWkt, [.. landmarks.Select(l => (l.Name, l.PointWkt, 0))], cancellationToken);
+
+    public static async Task<Guid> InsertRouteWithLandmarksAsync(
+        this PostgresFixture database,
+        TestLine line,
+        string direction,
+        string status,
+        int version,
+        string lineWkt,
+        IReadOnlyList<(string Name, string PointWkt, int ProgressM)> landmarks,
+        CancellationToken cancellationToken)
     {
         var id = Guid.CreateVersion7();
         await using (var insert = database.Admin.CreateCommand("""
@@ -89,12 +101,13 @@ internal static class RouteTestData
             await insert.ExecuteNonQueryAsync(cancellationToken);
         }
 
-        foreach (var (name, pointWkt) in landmarks)
+        foreach (var (name, pointWkt, progressM) in landmarks)
         {
             await using var landmark = database.Admin.CreateCommand("""
                 INSERT INTO route_landmarks (id, tenant_id, route_id, name, geom, progress_m, created_at, updated_at)
-                VALUES (gen_random_uuid(), @tenant, @route, @name, ST_GeomFromText(@wkt, 4326), 0, now(), now())
+                VALUES (gen_random_uuid(), @tenant, @route, @name, ST_GeomFromText(@wkt, 4326), @progress, now(), now())
                 """);
+            landmark.Parameters.AddWithValue("progress", progressM);
             landmark.Parameters.AddWithValue("tenant", line.TenantId);
             landmark.Parameters.AddWithValue("route", id);
             landmark.Parameters.AddWithValue("name", name);

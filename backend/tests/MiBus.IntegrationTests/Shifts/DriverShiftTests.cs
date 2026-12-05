@@ -21,6 +21,7 @@ public sealed class DriverShiftTests(PostgresFixture database)
     {
         await using var api = new IdentityApiFactory(database);
         using var client = api.CreateApiClient();
+        MoveToMorningInLaPaz(api.Clock);
         var fleet = await database.CreateFleetAsync(_ct);
         var busId = await database.AddBusAsync(fleet, _ct, internalNumber: "12A");
         var driver = await database.AddDriverAsync(fleet.TenantId, _ct);
@@ -163,7 +164,7 @@ public sealed class DriverShiftTests(PostgresFixture database)
         Assert.Equal(first.Shift.Bus.InternalNumber, problem.GetProperty("internalNumber").GetString());
         Assert.Equal((ShiftStatus.Active, Direction.Inbound), (taken.Status, taken.CurrentTrip!.Direction));
         Assert.Equal(ShiftStatus.Replaced, previous.Status);
-        Assert.Equal(new(1, 0, 0, 1), queued with { Neighbors = null });
+        Assert.Equal(new(1, 0, 0, 1), queued with { Neighbors = null, Progress = null });
         Assert.False(receiver.HasPending);
         var audit = Assert.Single(await database.AuditAsync(first.Shift.Id, _ct));
         Assert.Equal("shift.taken_over", audit.Action);
@@ -292,5 +293,17 @@ public sealed class DriverShiftTests(PostgresFixture database)
         }
 
         return types;
+    }
+
+    private static void MoveToMorningInLaPaz(ManualTimeProvider clock)
+    {
+        var laPaz = clock.Now.ToOffset(TimeSpan.FromHours(-4));
+        var morning = new DateTimeOffset(laPaz.Date.AddHours(8), laPaz.Offset);
+        if (morning <= laPaz)
+        {
+            morning = morning.AddDays(1);
+        }
+
+        clock.Advance(morning - laPaz);
     }
 }

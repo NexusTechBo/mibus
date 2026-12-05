@@ -100,7 +100,7 @@ cd mobile && flutter analyze
 cd mobile && dart format .
 cd mobile/packages/mibus_core && flutter test         # ídem en pasajero/ y chofer/
 cd mobile/pasajero && flutter run --dart-define=MIBUS_API_URL=http://10.0.2.2:5080
-cd mobile/chofer && flutter run --dart-define=MIBUS_DEVICE_TOKEN=<jwt>   # jwt de: dotnet run --project backend/src/MiBus.Api -- dev-driver-token --ci 7000001 (y un turno abierto)
+cd mobile/chofer && flutter run --dart-define=MIBUS_API_URL=http://10.0.2.2:5080   # login con CI + PIN (seed: CI 7000001, PIN 111111); la PoC de envío queda en /dev hasta el Hito 5c
 # Carga: tokens de todos los choferes de una central (ci;busId;jwt por línea) y simulador por SignalR
 dotnet run --project backend/src/MiBus.Api -- dev-driver-token --tenant central-carga --all --hours 2 --out tokens-carga.txt
 dotnet run --project backend/tools/MiBus.LoadSim -c Release -- --tokens tokens-carga.txt --buses 2000 --interval 5s --duration 15m   # --offline-every 20 --offline-for 2m; métricas: dotnet-counters monitor -n MiBus.Api --counters MiBus.Tracking

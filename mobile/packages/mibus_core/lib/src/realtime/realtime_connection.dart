@@ -50,48 +50,44 @@ final class _NoRetryPolicy implements IRetryPolicy {
 
 typedef HubConnectionFactory = HubConnection Function();
 
+typedef AccessTokenProvider = Future<String> Function();
+
 final class SignalRRealtimeConnection implements RealtimeConnection {
   SignalRRealtimeConnection({
-    required Uri hubUri,
-    String? accessToken,
-    Duration requestTimeout = const Duration(seconds: 10),
+    required this._hubUri,
+    this._accessToken,
+    this._accessTokenProvider,
+    this._requestTimeout = const Duration(seconds: 10),
     this.startTimeout = const Duration(seconds: 15),
     this.stopTimeout = const Duration(seconds: 5),
     HubConnectionFactory? hubFactory,
-  }) : _hubFactory =
-           hubFactory ??
-           (() => HubConnectionBuilder()
-               .withUrl(
-                 hubUri.toString(),
-                 options: HttpConnectionOptions(
-                   transport: HttpTransportType.WebSockets,
-                   skipNegotiation: true,
-                   requestTimeout: requestTimeout.inMilliseconds,
-                   accessTokenFactory: accessToken == null
-                       ? null
-                       : () async => accessToken,
-                 ),
-               )
-               .withAutomaticReconnect(reconnectPolicy: const _NoRetryPolicy())
-               .build());
+  }) : _customHubFactory = hubFactory;
 
   factory SignalRRealtimeConnection.trackingHub(
     Uri baseUri, {
     String? accessToken,
+    AccessTokenProvider? accessTokenProvider,
   }) => SignalRRealtimeConnection(
     hubUri: resolveApiUri(baseUri, trackingHubPath),
     accessToken: accessToken,
+    accessTokenProvider: accessTokenProvider,
   );
 
   final Duration startTimeout;
 
   final Duration stopTimeout;
 
-  final HubConnectionFactory _hubFactory;
+  final String? _accessToken;
+  final AccessTokenProvider? _accessTokenProvider;
+  final HubConnectionFactory? _customHubFactory;
+  final Uri _hubUri;
+  final Duration _requestTimeout;
   final Map<String, void Function(List<Object?> args)> _handlers = {};
   final List<void Function(Object? error)> _closeCallbacks = [];
 
   HubConnection? _hub;
+
+  String? _currentToken;
 
   int _generation = 0;
 
@@ -102,7 +98,20 @@ final class SignalRRealtimeConnection implements RealtimeConnection {
   Future<void> start() async {
     _discardCurrent();
     final generation = ++_generation;
-    final hub = _hubFactory();
+    final provider = _accessTokenProvider;
+    if (provider != null) {
+      try {
+        _currentToken = await provider();
+      } on Exception catch (error) {
+        throw RealtimeException('No se pudo obtener el token de acceso', error);
+      }
+      if (generation != _generation) {
+        throw const RealtimeException('Conexión descartada mientras conectaba');
+      }
+    } else {
+      _currentToken = _accessToken;
+    }
+    final hub = (_customHubFactory ?? _buildHub)();
     _hub = hub;
     for (final MapEntry(key: method, value: handler) in _handlers.entries) {
       _attachHandler(hub, generation, method, handler);
@@ -192,6 +201,24 @@ final class SignalRRealtimeConnection implements RealtimeConnection {
   @override
   void onClose(void Function(Object? error) callback) {
     _closeCallbacks.add(callback);
+  }
+
+  HubConnection _buildHub() {
+    final hasToken = _accessToken != null || _accessTokenProvider != null;
+    return HubConnectionBuilder()
+        .withUrl(
+          _hubUri.toString(),
+          options: HttpConnectionOptions(
+            transport: HttpTransportType.WebSockets,
+            skipNegotiation: true,
+            requestTimeout: _requestTimeout.inMilliseconds,
+            accessTokenFactory: hasToken
+                ? () async => _currentToken ?? ''
+                : null,
+          ),
+        )
+        .withAutomaticReconnect(reconnectPolicy: const _NoRetryPolicy())
+        .build();
   }
 
   void _attachHandler(

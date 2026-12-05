@@ -1,6 +1,8 @@
 import 'dart:math';
 
-String generateSessionId([Random? random]) {
+String generateSessionId([Random? random]) => generateUuidV4(random);
+
+String generateUuidV4([Random? random]) {
   final rng = random ?? Random.secure();
   final bytes = List<int>.generate(16, (_) => rng.nextInt(256));
   bytes[6] = (bytes[6] & 0x0f) | 0x40;

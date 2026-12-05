@@ -3,6 +3,7 @@
 import 'package:json_annotation/json_annotation.dart';
 
 import 'current_trip_response.dart';
+import 'route_end_response.dart';
 import 'shift_bus_response.dart';
 import 'shift_line_response.dart';
 import 'shift_occupancy_response.dart';
@@ -26,6 +27,9 @@ class DriverShiftResponse {
     required this.currentTrip,
     required this.tripCount,
     required this.occupancy,
+
+    /// Extremos de la ruta publicada de cada sentido de la línea (Outbound primero); un sentido sin ruta publicada no aparece.
+    required this.routeEnds,
     this.additionalProperties = const {},
   });
 
@@ -78,6 +82,10 @@ class DriverShiftResponse {
   @JsonKey(required: true)
   final ShiftOccupancyResponse? occupancy;
 
+  /// Extremos de la ruta publicada de cada sentido de la línea (Outbound primero); un sentido sin ruta publicada no aparece.
+  @JsonKey(required: true, disallowNullValue: true)
+  final List<RouteEndResponse> routeEnds;
+
   static const _knownKeys = <String>{
     "id",
     "status",
@@ -88,6 +96,7 @@ class DriverShiftResponse {
     "currentTrip",
     "tripCount",
     "occupancy",
+    "routeEnds",
   };
 
   @JsonKey(

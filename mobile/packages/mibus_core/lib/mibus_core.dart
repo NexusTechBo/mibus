@@ -1,5 +1,6 @@
 library;
 
+export 'src/api_problem.dart';
 export 'src/config.dart';
 export 'src/money.dart';
 export 'src/realtime/bus_moved.dart';
@@ -15,3 +16,5 @@ export 'src/realtime/realtime_connection.dart';
 export 'src/realtime/reconnect_policy.dart';
 export 'src/realtime/signalr_live_feed.dart';
 export 'src/time.dart';
+export 'src/ui/mibus_colors.dart';
+export 'src/ui/mibus_typography.dart';

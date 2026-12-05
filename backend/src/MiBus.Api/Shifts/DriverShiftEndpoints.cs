@@ -23,12 +23,17 @@ internal static class DriverShiftEndpoints
             .WithSummary("Datos del chofer para iniciar o retomar su turno")
             .WithDescription(
                 "Devuelve el nombre y la licencia del chofer (licenseExpiringSoon desde 30 días antes del vencimiento, " +
-                "fecha de Bolivia), su turno activo si lo tiene y el último bus que usó como sugerencia (solo si sigue activo).");
+                "fecha de Bolivia), su turno activo si lo tiene y el último bus que usó como sugerencia (solo si sigue activo). " +
+                "Con turno activo agrega, desde el estado en vivo, neighbors (buses delante y detrás) y progress (avance en la " +
+                "vuelta en curso; null si la última posición es de otra vuelta). routeEnds trae el origen y el destino de la ruta " +
+                "publicada de cada sentido de la línea.");
 
         group.MapGet("/buses", ListBusesAsync)
             .WithName("ListDriverBuses")
             .WithSummary("Buses activos de la central para elegir al iniciar turno")
-            .WithDescription("Paginado (page, pageSize hasta 100). Filtro q: placa o número interno. inShift indica si otro chofer lo tiene en turno.")
+            .WithDescription(
+                "Paginado (page, pageSize hasta 100). Filtro q: placa o número interno. inShift indica si otro chofer lo tiene en turno. " +
+                "routeEnds trae el origen y el destino de la ruta publicada de cada sentido de la línea del bus.")
             .ProducesProblem(StatusCodes.Status400BadRequest);
 
         group.MapPost("/shifts", StartAsync)
@@ -45,7 +50,9 @@ internal static class DriverShiftEndpoints
         group.MapGet("/shifts/{id:guid}", GetAsync)
             .WithName("GetDriverShift")
             .WithSummary("Devuelve un turno del chofer")
-            .WithDescription("404 si el turno no existe o es de otro chofer.");
+            .WithDescription(
+                "404 si el turno no existe o es de otro chofer. routeEnds trae el origen y el destino de la ruta publicada de cada " +
+                "sentido de la línea (nombres null si la ruta no tiene puntos de referencia).");
 
         group.MapPost("/shifts/{id:guid}/trips/switch-direction", SwitchDirectionAsync)
             .WithName("SwitchDriverShiftDirection")

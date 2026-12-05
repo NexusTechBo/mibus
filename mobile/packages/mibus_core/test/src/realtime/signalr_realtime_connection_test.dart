@@ -165,4 +165,64 @@ void main() {
       expect(closes, isEmpty);
     });
   });
+  group('SignalRRealtimeConnection.accessTokenProvider', () {
+    HubConnection fakeHub() =>
+        HubConnection(_FakeTransportConnection(), null, JsonHubProtocol());
+
+    test('asks for a fresh token on every start', () async {
+      var calls = 0;
+      final withProvider = SignalRRealtimeConnection(
+        hubUri: Uri.parse('http://10.0.2.2:5080/hubs/tracking'),
+        accessTokenProvider: () async => 'token-${++calls}',
+        startTimeout: const Duration(milliseconds: 50),
+        stopTimeout: const Duration(milliseconds: 50),
+        hubFactory: fakeHub,
+      );
+
+      await withProvider.start();
+      await withProvider.stop();
+      await withProvider.start();
+
+      expect(calls, 2);
+      expect(withProvider.isConnected, isTrue);
+      await withProvider.stop();
+    });
+
+    test(
+      'fails the start without connecting when the token cannot be obtained',
+      () async {
+        var built = 0;
+        final withProvider = SignalRRealtimeConnection(
+          hubUri: Uri.parse('http://10.0.2.2:5080/hubs/tracking'),
+          accessTokenProvider: () async => throw Exception('sin sesión'),
+          hubFactory: () {
+            built++;
+            return fakeHub();
+          },
+        );
+
+        await expectLater(
+          withProvider.start(),
+          throwsA(
+            isA<RealtimeException>().having(
+              (e) => e.message,
+              'message',
+              'No se pudo obtener el token de acceso',
+            ),
+          ),
+        );
+        expect(built, 0);
+        expect(withProvider.isConnected, isFalse);
+      },
+    );
+
+    test('trackingHub accepts the provider', () {
+      final hub = SignalRRealtimeConnection.trackingHub(
+        Uri.parse('https://api.mibus.bo'),
+        accessTokenProvider: () async => 'jwt',
+      );
+
+      expect(hub.isConnected, isFalse);
+    });
+  });
 }

@@ -48,7 +48,8 @@ public sealed class LiveDegradationTests(PostgresFixture database)
         await using var lateJoiner = await api.StartReceiverAsync(_ct);
         var snapshot = await lateJoiner.JoinLineAsync(driving.Fleet.LineId, Direction.Outbound, _ct);
 
-        Assert.Equal(new(1, 0, 0, 2), confirmation with { Neighbors = null });
+        Assert.Equal(new(1, 0, 0, 2), confirmation with { Neighbors = null, Progress = null });
+        Assert.Equal(driving.Shift.CurrentTrip!.Id, confirmation.Progress?.TripId);
         Assert.False(passenger.HasPending);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, unavailable.StatusCode);
         Assert.Equal("5", unavailable.Headers.RetryAfter?.ToString());

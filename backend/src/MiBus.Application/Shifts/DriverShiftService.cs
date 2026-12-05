@@ -49,30 +49,35 @@ public sealed class DriverShiftService(
             ? await AvailableBuses(busId, code: null).FirstOrDefaultAsync(cancellationToken)
             : null;
 
+        var lineIds = new[] { activeShift?.Line.Id, suggestedBus?.LineId }.OfType<Guid>();
+        var ends = await RouteEndQueries.ByLineAsync(db, lineIds, cancellationToken);
+        var live = activeShift is null ? null : await LiveStateAsync(activeShift, cancellationToken);
+
         return new DriverAssignmentResponse(
             new AssignedDriverResponse(
                 driver.FullName,
                 driver.LicenseExpiresOn,
                 Driver.IsLicenseExpiringSoon(driver.LicenseExpiresOn, today),
                 Driver.IsLicenseExpired(driver.LicenseExpiresOn, today)),
-            activeShift,
-            suggestedBus,
-            activeShift is null ? null : await NeighborsAsync(activeShift, cancellationToken));
+            activeShift is null ? null : activeShift with { RouteEnds = ends.For(activeShift.Line.Id) },
+            suggestedBus is null ? null : suggestedBus with { RouteEnds = ends.For(suggestedBus.LineId) },
+            live is null ? null : await neighbors.ComputeAsync(live, cancellationToken),
+            live is not null && live.TripId == activeShift?.CurrentTrip?.Id ? BusProgress.From(live) : null);
     }
 
-    private async Task<BusNeighbors?> NeighborsAsync(DriverShiftResponse shift, CancellationToken cancellationToken)
+    private async Task<LiveBusState?> LiveStateAsync(DriverShiftResponse shift, CancellationToken cancellationToken)
     {
         var live = await liveBusStore.GetAsync(shift.Bus.Id, cancellationToken);
-        return live is { IsAvailable: true, Value: { } state } && state.ShiftId == shift.Id
-            ? await neighbors.ComputeAsync(state, cancellationToken)
-            : null;
+        return live is { IsAvailable: true, Value: { } state } && state.ShiftId == shift.Id ? state : null;
     }
 
-    public Task<PagedResult<DriverBusOptionResponse>> ListBusesAsync(string? q, PageRequest page, CancellationToken cancellationToken)
+    public async Task<PagedResult<DriverBusOptionResponse>> ListBusesAsync(string? q, PageRequest page, CancellationToken cancellationToken)
     {
         var term = RequestErrors.SearchTerm(q);
-        return AvailableBuses(busId: null, term is null ? null : RequestErrors.CompactCode(term))
+        var buses = await AvailableBuses(busId: null, term is null ? null : RequestErrors.CompactCode(term))
             .ToPagedResultAsync(page, cancellationToken);
+        var ends = await RouteEndQueries.ByLineAsync(db, buses.Items.Select(bus => bus.LineId), cancellationToken);
+        return buses with { Items = [.. buses.Items.Select(bus => bus with { RouteEnds = ends.For(bus.LineId) })] };
     }
 
     public async Task<DriverShiftResponse> StartAsync(StartDriverShiftRequest request, CancellationToken cancellationToken)
@@ -83,8 +88,17 @@ public sealed class DriverShiftService(
         return (await GetAsync(shiftId, cancellationToken))!;
     }
 
-    public Task<DriverShiftResponse?> GetAsync(Guid id, CancellationToken cancellationToken) =>
-        ShiftQueries.DriverShifts(db, OwnShifts().Where(s => s.Id == id)).SingleOrDefaultAsync(cancellationToken);
+    public async Task<DriverShiftResponse?> GetAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var shift = await ShiftQueries.DriverShifts(db, OwnShifts().Where(s => s.Id == id)).SingleOrDefaultAsync(cancellationToken);
+        if (shift is null)
+        {
+            return null;
+        }
+
+        var ends = await RouteEndQueries.ByLineAsync(db, [shift.Line.Id], cancellationToken);
+        return shift with { RouteEnds = ends.For(shift.Line.Id) };
+    }
 
     public async Task<DriverShiftResponse?> SwitchDirectionAsync(
         Guid id,
@@ -322,7 +336,8 @@ public sealed class DriverShiftService(
                 b.Bus.Plate,
                 b.Line.Id,
                 b.Line.Code,
-                db.Shifts.Any(s => s.BusId == b.Bus.Id && s.Status == ShiftStatus.Active)));
+                db.Shifts.Any(s => s.BusId == b.Bus.Id && s.Status == ShiftStatus.Active),
+                Array.Empty<RouteEndResponse>()));
     }
 
     private async Task<bool> IsAlreadyInDirectionAsync(Guid id, SwitchDirectionRequest request, CancellationToken cancellationToken) =>

@@ -3,11 +3,13 @@
 
 import { AssignedDriverResponse } from '../models/assigned-driver-response';
 import { BusNeighbors } from '../models/bus-neighbors';
+import { BusProgress } from '../models/bus-progress';
 import { DriverBusOptionResponse } from '../models/driver-bus-option-response';
 import { DriverShiftResponse } from '../models/driver-shift-response';
 export interface DriverAssignmentResponse {
   activeShift: (DriverShiftResponse | null);
   driver: AssignedDriverResponse;
   neighbors?: (BusNeighbors | null);
+  progress?: (BusProgress | null);
   suggestedBus: (DriverBusOptionResponse | null);
 }

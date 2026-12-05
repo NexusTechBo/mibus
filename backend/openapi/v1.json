@@ -838,7 +838,7 @@
           "DriverShifts"
         ],
         "summary": "Datos del chofer para iniciar o retomar su turno",
-        "description": "Devuelve el nombre y la licencia del chofer (licenseExpiringSoon desde 30 días antes del vencimiento, fecha de Bolivia), su turno activo si lo tiene y el último bus que usó como sugerencia (solo si sigue activo).",
+        "description": "Devuelve el nombre y la licencia del chofer (licenseExpiringSoon desde 30 días antes del vencimiento, fecha de Bolivia), su turno activo si lo tiene y el último bus que usó como sugerencia (solo si sigue activo). Con turno activo agrega, desde el estado en vivo, neighbors (buses delante y detrás) y progress (avance en la vuelta en curso; null si la última posición es de otra vuelta). routeEnds trae el origen y el destino de la ruta publicada de cada sentido de la línea.",
         "operationId": "GetDriverAssignment",
         "responses": {
           "200": {
@@ -883,7 +883,7 @@
           "DriverShifts"
         ],
         "summary": "Buses activos de la central para elegir al iniciar turno",
-        "description": "Paginado (page, pageSize hasta 100). Filtro q: placa o número interno. inShift indica si otro chofer lo tiene en turno.",
+        "description": "Paginado (page, pageSize hasta 100). Filtro q: placa o número interno. inShift indica si otro chofer lo tiene en turno. routeEnds trae el origen y el destino de la ruta publicada de cada sentido de la línea del bus.",
         "operationId": "ListDriverBuses",
         "parameters": [
           {
@@ -1117,7 +1117,7 @@
           "DriverShifts"
         ],
         "summary": "Devuelve un turno del chofer",
-        "description": "404 si el turno no existe o es de otro chofer.",
+        "description": "404 si el turno no existe o es de otro chofer. routeEnds trae el origen y el destino de la ruta publicada de cada sentido de la línea (nombres null si la ruta no tiene puntos de referencia).",
         "operationId": "GetDriverShift",
         "parameters": [
           {
@@ -6372,6 +6372,37 @@
         },
         "description": "Buses vecinos en la misma ruta y sentido: ahead es el que va adelante y behind el que viene atrás (null si no hay o no reportó en los últimos 2 min). gapMinutes es una estimación con la velocidad promedio reciente, entre 10 y 60 km/h."
       },
+      "BusProgress": {
+        "required": [
+          "tripId",
+          "progressM",
+          "routeLengthM",
+          "recordedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "tripId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "progressM": {
+            "type": "integer",
+            "description": "Metros recorridos desde el inicio de la ruta.",
+            "format": "int32"
+          },
+          "routeLengthM": {
+            "type": "integer",
+            "description": "Largo total de la ruta, en metros.",
+            "format": "int32"
+          },
+          "recordedAt": {
+            "type": "string",
+            "description": "Hora (UTC) de la posición proyectada.",
+            "format": "date-time"
+          }
+        },
+        "description": "Avance del propio bus sobre la ruta de su vuelta en curso, con la posición más reciente que se conoce. Descarte el valor si tripId no es la vuelta actual (posiciones enviadas antes de cambiar de sentido)."
+      },
       "BusResponse": {
         "required": [
           "id",
@@ -6722,6 +6753,18 @@
                 ]
               }
             ]
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BusProgress"
+              },
+              {
+                "enum": [
+                  null
+                ]
+              }
+            ]
           }
         }
       },
@@ -6732,7 +6775,8 @@
           "plate",
           "lineId",
           "lineCode",
-          "inShift"
+          "inShift",
+          "routeEnds"
         ],
         "type": "object",
         "properties": {
@@ -6756,6 +6800,13 @@
           "inShift": {
             "type": "boolean",
             "description": "El bus tiene un turno activo (también cuando es el turno del propio chofer)."
+          },
+          "routeEnds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RouteEndResponse"
+            },
+            "description": "Extremos de la ruta publicada de cada sentido de la línea (Outbound primero); un sentido sin ruta publicada no aparece."
           }
         }
       },
@@ -7055,7 +7106,8 @@
           "endedAt",
           "currentTrip",
           "tripCount",
-          "occupancy"
+          "occupancy",
+          "routeEnds"
         ],
         "type": "object",
         "properties": {
@@ -7108,6 +7160,13 @@
                 ]
               }
             ]
+          },
+          "routeEnds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RouteEndResponse"
+            },
+            "description": "Extremos de la ruta publicada de cada sentido de la línea (Outbound primero); un sentido sin ruta publicada no aparece."
           }
         }
       },
@@ -9007,6 +9066,30 @@
             "$ref": "#/components/schemas/OccupancyLevel"
           }
         }
+      },
+      "RouteEndResponse": {
+        "required": [
+          "direction",
+          "fromName",
+          "toName"
+        ],
+        "type": "object",
+        "properties": {
+          "direction": {
+            "$ref": "#/components/schemas/Direction"
+          },
+          "fromName": {
+            "type": "string",
+            "description": "Primer punto de referencia de la ruta (origen); null si la ruta no tiene puntos de referencia.",
+            "nullable": true
+          },
+          "toName": {
+            "type": "string",
+            "description": "Último punto de referencia de la ruta (destino); null si la ruta no tiene puntos de referencia.",
+            "nullable": true
+          }
+        },
+        "description": "Extremos de la ruta publicada de un sentido de la línea, para mostrar \"Ida a La Cancha\" o \"hacia Cala Cala\"."
       },
       "RouteLandmarkInput": {
         "required": [

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mibus_core/api.dart' show BusNeighbor, BusNeighbors;
+import 'package:mibus_core/api.dart' as api show BusProgress;
 import 'package:mibus_core/mibus_core.dart';
 
 const _positionJson = '''
@@ -21,6 +22,13 @@ const _resultWithNeighborsJson = '''
     "behind": { "busId": "00000000-0000-0000-0000-00000000b008",
                 "internalNumber": "8", "gapM": 1210, "gapMinutes": 5 },
     "computedAt": "2026-12-03T14:05:11.000Z" } }
+''';
+
+const _resultWithProgressJson = '''
+{ "accepted": 11, "duplicates": 1, "rejected": 0, "lastSeq": 1842,
+  "progress": { "tripId": "00000000-0000-0000-0000-0000000t0001",
+                "progressM": 2811, "routeLengthM": 4535,
+                "recordedAt": "2026-12-04T14:05:10.123Z" } }
 ''';
 
 const _busMovedJson = '''
@@ -371,6 +379,50 @@ void main() {
       final json = _decode(_resultJson)..['lastSeq'] = '1842';
 
       expect(() => PositionBatchResult.fromJson(json), throwsFormatException);
+    });
+
+    test('has no progress when the field is missing or null', () {
+      final missing = PositionBatchResult.fromJson(_decode(_resultJson));
+      final explicitNull = PositionBatchResult.fromJson(
+        _decode(_resultJson)..['progress'] = null,
+      );
+
+      expect(missing.progress, isNull);
+      expect(explicitNull.progress, isNull);
+      expect(explicitNull.toJson().containsKey('progress'), isFalse);
+    });
+
+    test('parses the own progress of the bus', () {
+      final result = PositionBatchResult.fromJson(
+        _decode(_resultWithProgressJson),
+      );
+
+      final progress = result.progress!;
+      expect(progress, isA<api.BusProgress>());
+      expect(progress.tripId, '00000000-0000-0000-0000-0000000t0001');
+      expect(progress.progressM, 2811);
+      expect(progress.routeLengthM, 4535);
+      expect(progress.recordedAt, DateTime.utc(2026, 12, 4, 14, 5, 10, 123));
+      expect(progress.recordedAt.isUtc, isTrue);
+    });
+
+    test('round-trips the example with progress and compares it', () {
+      final json = _decode(_resultWithProgressJson);
+      final a = PositionBatchResult.fromJson(json);
+
+      expect(_wire(a.toJson()), json);
+      expect(a, PositionBatchResult.fromJson(_decode(_resultWithProgressJson)));
+      expect(a, isNot(PositionBatchResult.fromJson(_decode(_resultJson))));
+    });
+
+    test('keeps the confirmation when progress is malformed', () {
+      final json = _decode(_resultWithProgressJson);
+      (json['progress']! as Map<String, Object?>)['progressM'] = 'mucho';
+
+      final result = PositionBatchResult.fromJson(json);
+
+      expect(result.progress, isNull);
+      expect(result.lastSeq, 1842);
     });
 
     test('has no neighbors when the field is missing or null', () {

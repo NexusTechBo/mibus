@@ -58,7 +58,7 @@ public sealed class PositionIngestionServiceTests
         var outcome = await service.IngestAsync(Driver1, batch, PositionTransport.Hub, _ct);
 
         Assert.True(outcome.IsValid);
-        Assert.Equal(new(3, 0, 0, 3), outcome.Result);
+        Assert.Equal(new(3, 0, 0, 3), outcome.Result! with { Progress = null });
         var moved = Assert.Single(_notifier.Sent);
         Assert.Equal(BusId, moved.BusId);
         Assert.Equal(LineId, moved.LineId);
@@ -75,7 +75,7 @@ public sealed class PositionIngestionServiceTests
         var outcome = await service.IngestAsync(
             Driver1, Batch(Guid.NewGuid(), Position(1, speedKmh: null, heading: null)), PositionTransport.Hub, _ct);
 
-        Assert.Equal(new(1, 0, 0, 1), outcome.Result);
+        Assert.Equal(new(1, 0, 0, 1), outcome.Result! with { Progress = null });
         var moved = Assert.Single(_notifier.Sent);
         Assert.Null(moved.SpeedKmh);
         Assert.Null(moved.Heading);
@@ -97,7 +97,7 @@ public sealed class PositionIngestionServiceTests
         var outcome = await service.IngestAsync(
             Driver1, Batch(Guid.NewGuid(), Position(1, speedKmh: speedKmh, heading: heading)), PositionTransport.Hub, _ct);
 
-        Assert.Equal(new(1, 0, 0, 1), outcome.Result);
+        Assert.Equal(new(1, 0, 0, 1), outcome.Result! with { Progress = null });
         var moved = Assert.Single(_notifier.Sent);
         Assert.Equal(expectedSpeed, moved.SpeedKmh);
         Assert.Equal(expectedHeading, moved.Heading);
@@ -143,7 +143,7 @@ public sealed class PositionIngestionServiceTests
         await service.IngestAsync(Driver1, batch, PositionTransport.Hub, _ct);
         var second = await service.IngestAsync(Driver1, batch, PositionTransport.Hub, _ct);
 
-        Assert.Equal(new(0, 1, 0, 1), second.Result);
+        Assert.Equal(new(0, 1, 0, 1), second.Result! with { Progress = null });
         Assert.Single(_notifier.Sent);
     }
 
@@ -155,7 +155,7 @@ public sealed class PositionIngestionServiceTests
         var outcome = await service.IngestAsync(
             Driver1, Batch(Guid.NewGuid(), Position(1), Position(1), Position(2)), PositionTransport.Hub, _ct);
 
-        Assert.Equal(new(2, 1, 0, 2), outcome.Result);
+        Assert.Equal(new(2, 1, 0, 2), outcome.Result! with { Progress = null });
     }
 
     [Fact]
@@ -167,7 +167,7 @@ public sealed class PositionIngestionServiceTests
         var outcome = await service.IngestAsync(
             Driver1, Batch(Guid.NewGuid(), Position(1, Now.AddSeconds(-1))), PositionTransport.Hub, _ct);
 
-        Assert.Equal(new(1, 0, 0, 1), outcome.Result);
+        Assert.Equal(new(1, 0, 0, 1), outcome.Result! with { Progress = null });
     }
 
     [Fact]
@@ -181,7 +181,7 @@ public sealed class PositionIngestionServiceTests
         await service.IngestAsync(Driver1, Batch(sessionId, Position(1)), PositionTransport.Hub, _ct);
         var outcome = await service.IngestAsync(otherDriver, Batch(sessionId, Position(1)), PositionTransport.Hub, _ct);
 
-        Assert.Equal(new(1, 0, 0, 1), outcome.Result);
+        Assert.Equal(new(1, 0, 0, 1), outcome.Result! with { Progress = null });
     }
 
     [Theory]
@@ -205,7 +205,7 @@ public sealed class PositionIngestionServiceTests
         var outcome = await service.IngestAsync(Driver1, Batch(Guid.NewGuid(), position), PositionTransport.Hub, _ct);
 
         var isAccepted = expected == PositionOutcome.Accepted;
-        Assert.Equal(new(isAccepted ? 1 : 0, 0, isAccepted ? 0 : 1, 7), outcome.Result);
+        Assert.Equal(new(isAccepted ? 1 : 0, 0, isAccepted ? 0 : 1, 7), outcome.Result! with { Progress = null });
         Assert.Equal(expected, Assert.Single(Assert.Single(_observer.Batches).Positions).Outcome);
         Assert.Equal(isAccepted ? 1 : 0, _notifier.Sent.Count);
     }
@@ -219,8 +219,8 @@ public sealed class PositionIngestionServiceTests
         var first = await service.IngestAsync(Driver1, batch, PositionTransport.Hub, _ct);
         var second = await service.IngestAsync(Driver1, batch, PositionTransport.Hub, _ct);
 
-        Assert.Equal(new(0, 0, 1, 1), first.Result);
-        Assert.Equal(new(0, 1, 0, 1), second.Result);
+        Assert.Equal(new(0, 0, 1, 1), first.Result! with { Progress = null });
+        Assert.Equal(new(0, 1, 0, 1), second.Result! with { Progress = null });
     }
 
     [Fact]
@@ -232,7 +232,7 @@ public sealed class PositionIngestionServiceTests
         var outcome = await service.IngestAsync(
             Driver1, Batch(Guid.NewGuid(), Position(1, Now.AddSeconds(-30))), PositionTransport.Hub, _ct);
 
-        Assert.Equal(new(1, 0, 0, 1), outcome.Result);
+        Assert.Equal(new(1, 0, 0, 1), outcome.Result! with { Progress = null });
         Assert.Single(_notifier.Sent);
         Assert.False(Assert.Single(_observer.Batches[1].Positions).Broadcast);
     }
@@ -264,7 +264,7 @@ public sealed class PositionIngestionServiceTests
             PositionTransport.Hub,
             _ct);
 
-        Assert.Equal(new(2, 1, 1, 12), outcome.Result);
+        Assert.Equal(new(2, 1, 1, 12), outcome.Result! with { Progress = null });
     }
 
     [Fact]
@@ -312,7 +312,7 @@ public sealed class PositionIngestionServiceTests
         }
 
         var outcome = await service.IngestAsync(Driver1, Batch(first, Position(1)), PositionTransport.Hub, _ct);
-        Assert.Equal(new(1, 0, 0, 1), outcome.Result);
+        Assert.Equal(new(1, 0, 0, 1), outcome.Result! with { Progress = null });
     }
 
     [Fact]
@@ -372,7 +372,7 @@ public sealed class PositionIngestionServiceTests
             PositionTransport.Hub,
             _ct);
 
-        Assert.Equal(new(2, 0, 1, 3), outcome.Result);
+        Assert.Equal(new(2, 0, 1, 3), outcome.Result! with { Progress = null });
         Assert.Equal(
             [PositionOutcome.RejectedOutsideShift, PositionOutcome.Accepted, PositionOutcome.Accepted],
             Assert.Single(_observer.Batches).Positions.Select(p => p.Outcome));
@@ -390,7 +390,7 @@ public sealed class PositionIngestionServiceTests
             PositionTransport.Hub,
             _ct);
 
-        Assert.Equal(new(2, 0, 1, 3), outcome.Result);
+        Assert.Equal(new(2, 0, 1, 3), outcome.Result! with { Progress = null });
         Assert.Empty(_notifier.Sent);
         Assert.Empty(await LineAsync());
         var batch = Assert.Single(_observer.Batches);
@@ -446,7 +446,7 @@ public sealed class PositionIngestionServiceTests
 
         var outcome = await service.IngestAsync(Driver1, Batch(Guid.NewGuid(), Position(1), Position(2, Now.AddSeconds(-5))), PositionTransport.Hub, _ct);
 
-        Assert.Equal(new(2, 0, 0, 2), outcome.Result);
+        Assert.Equal(new(2, 0, 0, 2), outcome.Result! with { Progress = null });
         Assert.Empty(_notifier.Sent);
         var batch = Assert.Single(_observer.Batches);
         Assert.All(batch.Positions, p => Assert.False(p.Broadcast));

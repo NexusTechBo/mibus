@@ -42,7 +42,7 @@ env:
   FLUTTER_VERSION: '3.50.1'
 
 jobs:
-  clients-up-to-date:
+  contracts:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
