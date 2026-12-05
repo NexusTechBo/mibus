@@ -100,7 +100,7 @@ public sealed class RouteEndsTests(PostgresFixture database) : IAsyncDisposable
         }
 
         var text = string.Join('\n', plan);
-        Assert.True(Regex.IsMatch(text, @"(Index|Bitmap Index) Scan on ix_routes_\w+|Index (Only )?Scan using ix_routes_\w+ on routes"), text);
+        Assert.True(Regex.IsMatch(text, @"Bitmap Index Scan on (ix|ak)_routes_\w+|Index (Only )?Scan( Backward)? using (ix|ak)_routes_\w+ on routes"), text);
         Assert.True(text.Contains("line_id = ANY", StringComparison.Ordinal), text);
         Assert.True(text.Contains("ix_route_landmarks_route_id_progress_m", StringComparison.Ordinal), text);
         Assert.False(text.Contains("Seq Scan", StringComparison.Ordinal), text);
