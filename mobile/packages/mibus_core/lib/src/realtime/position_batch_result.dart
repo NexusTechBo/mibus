@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../../api/driver_shifts/models/bus_neighbors.dart';
+import '../../api/driver_shifts/models/bus_progress.dart';
 import 'json_fields.dart';
 
 final class PositionBatchResult {
@@ -10,6 +11,7 @@ final class PositionBatchResult {
     required this.rejected,
     required this.lastSeq,
     this.neighbors,
+    this.progress,
   });
 
   factory PositionBatchResult.fromJson(Map<String, Object?> json) =>
@@ -18,7 +20,8 @@ final class PositionBatchResult {
         duplicates: readInt(json, 'duplicates'),
         rejected: readInt(json, 'rejected'),
         lastSeq: readInt(json, 'lastSeq'),
-        neighbors: _tryReadNeighbors(json['neighbors']),
+        neighbors: _tryRead(json['neighbors'], BusNeighbors.fromJson),
+        progress: _tryRead(json['progress'], BusProgress.fromJson),
       );
 
   final int accepted;
@@ -31,12 +34,15 @@ final class PositionBatchResult {
 
   final BusNeighbors? neighbors;
 
+  final BusProgress? progress;
+
   Map<String, Object?> toJson() => {
     'accepted': accepted,
     'duplicates': duplicates,
     'rejected': rejected,
     'lastSeq': lastSeq,
     if (neighbors case final value?) 'neighbors': value.toJson(),
+    if (progress case final value?) 'progress': value.toJson(),
   };
 
   @override
@@ -46,7 +52,9 @@ final class PositionBatchResult {
       other.duplicates == duplicates &&
       other.rejected == rejected &&
       other.lastSeq == lastSeq &&
-      jsonEncode(other.neighbors?.toJson()) == jsonEncode(neighbors?.toJson());
+      jsonEncode(other.neighbors?.toJson()) ==
+          jsonEncode(neighbors?.toJson()) &&
+      jsonEncode(other.progress?.toJson()) == jsonEncode(progress?.toJson());
 
   @override
   int get hashCode => Object.hash(accepted, duplicates, rejected, lastSeq);
@@ -55,13 +63,14 @@ final class PositionBatchResult {
   String toString() =>
       'PositionBatchResult(accepted: $accepted, duplicates: $duplicates, '
       'rejected: $rejected, lastSeq: $lastSeq, '
-      'neighbors: ${jsonEncode(neighbors?.toJson())})';
+      'neighbors: ${jsonEncode(neighbors?.toJson())}, '
+      'progress: ${jsonEncode(progress?.toJson())})';
 }
 
-BusNeighbors? _tryReadNeighbors(Object? value) {
+T? _tryRead<T>(Object? value, T Function(Map<String, Object?> json) parse) {
   if (value is! Map) return null;
   try {
-    return BusNeighbors.fromJson(_jsonTree(value) as Map<String, Object?>);
+    return parse(_jsonTree(value) as Map<String, Object?>);
   } on Object {
     return null;
   }

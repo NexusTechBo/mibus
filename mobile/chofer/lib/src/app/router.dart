@@ -1,0 +1,72 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../auth/auth_controller.dart';
+import '../auth/login_screen.dart';
+import '../auth/tenant_screen.dart';
+import '../poc/dev_screen.dart';
+import '../shift/start_shift_screen.dart';
+import 'routes.dart';
+import 'splash_screen.dart';
+
+String? redirectFor({
+  required AuthState auth,
+  required String path,
+  required bool hasPendingTenantSelection,
+}) {
+  final inLogin = path == AppRoutes.login || path == AppRoutes.tenant;
+  return switch (auth) {
+    AuthLoading() => path == AppRoutes.splash ? null : AppRoutes.splash,
+    SignedOut() when path == AppRoutes.tenant && !hasPendingTenantSelection =>
+      AppRoutes.login,
+    SignedOut() => inLogin ? null : AppRoutes.login,
+    SignedIn() =>
+      inLogin || path == AppRoutes.splash ? AppRoutes.startShift : null,
+  };
+}
+
+final routerProvider = Provider<GoRouter>((ref) {
+  final refresh = ValueNotifier<int>(0);
+  ref.listen(authControllerProvider, (_, _) => refresh.value++);
+  ref.listen(pendingTenantSelectionProvider, (_, _) => refresh.value++);
+  final router = GoRouter(
+    initialLocation: AppRoutes.splash,
+    refreshListenable: refresh,
+    redirect: (context, state) => redirectFor(
+      auth: ref.read(authControllerProvider),
+      path: state.uri.path,
+      hasPendingTenantSelection:
+          ref.read(pendingTenantSelectionProvider) != null,
+    ),
+    routes: [
+      GoRoute(
+        path: AppRoutes.splash,
+        builder: (context, state) => const SplashScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.login,
+        builder: (context, state) => const LoginScreen(),
+        routes: [
+          GoRoute(
+            path: 'central',
+            builder: (context, state) => const TenantScreen(),
+          ),
+        ],
+      ),
+      GoRoute(
+        path: AppRoutes.startShift,
+        builder: (context, state) => const StartShiftScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.dev,
+        builder: (context, state) => const DevScreen(),
+      ),
+    ],
+  );
+  ref.onDispose(() {
+    router.dispose();
+    refresh.dispose();
+  });
+  return router;
+});

@@ -2,10 +2,16 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
+import 'package:mibus_core/api.dart';
 import 'package:mibus_core/mibus_core.dart';
 import 'package:path_provider/path_provider.dart';
 
-import '../config.dart';
+import '../auth/api_client.dart';
+import '../auth/session_store.dart';
+import '../auth/token_refresher.dart';
+import '../device/device_identity.dart';
+import '../storage/local_db.dart';
+import '../storage/local_db_file.dart';
 import 'gps_source.dart';
 import 'position_log.dart';
 import 'position_transport.dart';
@@ -21,11 +27,38 @@ void startTrackingCallback() {
   FlutterForegroundTask.setTaskHandler(TrackingTaskHandler());
 }
 
-PositionTransport createTransport({Uri? baseUri, String token = deviceToken}) =>
-    SignalRPositionTransport.forBackend(
-      baseUri: baseUri ?? mibusApiBaseUri,
-      deviceToken: token,
-    );
+Future<String> readDeviceId() async {
+  final db = await openLocalDbFile();
+  try {
+    return DeviceIdentity.loadOrCreateDeviceId(KeyValueStore(db));
+  } finally {
+    db.close();
+  }
+}
+
+Future<void> stopForLostSession() async {
+  await FlutterForegroundTask.updateService(
+    notificationText: 'Vuelve a iniciar sesión en MiBus',
+  );
+  await FlutterForegroundTask.stopService();
+}
+
+Future<PositionTransport> createSessionTransport(
+  Uri baseUri, {
+  required String deviceId,
+  void Function(SessionEndReason reason)? onSessionEnded,
+}) async {
+  final refresher = TokenRefresher(
+    store: SessionStore(const FlutterSecureStore()),
+    refresh: refreshCallFor(DriverAuthClient(createPublicDio(baseUri))),
+    deviceId: deviceId,
+    onSessionEnded: onSessionEnded,
+  );
+  return SignalRPositionTransport.forBackend(
+    baseUri: baseUri,
+    accessTokenProvider: refresher.validAccessToken,
+  );
+}
 
 typedef TrackingSessionFactory = Future<TrackingSession> Function(
   void Function(TrackingStats stats) onStats,
@@ -117,7 +150,11 @@ class TrackingTaskHandler extends TaskHandler {
     final log = await _openLog(sessionId, startedAt);
     return TrackingSession(
       gps: const GeolocatorGpsSource(),
-      transport: createTransport(),
+      transport: await createSessionTransport(
+        mibusApiBaseUri,
+        deviceId: await readDeviceId(),
+        onSessionEnded: (_) => unawaited(stopForLostSession()),
+      ),
       sessionId: sessionId,
       log: log,
       onStats: onStats,

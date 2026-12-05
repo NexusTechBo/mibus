@@ -7,11 +7,11 @@ final class SignalRPositionTransport implements PositionTransport {
 
   factory SignalRPositionTransport.forBackend({
     required Uri baseUri,
-    required String deviceToken,
+    required AccessTokenProvider accessTokenProvider,
   }) => SignalRPositionTransport(
     connection: SignalRRealtimeConnection.trackingHub(
       baseUri,
-      accessToken: deviceToken,
+      accessTokenProvider: accessTokenProvider,
     ),
   );
 

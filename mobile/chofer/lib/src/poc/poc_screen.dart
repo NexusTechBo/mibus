@@ -3,15 +3,20 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:mibus_core/mibus_core.dart';
 
-import '../config.dart';
 import '../permissions/permission_flow.dart';
 import '../tracking/tracking_stats.dart';
 import 'chofer_poc_controller.dart';
 
 class PocScreen extends StatefulWidget {
-  const PocScreen({super.key, required this.controller});
+  const PocScreen({
+    super.key,
+    required this.controller,
+    required this.driverName,
+  });
 
   final ChoferPocController controller;
+
+  final String driverName;
 
   @override
   State<PocScreen> createState() => _PocScreenState();
@@ -60,7 +65,7 @@ class _PocScreenState extends State<PocScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('MiBus Chofer · PoC')),
+      appBar: AppBar(title: const Text('Prueba de ubicación')),
       body: ListenableBuilder(
         listenable: widget.controller,
         builder: (context, _) {
@@ -68,7 +73,7 @@ class _PocScreenState extends State<PocScreen> {
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              _ConfigCard(),
+              _ConfigCard(driverName: widget.driverName),
               const SizedBox(height: 12),
               _PermissionsCard(summary: controller.permissionSummary),
               const SizedBox(height: 16),
@@ -96,6 +101,10 @@ class _PocScreenState extends State<PocScreen> {
 }
 
 class _ConfigCard extends StatelessWidget {
+  const _ConfigCard({required this.driverName});
+
+  final String driverName;
+
   @override
   Widget build(BuildContext context) {
     return Card(
@@ -111,7 +120,7 @@ class _ConfigCard extends StatelessWidget {
             const SizedBox(height: 8),
             _Row(label: 'Servidor', value: mibusApiUrl),
             const _Row(label: 'Transporte', value: 'SignalR'),
-            const _Row(label: 'Token', value: deviceToken),
+            _Row(label: 'Chofer', value: driverName),
           ],
         ),
       ),
