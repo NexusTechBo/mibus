@@ -161,7 +161,7 @@ public sealed class TrackingHardeningTests(PostgresFixture database)
 
         var result = await api.SendAsync(driving.Token, batch, _ct);
 
-        Assert.Equal(new(1, 0, 0, 3), result with { Neighbors = null });
+        Assert.Equal(new(1, 0, 0, 3), result with { Neighbors = null, Progress = null });
     }
 
     [Fact]

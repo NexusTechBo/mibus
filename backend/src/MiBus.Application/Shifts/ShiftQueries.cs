@@ -28,7 +28,8 @@ internal static class ShiftQueries
                 .Where(report => report.ShiftId == shift.Id)
                 .OrderByDescending(report => report.ReportedAt)
                 .Select(report => new ShiftOccupancyResponse(report.Level, report.ReportedAt))
-                .FirstOrDefault());
+                .FirstOrDefault(),
+            Array.Empty<RouteEndResponse>());
 
     public static IQueryable<ShiftSummaryResponse> Summaries(IAppDbContext db, IQueryable<Shift> shifts) =>
         from shift in shifts

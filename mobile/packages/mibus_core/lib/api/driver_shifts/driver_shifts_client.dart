@@ -63,7 +63,7 @@ abstract class DriverShiftsClient {
 
   /// Datos del chofer para iniciar o retomar su turno
   ///
-  /// Devuelve el nombre y la licencia del chofer (licenseExpiringSoon desde 30 días antes del vencimiento, fecha de Bolivia), su turno activo si lo tiene y el último bus que usó como sugerencia (solo si sigue activo).
+  /// Devuelve el nombre y la licencia del chofer (licenseExpiringSoon desde 30 días antes del vencimiento, fecha de Bolivia), su turno activo si lo tiene y el último bus que usó como sugerencia (solo si sigue activo). Con turno activo agrega, desde el estado en vivo, neighbors (buses delante y detrás) y progress (avance en la vuelta en curso; null si la última posición es de otra vuelta). routeEnds trae el origen y el destino de la ruta publicada de cada sentido de la línea.
   @GET('/driver/me/assignment')
   Future<DriverAssignmentResponse> getDriverAssignment({
     @Extras() Map<String, Object?> extra = const {},
@@ -101,7 +101,7 @@ abstract class DriverShiftsClient {
 
   /// Buses activos de la central para elegir al iniciar turno
   ///
-  /// Paginado (page, pageSize hasta 100). Filtro q: placa o número interno. inShift indica si otro chofer lo tiene en turno.
+  /// Paginado (page, pageSize hasta 100). Filtro q: placa o número interno. inShift indica si otro chofer lo tiene en turno. routeEnds trae el origen y el destino de la ruta publicada de cada sentido de la línea del bus.
   @GET('/driver/buses')
   Future<PagedResultOfDriverBusOptionResponse> listDriverBuses({
     @Extras() Map<String, Object?> extra = const {},
@@ -205,7 +205,7 @@ abstract class DriverShiftsClient {
 
   /// Devuelve un turno del chofer
   ///
-  /// 404 si el turno no existe o es de otro chofer.
+  /// 404 si el turno no existe o es de otro chofer. routeEnds trae el origen y el destino de la ruta publicada de cada sentido de la línea (nombres null si la ruta no tiene puntos de referencia).
   @GET('/driver/shifts/{id}')
   Future<DriverShiftResponse> getDriverShift({
     @Extras() Map<String, Object?> extra = const {},

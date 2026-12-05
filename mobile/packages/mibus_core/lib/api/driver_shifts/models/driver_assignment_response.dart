@@ -4,6 +4,7 @@ import 'package:json_annotation/json_annotation.dart';
 
 import 'assigned_driver_response.dart';
 import 'bus_neighbors.dart';
+import 'bus_progress.dart';
 import 'driver_bus_option_response.dart';
 import 'driver_shift_response.dart';
 
@@ -20,6 +21,7 @@ class DriverAssignmentResponse {
     required this.activeShift,
     required this.suggestedBus,
     this.neighbors,
+    this.progress,
     this.additionalProperties = const {},
   });
 
@@ -38,11 +40,15 @@ class DriverAssignmentResponse {
   @JsonKey(includeIfNull: false)
   final BusNeighbors? neighbors;
 
+  @JsonKey(includeIfNull: false)
+  final BusProgress? progress;
+
   static const _knownKeys = <String>{
     "driver",
     "activeShift",
     "suggestedBus",
     "neighbors",
+    "progress",
   };
 
   @JsonKey(

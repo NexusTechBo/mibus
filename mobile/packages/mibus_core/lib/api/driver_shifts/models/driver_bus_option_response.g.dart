@@ -18,6 +18,7 @@ DriverBusOptionResponse _$DriverBusOptionResponseFromJson(
       'lineId',
       'lineCode',
       'inShift',
+      'routeEnds',
     ],
     disallowNullValues: const [
       'id',
@@ -26,6 +27,7 @@ DriverBusOptionResponse _$DriverBusOptionResponseFromJson(
       'lineId',
       'lineCode',
       'inShift',
+      'routeEnds',
     ],
   );
   return DriverBusOptionResponse(
@@ -35,6 +37,9 @@ DriverBusOptionResponse _$DriverBusOptionResponseFromJson(
     lineId: json['lineId'] as String,
     lineCode: json['lineCode'] as String,
     inShift: json['inShift'] as bool,
+    routeEnds: (json['routeEnds'] as List<dynamic>)
+        .map((e) => RouteEndResponse.fromJson(e as Map<String, dynamic>))
+        .toList(),
     additionalProperties:
         DriverBusOptionResponse._extras(json, 'additionalProperties') == null
         ? const {}
@@ -53,4 +58,5 @@ Map<String, dynamic> _$DriverBusOptionResponseToJson(
   'lineId': instance.lineId,
   'lineCode': instance.lineCode,
   'inShift': instance.inShift,
+  'routeEnds': instance.routeEnds.map((e) => e.toJson()).toList(),
 };

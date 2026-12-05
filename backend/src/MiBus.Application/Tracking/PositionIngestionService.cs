@@ -82,9 +82,9 @@ public sealed partial class PositionIngestionService(
 
         var progress = new double?[outcomes.Length];
         var offRoute = new double?[outcomes.Length];
-        var (broadcastIndex, current) = accepted > 0
+        var (broadcastIndex, current, latest) = accepted > 0
             ? await ProjectAndPublishAsync(shift, positions, outcomes, trips, receivedAt, progress, offRoute)
-            : (-1, null);
+            : (-1, null, null);
 
         var processed = new ProcessedPosition[outcomes.Length];
         for (var i = 0; i < outcomes.Length; i++)
@@ -105,10 +105,12 @@ public sealed partial class PositionIngestionService(
         var busNeighbors = current is not null ? await NeighborsAsync(current) : null;
         var rejected = outcomes.Length - accepted - duplicates;
         var lastSeq = batch.Positions.Max(position => position.Seq);
-        return PositionIngestionOutcome.Success(new PositionBatchResult(accepted, duplicates, rejected, lastSeq, busNeighbors));
+        var busProgress = latest is null ? null : BusProgress.From(latest);
+        return PositionIngestionOutcome.Success(
+            new PositionBatchResult(accepted, duplicates, rejected, lastSeq, busNeighbors, busProgress));
     }
 
-    private async Task<(int BroadcastIndex, LiveBusState? Current)> ProjectAndPublishAsync(
+    private async Task<(int BroadcastIndex, LiveBusState? Current, LiveBusState? Latest)> ProjectAndPublishAsync(
         ShiftAssignment shift,
         PositionDto[] positions,
         PositionOutcome[] outcomes,
@@ -124,13 +126,13 @@ public sealed partial class PositionIngestionService(
             .ToArray();
         if (order.Length == 0)
         {
-            return (-1, null);
+            return (-1, null, null);
         }
 
         if (!shift.IsActive)
         {
             await ProjectAsync(shift, positions, trips, order, state: null, receivedAt, progress, offRoute);
-            return (-1, null);
+            return (-1, null, null);
         }
 
         var previous = await liveBusStore.GetAsync(shift.BusId, CancellationToken.None);
@@ -139,7 +141,7 @@ public sealed partial class PositionIngestionService(
         if (!previous.IsAvailable)
         {
             ReportUnavailable();
-            return (-1, null);
+            return (-1, null, newest);
         }
 
         var write = await liveBusStore.TryUpdatePositionAsync(newest, CancellationToken.None);
@@ -155,12 +157,12 @@ public sealed partial class PositionIngestionService(
 
                 var written = newest with { Occupancy = write.Occupancy, OccupancyAt = write.OccupancyAt };
                 await notifier.BusMovedAsync(shift.TenantId, LiveBusMessages.ToBusMoved(written, receivedAt, liveOptions.OccupancyStaleAfter));
-                return (order[^1], written);
+                return (order[^1], written, written);
             case LiveWriteResult.Unavailable:
                 ReportUnavailable();
-                return (-1, null);
+                return (-1, null, newest);
             default:
-                return (-1, state);
+                return (-1, state, state);
         }
     }
 

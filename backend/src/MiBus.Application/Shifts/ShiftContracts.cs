@@ -33,7 +33,18 @@ public sealed record DriverShiftResponse(
     DateTimeOffset? EndedAt,
     [property: Description("Vuelta en curso; null si el turno terminó.")] CurrentTripResponse? CurrentTrip,
     int TripCount,
-    [property: Description("Última ocupación marcada por el chofer en este turno; null si todavía no la marcó.")] ShiftOccupancyResponse? Occupancy);
+    [property: Description("Última ocupación marcada por el chofer en este turno; null si todavía no la marcó.")] ShiftOccupancyResponse? Occupancy,
+    [property: Description(RouteEndResponse.ListDescription)] IReadOnlyList<RouteEndResponse> RouteEnds);
+
+[Description("Extremos de la ruta publicada de un sentido de la línea, para mostrar \"Ida a La Cancha\" o \"hacia Cala Cala\".")]
+public sealed record RouteEndResponse(
+    Direction Direction,
+    [property: Description("Primer punto de referencia de la ruta (origen); null si la ruta no tiene puntos de referencia.")] string? FromName,
+    [property: Description("Último punto de referencia de la ruta (destino); null si la ruta no tiene puntos de referencia.")] string? ToName)
+{
+    public const string ListDescription =
+        "Extremos de la ruta publicada de cada sentido de la línea (Outbound primero); un sentido sin ruta publicada no aparece.";
+}
 
 public sealed record ShiftOccupancyResponse(OccupancyLevel Level, DateTimeOffset ReportedAt);
 
@@ -49,14 +60,19 @@ public sealed record DriverBusOptionResponse(
     string Plate,
     Guid LineId,
     string LineCode,
-    [property: Description("El bus tiene un turno activo (también cuando es el turno del propio chofer).")] bool InShift);
+    [property: Description("El bus tiene un turno activo (también cuando es el turno del propio chofer).")] bool InShift,
+    [property: Description(RouteEndResponse.ListDescription)] IReadOnlyList<RouteEndResponse> RouteEnds);
 
 public sealed record DriverAssignmentResponse(
     AssignedDriverResponse Driver,
     DriverShiftResponse? ActiveShift,
     [property: Description("El último bus que usó el chofer, si sigue activo.")] DriverBusOptionResponse? SuggestedBus,
     [property: Description("Buses delante y detrás en la ruta; null sin turno activo, sin avance sobre la ruta o si la ubicación en vivo no está disponible.")]
-    BusNeighbors? Neighbors = null);
+    BusNeighbors? Neighbors = null,
+    [property: Description(
+        "Avance del bus en la vuelta en curso según el estado en vivo; null sin turno activo, si la última posición no es de la " +
+        "vuelta en curso, sin avance sobre la ruta o si la ubicación en vivo no está disponible.")]
+    BusProgress? Progress = null);
 
 public sealed record DriverShiftSummaryResponse(
     Guid Id,

@@ -2,6 +2,8 @@
 
 import 'package:json_annotation/json_annotation.dart';
 
+import 'route_end_response.dart';
+
 part 'driver_bus_option_response.g.dart';
 
 @JsonSerializable(
@@ -19,6 +21,9 @@ class DriverBusOptionResponse {
 
     /// El bus tiene un turno activo (también cuando es el turno del propio chofer).
     required this.inShift,
+
+    /// Extremos de la ruta publicada de cada sentido de la línea (Outbound primero); un sentido sin ruta publicada no aparece.
+    required this.routeEnds,
     this.additionalProperties = const {},
   });
 
@@ -44,6 +49,10 @@ class DriverBusOptionResponse {
   @JsonKey(required: true, disallowNullValue: true)
   final bool inShift;
 
+  /// Extremos de la ruta publicada de cada sentido de la línea (Outbound primero); un sentido sin ruta publicada no aparece.
+  @JsonKey(required: true, disallowNullValue: true)
+  final List<RouteEndResponse> routeEnds;
+
   static const _knownKeys = <String>{
     "id",
     "internalNumber",
@@ -51,6 +60,7 @@ class DriverBusOptionResponse {
     "lineId",
     "lineCode",
     "inShift",
+    "routeEnds",
   };
 
   @JsonKey(
