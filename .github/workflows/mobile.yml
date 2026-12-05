@@ -18,7 +18,7 @@ env:
   FLUTTER_VERSION: '3.50.1'
 
 jobs:
-  analyze-test:
+  mobile:
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -53,9 +53,9 @@ jobs:
         working-directory: mobile/chofer
         run: flutter test
 
-  build-apk:
+  mobile-apk:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: analyze-test
+    needs: mobile
     runs-on: ubuntu-latest
     strategy:
       matrix:
