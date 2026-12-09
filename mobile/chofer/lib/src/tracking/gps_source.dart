@@ -25,6 +25,15 @@ final class GpsFix {
 
 abstract interface class GpsSource {
   Stream<GpsFix> fixes({required Duration interval});
+
+  Future<bool> isServiceEnabled();
+}
+
+final class GpsServiceDisabledException implements Exception {
+  const GpsServiceDisabledException();
+
+  @override
+  String toString() => 'El GPS del celular está apagado';
 }
 
 final class GeolocatorGpsSource implements GpsSource {
@@ -38,8 +47,15 @@ final class GeolocatorGpsSource implements GpsSource {
       intervalDuration: interval,
     );
     return geo.Geolocator.getPositionStream(locationSettings: settings)
-        .map(_toFix);
+        .map(_toFix)
+        .handleError(
+          (Object _) => throw const GpsServiceDisabledException(),
+          test: (error) => error is geo.LocationServiceDisabledException,
+        );
   }
+
+  @override
+  Future<bool> isServiceEnabled() => geo.Geolocator.isLocationServiceEnabled();
 
   static GpsFix _toFix(geo.Position position) {
     final speedKmh = sanitizeSpeedKmh(position.speed);

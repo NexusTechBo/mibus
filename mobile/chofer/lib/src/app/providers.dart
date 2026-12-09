@@ -1,5 +1,4 @@
 import 'package:dio/dio.dart';
-import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mibus_core/api.dart';
 import 'package:mibus_core/mibus_core.dart';
@@ -11,6 +10,7 @@ import '../auth/session_store.dart';
 import '../auth/token_refresher.dart';
 import '../device/device_identity.dart';
 import '../storage/local_db.dart';
+import '../tracking/tracking_providers.dart';
 
 final localDbProvider = Provider<LocalDb>(
   (ref) => throw UnimplementedError('localDbProvider se define en main'),
@@ -83,9 +83,5 @@ final authRepositoryProvider = Provider<AuthRepository>(
 );
 
 final stopTrackingProvider = Provider<Future<void> Function()>(
-  (ref) => () async {
-    if (await FlutterForegroundTask.isRunningService) {
-      await FlutterForegroundTask.stopService();
-    }
-  },
+  (ref) => ref.watch(trackingBridgeProvider).stop,
 );

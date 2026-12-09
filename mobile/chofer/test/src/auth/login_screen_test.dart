@@ -15,12 +15,15 @@ import 'package:mibus_chofer/src/auth/session_store.dart';
 import 'package:mibus_chofer/src/auth/tenant_screen.dart';
 import 'package:mibus_chofer/src/auth/token_refresher.dart';
 import 'package:mibus_chofer/src/device/device_identity.dart';
+import 'package:mibus_chofer/src/permissions/permission_providers.dart';
 import 'package:mibus_chofer/src/shift/assignment_provider.dart';
 import 'package:mibus_chofer/src/shift/start_shift_screen.dart';
 import 'package:mibus_chofer/src/storage/local_db.dart';
+import 'package:mibus_chofer/src/tracking/sqlite_position_queue.dart';
 import 'package:mibus_core/api.dart';
 import 'package:mibus_core/mibus_core.dart';
 
+import '../permissions/fakes.dart';
 import 'fakes.dart';
 
 typedef _Route = FakeReply Function(Map<String, Object?>? body);
@@ -105,12 +108,16 @@ void main() {
   late LocalDb db;
   late ProviderContainer container;
   late int trackingStops;
+  int? pendingWhenTrackingStopped;
 
   setUp(() {
     adapter = _FakeAdapter();
     secure = MemorySecureStore();
     db = LocalDb.inMemory();
+    KeyValueStore(db)
+        .write(OnboardingController.completedAtKey, '2026-12-01T12:00:00Z');
     trackingStops = 0;
+    pendingWhenTrackingStopped = null;
   });
 
   tearDown(() => db.close());
@@ -144,7 +151,14 @@ void main() {
                 ? throw const ApiProblem(status: 500)
                 : _assignment(activeShift: activeShift),
           ),
-          stopTrackingProvider.overrideWithValue(() async => trackingStops++),
+          stopTrackingProvider.overrideWithValue(() async {
+            trackingStops++;
+            pendingWhenTrackingStopped = SqlitePositionQueue.pendingFor(
+              db,
+              'driver-1',
+            );
+          }),
+          permissionGatewayProvider.overrideWithValue(FakePermissionGateway()),
         ],
         child: const ChoferApp(),
       ),
@@ -509,6 +523,69 @@ void main() {
       expect(secure.values, isEmpty);
       expect(adapter.calls.single.$2, {'refreshToken': 'refresh-1'});
       expect(trackingStops, 1);
+    });
+
+    testWidgets('warns about the pending positions and deletes them after '
+        'stopping the service', (tester) async {
+      adapter.routes['POST /driver/auth/logout'] = (_) => const FakeReply(204);
+      await SessionStore(secure).write(sessionWith());
+      void fill(String driverId, int count) {
+        final queue = SqlitePositionQueue(
+          db,
+          driverId: driverId,
+          sessionId: 'session-$driverId',
+        );
+        for (var i = 0; i < count; i++) {
+          queue.add(
+            lat: -17.3935,
+            lng: -66.157,
+            accuracyM: 8,
+            recordedAt: DateTime.utc(2026, 12, 3, 14, 5, i),
+          );
+        }
+      }
+
+      fill('driver-1', 3);
+      fill('driver-2', 1);
+      await pumpApp(tester);
+
+      await tester.tap(find.byTooltip('Más opciones'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cerrar sesión'));
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.widget<Text>(find.byKey(const ValueKey('logout-warning'))).data,
+        contains(
+          'Quedan 3 posiciones sin enviar en este celular y se '
+          'borrarán.',
+        ),
+      );
+
+      await tester.tap(find.byKey(const ValueKey('logout-confirm')));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(LoginScreen), findsOneWidget);
+      expect(pendingWhenTrackingStopped, 3);
+      expect(SqlitePositionQueue.pendingFor(db, 'driver-1'), 0);
+      expect(SqlitePositionQueue.pendingFor(db, 'driver-2'), 1);
+    });
+
+    testWidgets('without pending positions it does not mention them', (
+      tester,
+    ) async {
+      await SessionStore(secure).write(sessionWith());
+      await pumpApp(tester);
+
+      await tester.tap(find.byTooltip('Más opciones'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cerrar sesión'));
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.widget<Text>(find.byKey(const ValueKey('logout-warning'))).data,
+        'Para volver a entrar necesitarás tu CI y tu PIN.',
+      );
     });
 
     testWidgets('is enabled when the assignment could not be loaded', (

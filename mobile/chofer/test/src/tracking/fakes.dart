@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:mibus_chofer/src/tracking/gps_source.dart';
-import 'package:mibus_chofer/src/tracking/position_log.dart';
 import 'package:mibus_chofer/src/tracking/position_transport.dart';
 import 'package:mibus_core/mibus_core.dart';
 
@@ -45,6 +44,16 @@ final class FakeTransport implements PositionTransport {
         lastSeq: batch.positions.last.seq,
       );
 
+  static Future<PositionBatchResult> confirmAllWithShiftClosed(
+    PositionBatch batch,
+  ) async => PositionBatchResult(
+    accepted: 0,
+    duplicates: 0,
+    rejected: batch.positions.length,
+    lastSeq: batch.positions.last.seq,
+    shiftClosed: true,
+  );
+
   Future<PositionBatch> nextSend({
     Duration timeout = const Duration(seconds: 2),
   }) => _calls.stream.first.timeout(timeout);
@@ -65,6 +74,7 @@ final class FakeTransport implements PositionTransport {
 
 final class FakeGps implements GpsSource {
   final List<Duration> requestedIntervals = [];
+  bool serviceEnabled = true;
   StreamController<GpsFix>? _controller;
 
   int get listenCount => requestedIntervals.length;
@@ -79,41 +89,14 @@ final class FakeGps implements GpsSource {
     return controller.stream;
   }
 
+  @override
+  Future<bool> isServiceEnabled() async => serviceEnabled;
+
   void emit(GpsFix fix) => _controller!.add(fix);
 
   void fail(Object error) => _controller!.addError(error);
 
   Future<void> end() => _controller!.close();
-}
-
-final class RecordingLog implements PositionLog {
-  RecordingLog({this.location = '/datos/poc.csv'});
-
-  @override
-  final String? location;
-
-  final List<({Position position, DateTime? sentAt, PositionOutcome outcome})>
-  rows = [];
-  int flushCount = 0;
-  bool closed = false;
-
-  List<int> seqsWith(PositionOutcome outcome) => [
-    for (final row in rows)
-      if (row.outcome == outcome) row.position.seq,
-  ];
-
-  @override
-  void record(
-    Position position, {
-    DateTime? sentAt,
-    required PositionOutcome outcome,
-  }) => rows.add((position: position, sentAt: sentAt, outcome: outcome));
-
-  @override
-  Future<void> flush() async => flushCount++;
-
-  @override
-  Future<void> close() async => closed = true;
 }
 
 final class FakeClock {

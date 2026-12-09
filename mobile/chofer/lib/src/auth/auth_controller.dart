@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mibus_core/api.dart';
 
 import '../app/providers.dart';
+import '../tracking/sqlite_position_queue.dart';
 import 'auth_repository.dart';
 import 'driver_session.dart';
 import 'token_refresher.dart';
@@ -48,9 +49,18 @@ final class AuthController extends Notifier<AuthState> {
   void signedIn(DriverSession session) => state = SignedIn(session);
 
   Future<void> logout() async {
+    final current = state;
     try {
       await ref.read(stopTrackingProvider)();
     } on Exception catch (_) {}
+    if (current is SignedIn) {
+      try {
+        SqlitePositionQueue.clearDriver(
+          ref.read(localDbProvider),
+          current.session.driverId,
+        );
+      } on Exception catch (_) {}
+    }
     await ref.read(authRepositoryProvider).logout();
     state = const SignedOut();
   }
@@ -89,6 +99,19 @@ final class PendingTenantSelectionController
 
   void clear() => state = null;
 }
+
+final pendingPositionsProvider = Provider.autoDispose<int>((ref) {
+  final auth = ref.watch(authControllerProvider);
+  if (auth is! SignedIn) return 0;
+  try {
+    return SqlitePositionQueue.pendingFor(
+      ref.watch(localDbProvider),
+      auth.session.driverId,
+    );
+  } on Exception {
+    return 0;
+  }
+});
 
 final recentDriversProvider = Provider.autoDispose<List<RecentDriver>>(
   (ref) => ref.watch(authRepositoryProvider).recentDrivers(),

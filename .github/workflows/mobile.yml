@@ -35,6 +35,13 @@ jobs:
       - name: Pub get (workspace)
         run: flutter pub get
 
+      - name: Sin ubicación en segundo plano en los manifests
+        run: |
+          if grep -n ACCESS_BACKGROUND_LOCATION chofer/android/app/src/main/AndroidManifest.xml pasajero/android/app/src/main/AndroidManifest.xml | grep -v 'tools:node="remove"'; then
+            echo "::error::Los manifests no deben declarar ACCESS_BACKGROUND_LOCATION"
+            exit 1
+          fi
+
       - name: Format
         run: dart format --output=none --set-exit-if-changed .
 
@@ -52,6 +59,27 @@ jobs:
       - name: Test chofer
         working-directory: mobile/chofer
         run: flutter test
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Sin ubicación en segundo plano en el manifest fusionado de chofer
+        working-directory: mobile/chofer
+        run: |
+          flutter build apk --config-only
+          (cd android && ./gradlew :app:processDebugMainManifest --no-daemon -q)
+          merged="$(find build/app/intermediates -path '*merged_manifest*processDebugMainManifest*' -name AndroidManifest.xml | head -n 1)"
+          if [ -z "$merged" ]; then
+            echo "::error::No se encontró el manifest fusionado de chofer"
+            exit 1
+          fi
+          grep -n uses-permission "$merged"
+          if grep -n '<uses-permission[^>]*ACCESS_BACKGROUND_LOCATION' "$merged"; then
+            echo "::error::El manifest fusionado de chofer declara ACCESS_BACKGROUND_LOCATION"
+            exit 1
+          fi
 
   mobile-apk:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -79,6 +107,16 @@ jobs:
 
       - run: flutter pub get
       - run: flutter build apk --debug
+
+      - name: Sin ubicación en segundo plano en el manifest fusionado
+        run: |
+          aapt2="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)aapt2"
+          permissions="$("$aapt2" dump permissions build/app/outputs/flutter-apk/app-debug.apk)"
+          echo "$permissions"
+          if echo "$permissions" | grep -q ACCESS_BACKGROUND_LOCATION; then
+            echo "::error::El APK de ${{ matrix.app }} declara ACCESS_BACKGROUND_LOCATION"
+            exit 1
+          fi
 
       - uses: actions/upload-artifact@v4
         with:

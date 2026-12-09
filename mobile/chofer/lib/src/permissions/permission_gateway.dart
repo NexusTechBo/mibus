@@ -22,6 +22,8 @@ abstract interface class PermissionGateway {
 
   Future<LocationAccess> requestLocation();
 
+  Future<bool> isPreciseLocation();
+
   Future<bool> isLocationServiceEnabled();
 
   Future<bool> notificationsGranted();
@@ -45,6 +47,10 @@ final class PluginPermissionGateway implements PermissionGateway {
   @override
   Future<LocationAccess> requestLocation() async =>
       _map(await Geolocator.requestPermission());
+
+  @override
+  Future<bool> isPreciseLocation() async =>
+      await Geolocator.getLocationAccuracy() == LocationAccuracyStatus.precise;
 
   @override
   Future<bool> isLocationServiceEnabled() =>

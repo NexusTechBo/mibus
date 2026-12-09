@@ -16,9 +16,12 @@ final class TransportException implements Exception {
     this.statusCode,
     this.cause,
     this.rejected = false,
+    this.noActiveShift = false,
   });
 
   final bool rejected;
+
+  final bool noActiveShift;
 
   final String message;
 

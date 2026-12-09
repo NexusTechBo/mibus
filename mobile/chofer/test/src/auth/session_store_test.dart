@@ -56,6 +56,53 @@ void main() {
     expect(secure.values, isEmpty);
   });
 
+  group('without clearing on read failure', () {
+    late SessionStore serviceStore;
+
+    setUp(() => serviceStore = SessionStore(secure, clearOnReadFailure: false));
+
+    test('a Keystore failure is reported and keeps the session', () async {
+      await store.write(sessionWith());
+      secure.readError = PlatformException(code: 'keystore');
+
+      await expectLater(
+        serviceStore.read(),
+        throwsA(isA<SessionUnavailableException>()),
+      );
+      secure.readError = null;
+      expect(secure.values, isNotEmpty);
+      expect((await serviceStore.read())?.accessToken, 'access-1');
+    });
+
+    test('readRetrying gives up after the attempts', () async {
+      await store.write(sessionWith());
+      secure.readError = PlatformException(code: 'keystore');
+
+      await expectLater(
+        serviceStore.readRetrying(attempts: 2, delay: Duration.zero),
+        throwsA(isA<SessionUnavailableException>()),
+      );
+      secure.readError = null;
+      expect(secure.values, isNotEmpty);
+    });
+
+    test(
+      'readRetrying returns the session once the Keystore answers',
+      () async {
+        await store.write(sessionWith());
+        secure.readError = PlatformException(code: 'keystore');
+
+        final reading = serviceStore.readRetrying(
+          delay: const Duration(milliseconds: 20),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+        secure.readError = null;
+
+        expect((await reading)?.accessToken, 'access-1');
+      },
+    );
+  });
+
   test('clear removes the session', () async {
     await store.write(sessionWith());
 

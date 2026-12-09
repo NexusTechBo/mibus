@@ -28,18 +28,30 @@ final class FlutterSecureStore implements SecureStore {
   Future<void> delete(String key) => _storage.delete(key: key);
 }
 
+final class SessionUnavailableException implements Exception {
+  const SessionUnavailableException(this.cause);
+
+  final Object cause;
+
+  @override
+  String toString() => 'No se pudo leer la sesión guardada: $cause';
+}
+
 final class SessionStore {
-  SessionStore(this._secure);
+  SessionStore(this._secure, {this.clearOnReadFailure = true});
 
   static const String key = 'mibus.session';
 
   final SecureStore _secure;
 
+  final bool clearOnReadFailure;
+
   Future<DriverSession?> read() async {
     final String? raw;
     try {
       raw = await _secure.read(key);
-    } on Exception {
+    } on Exception catch (error) {
+      if (!clearOnReadFailure) throw SessionUnavailableException(error);
       await _deleteQuietly();
       return null;
     }
@@ -53,6 +65,20 @@ final class SessionStore {
     } on FormatException {
       await _deleteQuietly();
       return null;
+    }
+  }
+
+  Future<DriverSession?> readRetrying({
+    int attempts = 3,
+    Duration delay = const Duration(seconds: 2),
+  }) async {
+    for (var attempt = 1; ; attempt++) {
+      try {
+        return await read();
+      } on SessionUnavailableException {
+        if (attempt >= attempts) rethrow;
+        await Future<void>.delayed(delay);
+      }
     }
   }
 

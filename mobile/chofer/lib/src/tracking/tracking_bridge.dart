@@ -2,7 +2,8 @@ import 'dart:async';
 
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 
-import 'tracking_stats.dart';
+import 'protocol.dart';
+import 'tracking_notification.dart';
 import 'tracking_task_handler.dart';
 
 final class TrackingServiceException implements Exception {
@@ -14,22 +15,27 @@ final class TrackingServiceException implements Exception {
   String toString() => message;
 }
 
-abstract interface class TrackingService {
-  Stream<TrackingStats> get stats;
+abstract interface class TrackingBridge {
+  Stream<ServiceMessage> get messages;
 
   Future<bool> isRunning();
 
   Future<void> start();
 
+  Future<StopReason?> finish();
+
   Future<void> stop();
 
-  void requestStats();
+  void requestStatus();
 
   void dispose();
 }
 
-final class ForegroundTrackingService implements TrackingService {
-  ForegroundTrackingService() {
+final class ForegroundTrackingBridge implements TrackingBridge {
+  ForegroundTrackingBridge({
+    this.finishTimeout = const Duration(seconds: 15),
+    this.stopTimeout = const Duration(seconds: 5),
+  }) {
     FlutterForegroundTask.init(
       androidNotificationOptions: AndroidNotificationOptions(
         channelId: 'mibus_tracking',
@@ -57,21 +63,26 @@ final class ForegroundTrackingService implements TrackingService {
 
   static const int serviceId = 105;
 
-  final _stats = StreamController<TrackingStats>.broadcast();
+  final Duration finishTimeout;
+
+  final Duration stopTimeout;
+
+  final _messages = StreamController<ServiceMessage>.broadcast();
 
   @override
-  Stream<TrackingStats> get stats => _stats.stream;
+  Stream<ServiceMessage> get messages => _messages.stream;
 
   @override
   Future<bool> isRunning() => FlutterForegroundTask.isRunningService;
 
   @override
   Future<void> start() async {
+    await stop();
     final result = await FlutterForegroundTask.startService(
       serviceId: serviceId,
       serviceTypes: const [ForegroundServiceTypes.location],
-      notificationTitle: 'MiBus está compartiendo tu ubicación',
-      notificationText: 'Esperando GPS · Pendientes: 0',
+      notificationTitle: trackingNotificationTitle,
+      notificationText: 'Buscando señal de GPS…',
       callback: startTrackingCallback,
     );
     if (result case ServiceRequestFailure(:final error)) {
@@ -80,27 +91,48 @@ final class ForegroundTrackingService implements TrackingService {
   }
 
   @override
-  Future<void> stop() async {
-    final result = await FlutterForegroundTask.stopService();
-    if (result case ServiceRequestFailure(:final error)) {
-      throw TrackingServiceException('No se pudo detener el servicio: $error');
-    }
+  Future<StopReason?> finish() async {
+    if (!await isRunning()) return null;
+    final stopped = _nextStop(finishTimeout);
+    FlutterForegroundTask.sendDataToTask(const FinishMessage().toMap());
+    final reason = await stopped;
+    await stop();
+    return reason;
   }
 
   @override
-  void requestStats() =>
-      FlutterForegroundTask.sendDataToTask(requestStatsMessage);
+  Future<void> stop() async {
+    if (!await isRunning()) return;
+    final stopped = _nextStop(stopTimeout);
+    final result = await FlutterForegroundTask.stopService();
+    if (result case ServiceRequestFailure(:final error)) {
+      if (!await isRunning()) return;
+      throw TrackingServiceException('No se pudo detener el servicio: $error');
+    }
+    await stopped;
+  }
+
+  Future<StopReason?> _nextStop(Duration timeout) => messages
+      .where((message) => message is StoppedMessage)
+      .cast<StoppedMessage>()
+      .first
+      .then<StopReason?>((message) => message.reason)
+      .timeout(timeout, onTimeout: () => null);
+
+  @override
+  void requestStatus() => FlutterForegroundTask.sendDataToTask(
+    const RequestStatusMessage().toMap(),
+  );
 
   @override
   void dispose() {
     FlutterForegroundTask.removeTaskDataCallback(_onData);
-    unawaited(_stats.close());
+    unawaited(_messages.close());
   }
 
   void _onData(Object data) {
-    if (!TrackingStats.isStatsMessage(data) || _stats.isClosed) return;
-    try {
-      _stats.add(TrackingStats.fromMap(data as Map<Object?, Object?>));
-    } on FormatException catch (_) {}
+    if (_messages.isClosed) return;
+    final message = ServiceMessage.fromMap(data);
+    if (message != null) _messages.add(message);
   }
 }

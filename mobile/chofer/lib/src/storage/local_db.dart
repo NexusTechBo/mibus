@@ -21,6 +21,24 @@ final class LocalDb {
     (db) => db.execute(
       'CREATE TABLE kv(key TEXT PRIMARY KEY, value TEXT NOT NULL)',
     ),
+    (db) {
+      db.execute('''
+        CREATE TABLE positions_queue(
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          driver_id TEXT NOT NULL,
+          session_id TEXT NOT NULL,
+          seq INTEGER NOT NULL,
+          lat REAL NOT NULL,
+          lng REAL NOT NULL,
+          accuracy_m REAL NOT NULL,
+          speed_kmh REAL,
+          heading REAL,
+          recorded_at_ms INTEGER NOT NULL,
+          UNIQUE(session_id, seq))''');
+      db.execute(
+        'CREATE INDEX positions_queue_driver ON positions_queue(driver_id, id)',
+      );
+    },
   ];
 
   final Database db;

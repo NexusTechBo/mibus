@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import '../auth/auth_controller.dart';
 import '../auth/login_screen.dart';
 import '../auth/tenant_screen.dart';
+import '../permissions/permission_providers.dart';
+import '../permissions/permissions_screen.dart';
 import '../poc/dev_screen.dart';
 import '../shift/start_shift_screen.dart';
 import 'routes.dart';
@@ -14,6 +16,7 @@ String? redirectFor({
   required AuthState auth,
   required String path,
   required bool hasPendingTenantSelection,
+  required bool Function() onboardingPending,
 }) {
   final inLogin = path == AppRoutes.login || path == AppRoutes.tenant;
   return switch (auth) {
@@ -21,6 +24,8 @@ String? redirectFor({
     SignedOut() when path == AppRoutes.tenant && !hasPendingTenantSelection =>
       AppRoutes.login,
     SignedOut() => inLogin ? null : AppRoutes.login,
+    SignedIn() when onboardingPending() =>
+      path == AppRoutes.permissions ? null : AppRoutes.permissions,
     SignedIn() =>
       inLogin || path == AppRoutes.splash ? AppRoutes.startShift : null,
   };
@@ -30,6 +35,8 @@ final routerProvider = Provider<GoRouter>((ref) {
   final refresh = ValueNotifier<int>(0);
   ref.listen(authControllerProvider, (_, _) => refresh.value++);
   ref.listen(pendingTenantSelectionProvider, (_, _) => refresh.value++);
+  ref.listen(onboardingProvider, (_, _) => refresh.value++);
+
   final router = GoRouter(
     initialLocation: AppRoutes.splash,
     refreshListenable: refresh,
@@ -38,6 +45,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       path: state.uri.path,
       hasPendingTenantSelection:
           ref.read(pendingTenantSelectionProvider) != null,
+      onboardingPending: () => !ref.read(onboardingProvider),
     ),
     routes: [
       GoRoute(
@@ -53,6 +61,10 @@ final routerProvider = Provider<GoRouter>((ref) {
             builder: (context, state) => const TenantScreen(),
           ),
         ],
+      ),
+      GoRoute(
+        path: AppRoutes.permissions,
+        builder: (context, state) => const PermissionsScreen(),
       ),
       GoRoute(
         path: AppRoutes.startShift,

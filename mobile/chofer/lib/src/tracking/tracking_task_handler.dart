@@ -1,10 +1,9 @@
 import 'dart:async';
-import 'dart:io';
+import 'dart:developer' as developer;
 
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:mibus_core/api.dart';
 import 'package:mibus_core/mibus_core.dart';
-import 'package:path_provider/path_provider.dart';
 
 import '../auth/api_client.dart';
 import '../auth/session_store.dart';
@@ -13,169 +12,316 @@ import '../device/device_identity.dart';
 import '../storage/local_db.dart';
 import '../storage/local_db_file.dart';
 import 'gps_source.dart';
-import 'position_log.dart';
-import 'position_transport.dart';
+import 'protocol.dart';
 import 'session_id.dart';
+import 'shift_verifier.dart';
 import 'signalr_position_transport.dart';
-import 'tracking_session.dart';
-import 'tracking_stats.dart';
-
-const String requestStatsMessage = 'requestStats';
+import 'sqlite_position_queue.dart';
+import 'tracking_engine.dart';
+import 'tracking_notification.dart';
 
 @pragma('vm:entry-point')
 void startTrackingCallback() {
   FlutterForegroundTask.setTaskHandler(TrackingTaskHandler());
 }
 
-Future<String> readDeviceId() async {
-  final db = await openLocalDbFile();
-  try {
-    return DeviceIdentity.loadOrCreateDeviceId(KeyValueStore(db));
-  } finally {
-    db.close();
-  }
+final class TrackingCallbacks {
+  const TrackingCallbacks({
+    required this.onStatus,
+    required this.onStopped,
+    required this.onSessionEnded,
+  });
+
+  final void Function(TrackingStatus status) onStatus;
+
+  final void Function(StopReason reason) onStopped;
+
+  final void Function(SessionEndReason reason) onSessionEnded;
 }
 
-Future<void> stopForLostSession() async {
-  await FlutterForegroundTask.updateService(
-    notificationText: 'Vuelve a iniciar sesión en MiBus',
-  );
-  await FlutterForegroundTask.stopService();
+final class TrackingRuntime {
+  const TrackingRuntime({required this.engine, required this.dispose});
+
+  final TrackingEngine engine;
+
+  final Future<void> Function() dispose;
 }
 
-Future<PositionTransport> createSessionTransport(
-  Uri baseUri, {
-  required String deviceId,
-  void Function(SessionEndReason reason)? onSessionEnded,
-}) async {
-  final refresher = TokenRefresher(
-    store: SessionStore(const FlutterSecureStore()),
-    refresh: refreshCallFor(DriverAuthClient(createPublicDio(baseUri))),
-    deviceId: deviceId,
-    onSessionEnded: onSessionEnded,
-  );
-  return SignalRPositionTransport.forBackend(
-    baseUri: baseUri,
-    accessTokenProvider: refresher.validAccessToken,
-  );
-}
-
-typedef TrackingSessionFactory = Future<TrackingSession> Function(
-  void Function(TrackingStats stats) onStats,
+typedef TrackingRuntimeFactory = Future<TrackingRuntime?> Function(
+  TrackingCallbacks callbacks,
 );
 
 class TrackingTaskHandler extends TaskHandler {
   TrackingTaskHandler({
-    TrackingSessionFactory? sessionFactory,
+    TrackingRuntimeFactory? runtimeFactory,
     DateTime Function()? now,
     this.sendToMain = FlutterForegroundTask.sendDataToMain,
     this.updateNotification = _updateNotification,
-  }) : _sessionFactory = sessionFactory ?? _createDefaultSession,
+    this.stopService = _stopService,
+    this.statusInterval = const Duration(seconds: 1),
+    this.finalNoticeDuration = defaultFinalNoticeDuration,
+  }) : _runtimeFactory = runtimeFactory ?? createDefaultTrackingRuntime,
        _now = now ?? DateTime.now;
 
-  final TrackingSessionFactory _sessionFactory;
+  static const Duration defaultFinalNoticeDuration = Duration(seconds: 60);
+
+  final TrackingRuntimeFactory _runtimeFactory;
   final DateTime Function() _now;
 
   final void Function(Object data) sendToMain;
 
   final Future<void> Function(String text) updateNotification;
 
-  TrackingSession? _session;
-  DateTime _lastStatsSentAt = DateTime.fromMillisecondsSinceEpoch(0);
-  Timer? _pendingStats;
+  final Future<void> Function() stopService;
+
+  final Duration statusInterval;
+
+  final Duration finalNoticeDuration;
+
+  TrackingRuntime? _runtime;
+  TrackingState? _notifiedState;
+  String? _notificationText;
+  DateTime _lastStatusSentAt = DateTime.fromMillisecondsSinceEpoch(0);
+  Timer? _pendingStatus;
+  Timer? _finalNotice;
+  StopReason? _stopReason;
+  bool _destroyed = false;
+
+  TrackingEngine? get engine => _runtime?.engine;
 
   @override
   Future<void> onStart(DateTime timestamp, TaskStarter starter) async {
-    final session = await _sessionFactory(_onStats);
-    _session = session;
-    session.start();
+    final TrackingRuntime? runtime;
+    try {
+      runtime = await _runtimeFactory(
+        TrackingCallbacks(
+          onStatus: _onStatus,
+          onStopped: _onStopped,
+          onSessionEnded: (_) => unawaited(_runtime?.engine.markAuthLost()),
+        ),
+      );
+    } on Object catch (error, stack) {
+      developer.log(
+        'No se pudo iniciar el envío de ubicación',
+        name: 'mibus.tracking',
+        error: error,
+        stackTrace: stack,
+      );
+      await _stopWithoutEngine(StopReason.error, startFailedNotificationText);
+      return;
+    }
+    if (_destroyed) {
+      await runtime?.dispose();
+      return;
+    }
+    if (runtime == null) {
+      await _stopWithoutEngine(StopReason.authLost, authLostNotificationText);
+      return;
+    }
+    _runtime = runtime;
+    runtime.engine.start();
+    if (starter == TaskStarter.system) {
+      unawaited(runtime.engine.verifyShift());
+    }
   }
 
   @override
   void onRepeatEvent(DateTime timestamp) {
-    final session = _session;
-    if (session == null) return;
-    unawaited(session.tick());
-    unawaited(
-      updateNotification(trackingNotificationText(session.stats, _now())),
-    );
-    _send(session.stats);
-  }
-
-  @override
-  Future<void> onDestroy(DateTime timestamp, bool isTimeout) async {
-    final session = _session;
-    _session = null;
-    _pendingStats?.cancel();
-    if (session == null) return;
-    await session.stop();
-    _send(session.stats);
+    final engine = this.engine;
+    if (engine == null || !engine.isRunning) return;
+    unawaited(_tick(engine));
   }
 
   @override
   void onReceiveData(Object data) {
-    final session = _session;
-    if (data == requestStatsMessage && session != null) _send(session.stats);
+    final engine = this.engine;
+    switch (UiMessage.fromMap(data)) {
+      case RequestStatusMessage():
+        if (engine != null) _sendStatus(engine.status);
+      case FinishMessage():
+        if (engine != null && engine.isRunning) {
+          unawaited(engine.finish());
+        } else {
+          _sendStopped(_stopReason ?? StopReason.ended);
+        }
+      case null:
+        break;
+    }
   }
 
-  void _onStats(TrackingStats stats) {
-    if (_pendingStats != null) return;
-    const minGap = Duration(seconds: 1);
-    final wait = minGap - _now().difference(_lastStatsSentAt);
-    if (wait <= Duration.zero) {
-      _send(stats);
+  @override
+  Future<void> onDestroy(DateTime timestamp, bool isTimeout) async {
+    _destroyed = true;
+    _pendingStatus?.cancel();
+    _pendingStatus = null;
+    _finalNotice?.cancel();
+    _finalNotice = null;
+    final runtime = _runtime;
+    _runtime = null;
+    if (runtime != null) {
+      await runtime.engine.stop();
+      _sendStatus(runtime.engine.status);
+    }
+    _sendStopped(_stopReason ?? StopReason.ended);
+    await runtime?.dispose();
+  }
+
+  Future<void> _tick(TrackingEngine engine) async {
+    await engine.tick();
+    final status = engine.status;
+    _notifiedState = status.state;
+    await _notify(trackingNotificationText(status));
+    _sendStatus(status);
+  }
+
+  void _onStatus(TrackingStatus status) {
+    if (status.state != _notifiedState) {
+      _notifiedState = status.state;
+      unawaited(_notify(trackingNotificationText(status)));
+      _sendStatus(status);
       return;
     }
-    _pendingStats = Timer(wait, () {
-      _pendingStats = null;
-      final session = _session;
-      if (session != null) _send(session.stats);
+    if (_pendingStatus != null) return;
+    final wait = statusInterval - _now().difference(_lastStatusSentAt);
+    if (wait <= Duration.zero) {
+      _sendStatus(status);
+      return;
+    }
+    _pendingStatus = Timer(wait, () {
+      _pendingStatus = null;
+      final engine = this.engine;
+      if (engine != null) _sendStatus(engine.status);
     });
   }
 
-  void _send(TrackingStats stats) {
-    _lastStatsSentAt = _now();
-    sendToMain(stats.toMap());
+  void _onStopped(StopReason reason) {
+    _stopReason ??= reason;
+    final engine = this.engine;
+    if (engine != null) _sendStatus(engine.status);
+    _sendStopped(reason);
+    switch (reason) {
+      case StopReason.ended:
+        break;
+      case StopReason.shiftClosed || StopReason.authLost:
+        _scheduleStopAfterFinalNotice();
+      case StopReason.error:
+        unawaited(_safeStopService());
+    }
+  }
+
+  Future<void> _stopWithoutEngine(StopReason reason, String text) async {
+    _stopReason ??= reason;
+    _sendStopped(reason);
+    await _notify(text);
+    if (reason == StopReason.error) {
+      await _safeStopService();
+    } else {
+      _scheduleStopAfterFinalNotice();
+    }
+  }
+
+  void _scheduleStopAfterFinalNotice() {
+    if (_destroyed || _finalNotice != null) return;
+    _finalNotice = Timer(finalNoticeDuration, () {
+      _finalNotice = null;
+      if (!_destroyed) unawaited(_safeStopService());
+    });
+  }
+
+  Future<void> _notify(String text) async {
+    if (text == _notificationText) return;
+    _notificationText = text;
+    await _safeUpdateNotification(text);
+  }
+
+  void _sendStatus(TrackingStatus status) {
+    _pendingStatus?.cancel();
+    _pendingStatus = null;
+    _lastStatusSentAt = _now();
+    sendToMain(StatusMessage(status).toMap());
+  }
+
+  void _sendStopped(StopReason reason) {
+    sendToMain(StoppedMessage(reason).toMap());
+  }
+
+  Future<void> _safeUpdateNotification(String text) async {
+    try {
+      await updateNotification(text);
+    } on Object catch (_) {}
+  }
+
+  Future<void> _safeStopService() async {
+    try {
+      await stopService();
+    } on Object catch (_) {}
   }
 
   static Future<void> _updateNotification(String text) async {
     await FlutterForegroundTask.updateService(notificationText: text);
   }
 
-  static Future<TrackingSession> _createDefaultSession(
-    void Function(TrackingStats stats) onStats,
-  ) async {
-    final sessionId = generateSessionId();
-    final startedAt = DateTime.now().toUtc();
-    final log = await _openLog(sessionId, startedAt);
-    return TrackingSession(
-      gps: const GeolocatorGpsSource(),
-      transport: await createSessionTransport(
-        mibusApiBaseUri,
-        deviceId: await readDeviceId(),
-        onSessionEnded: (_) => unawaited(stopForLostSession()),
-      ),
-      sessionId: sessionId,
-      log: log,
-      onStats: onStats,
-    );
+  static Future<void> _stopService() async {
+    await FlutterForegroundTask.stopService();
   }
+}
 
-  static Future<PositionLog> _openLog(
-    String sessionId,
-    DateTime startedAt,
-  ) async {
-    try {
-      final base =
-          await getExternalStorageDirectory() ??
-          await getApplicationSupportDirectory();
-      return await CsvPositionLog.create(
-        directory: Directory.fromUri(base.uri.resolve('poc/')),
-        sessionId: sessionId,
-        startedAt: startedAt,
-      );
-    } on Exception {
-      return const NullPositionLog();
+Future<TrackingRuntime?> createDefaultTrackingRuntime(
+  TrackingCallbacks callbacks,
+) async {
+  final db = await openLocalDbFile();
+  try {
+    final deviceId = DeviceIdentity.loadOrCreateDeviceId(KeyValueStore(db));
+    final store = SessionStore(
+      const FlutterSecureStore(),
+      clearOnReadFailure: false,
+    );
+    final session = await store.readRetrying();
+    if (session == null) {
+      db.close();
+      return null;
     }
+    final baseUri = mibusApiBaseUri;
+    final publicDio = createPublicDio(baseUri);
+    final retryDio = createPublicDio(baseUri);
+    final refresher = TokenRefresher(
+      store: store,
+      refresh: refreshCallFor(DriverAuthClient(publicDio)),
+      deviceId: deviceId,
+      onSessionEnded: callbacks.onSessionEnded,
+    );
+    final authenticatedDio = createAuthenticatedDio(
+      baseUri,
+      refresher,
+      retryDio: retryDio,
+    );
+    final api = MiBusApi(authenticatedDio);
+    final engine = TrackingEngine(
+      gps: const GeolocatorGpsSource(),
+      transport: SignalRPositionTransport.forBackend(
+        baseUri: baseUri,
+        accessTokenProvider: refresher.validAccessToken,
+      ),
+      queue: SqlitePositionQueue(
+        db,
+        driverId: session.driverId,
+        sessionId: generateSessionId(),
+      ),
+      verifyShift: shiftVerifierFor(api.driverShifts),
+      onStatus: callbacks.onStatus,
+      onStopped: callbacks.onStopped,
+    );
+    return TrackingRuntime(
+      engine: engine,
+      dispose: () async {
+        authenticatedDio.close();
+        retryDio.close();
+        publicDio.close();
+        db.close();
+      },
+    );
+  } on Object {
+    db.close();
+    rethrow;
   }
 }

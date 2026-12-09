@@ -93,6 +93,42 @@ void main() {
 
       expect(error.serverError, isNull);
       expect(error.isInvalidPayload, isFalse);
+      expect(error.isNoActiveShift, isFalse);
+    });
+
+    test('treats a HubException with no-active-shift: as a closed shift', () {
+      const error = RealtimeException(
+        'Falló SendPositions',
+        null,
+        "An unexpected error occurred invoking 'SendPositions' on the "
+            'server. HubException: no-active-shift: El chofer no tiene un '
+            'turno activo',
+      );
+
+      expect(error.isNoActiveShift, isTrue);
+      expect(error.isInvalidPayload, isFalse);
+    });
+
+    test('does not treat an invalid batch as a closed shift', () {
+      const error = RealtimeException(
+        'Falló SendPositions',
+        null,
+        "An unexpected error occurred invoking 'SendPositions' on the "
+            'server. HubException: invalid-batch: El lote está vacío',
+      );
+
+      expect(error.isNoActiveShift, isFalse);
+    });
+
+    test('does not treat a generic server error as a closed shift', () {
+      const error = RealtimeException(
+        'Falló SendPositions',
+        null,
+        "An unexpected error occurred invoking 'SendPositions' on the "
+            'server. HubException: no active shift',
+      );
+
+      expect(error.isNoActiveShift, isFalse);
     });
 
     test('includes the cause in its description', () {
