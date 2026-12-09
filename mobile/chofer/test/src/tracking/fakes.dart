@@ -3,6 +3,8 @@ import 'dart:math';
 
 import 'package:mibus_chofer/src/tracking/gps_source.dart';
 import 'package:mibus_chofer/src/tracking/position_transport.dart';
+import 'package:mibus_chofer/src/tracking/protocol.dart';
+import 'package:mibus_chofer/src/tracking/tracking_bridge.dart';
 import 'package:mibus_core/mibus_core.dart';
 
 final class ConstantRandom implements Random {
@@ -107,4 +109,58 @@ final class FakeClock {
   DateTime now() => current;
 
   void advance(Duration duration) => current = current.add(duration);
+}
+
+final class FakeTrackingBridge implements TrackingBridge {
+  FakeTrackingBridge({this.running = false});
+
+  bool running;
+  Exception? startError;
+  Completer<void>? startGate;
+  Completer<void>? finishGate;
+  bool runsAfterStart = true;
+  StopReason? finishReason = StopReason.ended;
+  final List<String> calls = [];
+  final StreamController<ServiceMessage> _messages =
+      StreamController.broadcast();
+
+  @override
+  Stream<ServiceMessage> get messages => _messages.stream;
+
+  void emit(ServiceMessage message) => _messages.add(message);
+
+  @override
+  Future<bool> isRunning() async => running;
+
+  @override
+  Future<void> start() async {
+    calls.add('start');
+    if (startGate case final gate?) await gate.future;
+    if (startError case final error?) throw error;
+    running = runsAfterStart;
+  }
+
+  @override
+  Future<StopReason?> finish() async {
+    calls.add('finish');
+    if (finishGate case final gate?) await gate.future;
+    final wasRunning = running;
+    running = false;
+    return wasRunning ? finishReason : null;
+  }
+
+  @override
+  Future<void> stop() async {
+    calls.add('stop');
+    running = false;
+  }
+
+  @override
+  void requestStatus() => calls.add('requestStatus');
+
+  @override
+  void sendNow() => calls.add('sendNow');
+
+  @override
+  void dispose() => unawaited(_messages.close());
 }

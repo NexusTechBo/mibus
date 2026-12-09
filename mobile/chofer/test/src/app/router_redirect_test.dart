@@ -32,7 +32,7 @@ void main() {
       for (final path in [
         AppRoutes.splash,
         AppRoutes.startShift,
-        AppRoutes.dev,
+        AppRoutes.history,
       ]) {
         expect(redirect(const SignedOut(), path), AppRoutes.login);
       }
@@ -53,7 +53,7 @@ void main() {
       expect(redirect(signedIn, AppRoutes.login), AppRoutes.startShift);
       expect(redirect(signedIn, AppRoutes.tenant), AppRoutes.startShift);
       expect(redirect(signedIn, AppRoutes.startShift), isNull);
-      expect(redirect(signedIn, AppRoutes.dev), isNull);
+      expect(redirect(signedIn, AppRoutes.history), isNull);
       expect(redirect(signedIn, AppRoutes.permissions), isNull);
     });
 
@@ -63,7 +63,7 @@ void main() {
         AppRoutes.splash,
         AppRoutes.login,
         AppRoutes.startShift,
-        AppRoutes.dev,
+        AppRoutes.history,
       ]) {
         expect(
           redirect(signedIn, path, onboardingPending: true),

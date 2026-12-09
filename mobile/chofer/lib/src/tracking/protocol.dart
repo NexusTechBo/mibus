@@ -237,6 +237,7 @@ sealed class UiMessage {
     return switch (data['type']) {
       RequestStatusMessage.type => const RequestStatusMessage(),
       FinishMessage.type => const FinishMessage(),
+      SendNowMessage.type => const SendNowMessage(),
       _ => null,
     };
   }
@@ -257,6 +258,15 @@ final class FinishMessage extends UiMessage {
   const FinishMessage();
 
   static const String type = 'finish';
+
+  @override
+  Map<String, Object?> toMap() => {'type': type, 'v': trackingProtocolVersion};
+}
+
+final class SendNowMessage extends UiMessage {
+  const SendNowMessage();
+
+  static const String type = 'sendNow';
 
   @override
   Map<String, Object?> toMap() => {'type': type, 'v': trackingProtocolVersion};

@@ -237,6 +237,34 @@ void main() {
     });
   });
 
+  test('forceNext enqueues the next accurate fix while stopped', () {
+    policy.evaluate(_fix());
+    expect(policy.evaluate(_fix(atSeconds: 5)), SamplingDecision.skip);
+
+    policy.forceNext();
+
+    expect(
+      policy.evaluate(_fix(atSeconds: 10, accuracyM: 80)),
+      SamplingDecision.discardInaccurate,
+    );
+    expect(policy.evaluate(_fix(atSeconds: 15)), SamplingDecision.enqueue);
+    expect(
+      policy.lastEnqueued?.timestamp,
+      _t0.add(const Duration(seconds: 15)),
+    );
+    expect(policy.evaluate(_fix(atSeconds: 20)), SamplingDecision.skip);
+  });
+
+  test('reset clears a pending forceNext', () {
+    policy
+      ..evaluate(_fix())
+      ..forceNext()
+      ..reset()
+      ..evaluate(_fix(atSeconds: 5));
+
+    expect(policy.evaluate(_fix(atSeconds: 10)), SamplingDecision.skip);
+  });
+
   test('reset makes the next fix the first of the session', () {
     policy.evaluate(_fix());
     policy.evaluate(_fix(atSeconds: 5));

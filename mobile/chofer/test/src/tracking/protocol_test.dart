@@ -212,6 +212,17 @@ void main() {
       expect(decoded, isA<FinishMessage>());
     });
 
+    test('round-trips sendNow', () {
+      final decoded = UiMessage.fromMap(
+        _acrossChannel(const SendNowMessage().toMap()),
+      );
+
+      expect(decoded, isA<SendNowMessage>());
+      expect(const SendNowMessage().toMap(), {'type': 'sendNow', 'v': 1});
+      expect(UiMessage.fromMap({'type': 'sendNow', 'v': 2}), isNull);
+      expect(ServiceMessage.fromMap(const SendNowMessage().toMap()), isNull);
+    });
+
     test('messages carry a type and version 1', () {
       expect(const FinishMessage().toMap(), {'type': 'finish', 'v': 1});
       expect(const RequestStatusMessage().toMap(), {

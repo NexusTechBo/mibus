@@ -15,6 +15,7 @@ final class FakePermissionGateway implements PermissionGateway {
   bool notifications;
   bool ignoringBattery;
   Exception? preciseError;
+  Exception? serviceError;
 
   LocationAccess Function()? onRequestLocation;
   final List<String> calls = [];
@@ -36,7 +37,10 @@ final class FakePermissionGateway implements PermissionGateway {
   }
 
   @override
-  Future<bool> isLocationServiceEnabled() async => serviceEnabled;
+  Future<bool> isLocationServiceEnabled() async {
+    if (serviceError case final error?) throw error;
+    return serviceEnabled;
+  }
 
   @override
   Future<bool> notificationsGranted() async => notifications;
