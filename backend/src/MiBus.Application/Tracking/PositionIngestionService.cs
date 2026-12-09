@@ -107,7 +107,7 @@ public sealed partial class PositionIngestionService(
         var lastSeq = batch.Positions.Max(position => position.Seq);
         var busProgress = latest is null ? null : BusProgress.From(latest);
         return PositionIngestionOutcome.Success(
-            new PositionBatchResult(accepted, duplicates, rejected, lastSeq, busNeighbors, busProgress));
+            new PositionBatchResult(accepted, duplicates, rejected, lastSeq, busNeighbors, busProgress, ShiftClosed: !shift.IsActive));
     }
 
     private async Task<(int BroadcastIndex, LiveBusState? Current, LiveBusState? Latest)> ProjectAndPublishAsync(

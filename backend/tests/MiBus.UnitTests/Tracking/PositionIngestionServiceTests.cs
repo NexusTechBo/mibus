@@ -390,12 +390,27 @@ public sealed class PositionIngestionServiceTests
             PositionTransport.Hub,
             _ct);
 
-        Assert.Equal(new(2, 0, 1, 3), outcome.Result! with { Progress = null });
+        Assert.Equal(new(2, 0, 1, 3, ShiftClosed: true), outcome.Result! with { Progress = null });
         Assert.Empty(_notifier.Sent);
         Assert.Empty(await LineAsync());
         var batch = Assert.Single(_observer.Batches);
         Assert.False(batch.ShiftActive);
         Assert.All(batch.Positions, p => Assert.False(p.Broadcast));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Ingest_ReportsWhetherTheResolvedShiftIsClosed(bool closed)
+    {
+        _shifts.Set(closed ? Shift1 with { EndedAt = Now.AddMinutes(-5) } : Shift1);
+        var service = CreateService();
+
+        var outcome = await service.IngestAsync(Driver1, Batch(Guid.NewGuid(), Position(1, Now.AddMinutes(-6))), PositionTransport.Hub, _ct);
+
+        Assert.True(outcome.IsValid);
+        Assert.Equal(1, outcome.Result!.Accepted);
+        Assert.Equal(closed, outcome.Result.ShiftClosed);
     }
 
     [Fact]

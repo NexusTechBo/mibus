@@ -154,10 +154,35 @@ public sealed class TrackingHubSendPositionsTests(PostgresFixture database)
         var error = await Assert.ThrowsAsync<HubException>(() =>
             api.SendAsync(api.TokenFor(driving.Driver), Batch(Position(5, endedAt.AddSeconds(-2))), _ct));
 
-        Assert.Equal(new(2, 0, 2, 4), late with { Neighbors = null, Progress = null });
+        Assert.Equal(new(2, 0, 2, 4, ShiftClosed: true), late with { Neighbors = null, Progress = null });
         Assert.False(receiver.HasPending);
         Assert.Empty(await receiver.JoinLineAsync(driving.Fleet.LineId, Direction.Outbound, _ct));
         Assert.Contains(NoActiveShiftMarker, error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SendPositions_AfterTheShiftIsClosed_TheNextBatchReportsShiftClosed()
+    {
+        await using var api = new IdentityApiFactory(database);
+        using var client = api.CreateApiClient();
+        var driving = await api.StartDrivingAsync(client, _ct);
+        await using var driver = api.CreateHubConnection(accessToken: driving.Token);
+        await driver.StartAsync(_ct);
+        api.Clock.Advance(TimeSpan.FromMinutes(1));
+
+        var active = await driver.InvokeAsync<JsonElement>("SendPositions", Batch(Position(1, api.Clock.Now.AddSeconds(-5))), _ct);
+        using (var end = await client.PostAsDriverAsync($"/driver/shifts/{driving.Shift.Id}/end", driving.Token, null, _ct))
+        {
+            Assert.Equal(HttpStatusCode.OK, end.StatusCode);
+        }
+
+        api.Clock.Advance(TimeSpan.FromSeconds(30));
+        var closed = await driver.InvokeAsync<JsonElement>("SendPositions", Batch(Position(2, api.Clock.Now.AddSeconds(-5))), _ct);
+
+        Assert.False(active.GetProperty("shiftClosed").GetBoolean());
+        Assert.True(closed.GetProperty("shiftClosed").GetBoolean());
+        Assert.Equal(2, closed.GetProperty("lastSeq").GetInt64());
+        Assert.Equal(1, closed.GetProperty("rejected").GetInt32());
     }
 
     [Fact]
