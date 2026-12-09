@@ -32,6 +32,13 @@ final class SignalRPositionTransport implements PositionTransport {
       }
       return PositionBatchResult.fromJson(result.cast<String, Object?>());
     } on RealtimeException catch (error) {
+      if (error.isNoActiveShift) {
+        throw TransportException(
+          'Sin turno activo: ${error.serverError}',
+          cause: error.cause,
+          noActiveShift: true,
+        );
+      }
       if (error.isInvalidPayload) {
         throw TransportException(
           'Lote inválido: ${error.serverError}',

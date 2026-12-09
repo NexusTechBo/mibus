@@ -12,6 +12,7 @@ final class PositionBatchResult {
     required this.lastSeq,
     this.neighbors,
     this.progress,
+    this.shiftClosed = false,
   });
 
   factory PositionBatchResult.fromJson(Map<String, Object?> json) =>
@@ -22,6 +23,7 @@ final class PositionBatchResult {
         lastSeq: readInt(json, 'lastSeq'),
         neighbors: _tryRead(json['neighbors'], BusNeighbors.fromJson),
         progress: _tryRead(json['progress'], BusProgress.fromJson),
+        shiftClosed: json['shiftClosed'] == true,
       );
 
   final int accepted;
@@ -36,6 +38,8 @@ final class PositionBatchResult {
 
   final BusProgress? progress;
 
+  final bool shiftClosed;
+
   Map<String, Object?> toJson() => {
     'accepted': accepted,
     'duplicates': duplicates,
@@ -43,6 +47,7 @@ final class PositionBatchResult {
     'lastSeq': lastSeq,
     if (neighbors case final value?) 'neighbors': value.toJson(),
     if (progress case final value?) 'progress': value.toJson(),
+    'shiftClosed': shiftClosed,
   };
 
   @override
@@ -52,19 +57,22 @@ final class PositionBatchResult {
       other.duplicates == duplicates &&
       other.rejected == rejected &&
       other.lastSeq == lastSeq &&
+      other.shiftClosed == shiftClosed &&
       jsonEncode(other.neighbors?.toJson()) ==
           jsonEncode(neighbors?.toJson()) &&
       jsonEncode(other.progress?.toJson()) == jsonEncode(progress?.toJson());
 
   @override
-  int get hashCode => Object.hash(accepted, duplicates, rejected, lastSeq);
+  int get hashCode =>
+      Object.hash(accepted, duplicates, rejected, lastSeq, shiftClosed);
 
   @override
   String toString() =>
       'PositionBatchResult(accepted: $accepted, duplicates: $duplicates, '
       'rejected: $rejected, lastSeq: $lastSeq, '
       'neighbors: ${jsonEncode(neighbors?.toJson())}, '
-      'progress: ${jsonEncode(progress?.toJson())})';
+      'progress: ${jsonEncode(progress?.toJson())}, '
+      'shiftClosed: $shiftClosed)';
 }
 
 T? _tryRead<T>(Object? value, T Function(Map<String, Object?> json) parse) {

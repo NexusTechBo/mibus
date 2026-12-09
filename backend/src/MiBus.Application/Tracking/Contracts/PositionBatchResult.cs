@@ -6,4 +6,5 @@ public sealed record PositionBatchResult(
     int Rejected,
     long LastSeq,
     BusNeighbors? Neighbors = null,
-    BusProgress? Progress = null);
+    BusProgress? Progress = null,
+    bool ShiftClosed = false);

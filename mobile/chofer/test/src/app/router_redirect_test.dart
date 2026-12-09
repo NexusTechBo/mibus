@@ -6,12 +6,17 @@ import 'package:mibus_chofer/src/auth/auth_controller.dart';
 import '../auth/fakes.dart';
 
 void main() {
-  String? redirect(AuthState auth, String path, {bool pendingTenant = false}) =>
-      redirectFor(
-        auth: auth,
-        path: path,
-        hasPendingTenantSelection: pendingTenant,
-      );
+  String? redirect(
+    AuthState auth,
+    String path, {
+    bool pendingTenant = false,
+    bool onboardingPending = false,
+  }) => redirectFor(
+    auth: auth,
+    path: path,
+    hasPendingTenantSelection: pendingTenant,
+    onboardingPending: () => onboardingPending,
+  );
 
   group('redirectFor', () {
     test('while the session loads every route goes to the splash', () {
@@ -49,6 +54,26 @@ void main() {
       expect(redirect(signedIn, AppRoutes.tenant), AppRoutes.startShift);
       expect(redirect(signedIn, AppRoutes.startShift), isNull);
       expect(redirect(signedIn, AppRoutes.dev), isNull);
+      expect(redirect(signedIn, AppRoutes.permissions), isNull);
+    });
+
+    test('a pending onboarding sends every route to permissions', () {
+      final signedIn = SignedIn(sessionWith());
+      for (final path in [
+        AppRoutes.splash,
+        AppRoutes.login,
+        AppRoutes.startShift,
+        AppRoutes.dev,
+      ]) {
+        expect(
+          redirect(signedIn, path, onboardingPending: true),
+          AppRoutes.permissions,
+        );
+      }
+      expect(
+        redirect(signedIn, AppRoutes.permissions, onboardingPending: true),
+        isNull,
+      );
     });
   });
 }

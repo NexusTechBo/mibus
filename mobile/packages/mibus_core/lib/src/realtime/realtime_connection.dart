@@ -10,6 +10,8 @@ const String trackingHubPath = '/hubs/tracking';
 
 const String invalidPayloadMarker = 'invalid-batch:';
 
+const String noActiveShiftMarker = 'no-active-shift:';
+
 final class RealtimeException implements Exception {
   const RealtimeException(this.message, [this.cause, this.serverError]);
 
@@ -17,6 +19,9 @@ final class RealtimeException implements Exception {
 
   bool get isInvalidPayload =>
       serverError?.contains(invalidPayloadMarker) ?? false;
+
+  bool get isNoActiveShift =>
+      serverError?.contains(noActiveShiftMarker) ?? false;
 
   final String message;
 

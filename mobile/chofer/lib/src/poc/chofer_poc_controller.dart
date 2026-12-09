@@ -3,19 +3,20 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../permissions/permission_flow.dart';
-import '../tracking/tracking_service.dart';
-import '../tracking/tracking_stats.dart';
+import '../tracking/protocol.dart';
+import '../tracking/tracking_bridge.dart';
 
 class ChoferPocController extends ChangeNotifier {
-  ChoferPocController({required this._service, required this._permissions});
+  ChoferPocController({required this._bridge, required this._permissions});
 
-  final TrackingService _service;
+  final TrackingBridge _bridge;
   final PermissionFlow _permissions;
-  StreamSubscription<TrackingStats>? _statsSubscription;
+  StreamSubscription<ServiceMessage>? _messages;
 
   bool _running = false;
   bool _busy = false;
-  TrackingStats? _stats;
+  TrackingStatus? _status;
+  StopReason? _lastStop;
   PermissionSummary? _permissionSummary;
   String? _message;
 
@@ -23,20 +24,19 @@ class ChoferPocController extends ChangeNotifier {
 
   bool get isBusy => _busy;
 
-  TrackingStats? get stats => _stats;
+  TrackingStatus? get status => _status;
+
+  StopReason? get lastStop => _lastStop;
 
   PermissionSummary? get permissionSummary => _permissionSummary;
 
   String? get message => _message;
 
   Future<void> init() async {
-    _statsSubscription ??= _service.stats.listen((stats) {
-      _stats = stats;
-      notifyListeners();
-    });
+    _messages ??= _bridge.messages.listen(_onMessage);
     try {
-      _running = await _service.isRunning();
-      if (_running) _service.requestStats();
+      _running = await _bridge.isRunning();
+      if (_running) _bridge.requestStatus();
       _permissionSummary = await _permissions.check();
     } on Exception catch (error) {
       _message = 'No se pudo leer el estado: $error';
@@ -44,20 +44,21 @@ class ChoferPocController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> start(ExplainStep explain) async {
+  Future<void> start() async {
     if (_busy || _running) return;
     _setBusy(true);
     try {
-      final summary = await _permissions.run(explain);
+      final summary = await _permissions.check();
       _permissionSummary = summary;
       final reason = summary.blockingReason;
       if (reason != null) {
         _message = reason;
         return;
       }
-      await _service.start();
+      await _bridge.start();
       _running = true;
-      _stats = null;
+      _status = null;
+      _lastStop = null;
       _message = null;
     } on Exception catch (error) {
       _message = '$error';
@@ -66,13 +67,16 @@ class ChoferPocController extends ChangeNotifier {
     }
   }
 
-  Future<void> stop() async {
+  Future<void> finish() async {
     if (_busy || !_running) return;
     _setBusy(true);
     try {
-      await _service.stop();
+      final reason = await _bridge.finish();
       _running = false;
-      _message = null;
+      _lastStop = reason ?? _lastStop;
+      _message = reason == null
+          ? 'El servicio no confirmó a tiempo; se detuvo igual.'
+          : null;
     } on Exception catch (error) {
       _message = '$error';
     } finally {
@@ -80,12 +84,24 @@ class ChoferPocController extends ChangeNotifier {
     }
   }
 
-  Future<void> refreshPermissions() async {
+  Future<void> refresh() async {
     try {
       _permissionSummary = await _permissions.check();
-      _running = await _service.isRunning();
+      _running = await _bridge.isRunning();
+      if (_running) _bridge.requestStatus();
     } on Exception catch (error) {
       _message = 'No se pudo leer el estado: $error';
+    }
+    notifyListeners();
+  }
+
+  void _onMessage(ServiceMessage message) {
+    switch (message) {
+      case StatusMessage(:final status):
+        _status = status;
+      case StoppedMessage(:final reason):
+        _lastStop = reason;
+        if (reason != StopReason.ended) _running = false;
     }
     notifyListeners();
   }
@@ -97,8 +113,7 @@ class ChoferPocController extends ChangeNotifier {
 
   @override
   void dispose() {
-    unawaited(_statsSubscription?.cancel());
-    _service.dispose();
+    unawaited(_messages?.cancel());
     super.dispose();
   }
 }

@@ -127,6 +127,26 @@ void main() {
       );
     });
 
+    test('flags a closed shift with the no-active-shift: marker', () async {
+      connection.answer = () => Future.error(
+        serverError(
+          "An unexpected error occurred invoking 'SendPositions' on the "
+          'server. HubException: no-active-shift: El chofer no tiene un '
+          'turno activo',
+        ),
+      );
+
+      await expectLater(
+        transport.send(_batch),
+        throwsA(
+          isA<TransportException>()
+              .having((e) => e.noActiveShift, 'noActiveShift', isTrue)
+              .having((e) => e.rejected, 'rejected', isFalse)
+              .having((e) => e.message, 'message', contains('Sin turno')),
+        ),
+      );
+    });
+
     for (final (description, message) in [
       (
         'a HubException without the marker',

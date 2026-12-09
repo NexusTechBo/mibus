@@ -8,38 +8,14 @@ import '../app/routes.dart';
 import '../app/theme.dart';
 import '../app/widgets.dart';
 import '../auth/auth_controller.dart';
+import '../auth/logout_dialog.dart';
+import '../permissions/missing_permissions_banner.dart';
 import 'assignment_provider.dart';
 
 enum _MenuAction { logout, dev }
 
 class StartShiftScreen extends ConsumerWidget {
   const StartShiftScreen({super.key});
-
-  Future<void> _confirmLogout(BuildContext context, WidgetRef ref) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('¿Cerrar sesión?'),
-        content: const Text(
-          'Para volver a entrar necesitarás tu CI y tu PIN.',
-          style: TextStyle(fontSize: 18),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Cerrar sesión'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed ?? false) {
-      await ref.read(authControllerProvider.notifier).logout();
-    }
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -91,7 +67,7 @@ class StartShiftScreen extends ConsumerWidget {
                     iconSize: 32,
                     padding: const EdgeInsets.all(16),
                     onSelected: (action) => switch (action) {
-                      _MenuAction.logout => _confirmLogout(context, ref),
+                      _MenuAction.logout => confirmLogout(context, ref),
                       _MenuAction.dev => context.push(AppRoutes.dev),
                     },
                     itemBuilder: (context) => [
@@ -138,6 +114,10 @@ class StartShiftScreen extends ConsumerWidget {
                 },
               ),
               const SizedBox(height: 20),
+              const Padding(
+                padding: EdgeInsets.only(right: 8, bottom: 20),
+                child: MissingPermissionsBanner(),
+              ),
               Padding(
                 padding: const EdgeInsets.only(right: 8),
                 child: Text(

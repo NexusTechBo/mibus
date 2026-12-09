@@ -1,10 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../app/routes.dart';
 import '../auth/auth_controller.dart';
-import '../permissions/permission_flow.dart';
-import '../permissions/permission_gateway.dart';
-import '../tracking/tracking_service.dart';
+import '../permissions/permission_providers.dart';
+import '../tracking/tracking_providers.dart';
 import 'chofer_poc_controller.dart';
 import 'poc_screen.dart';
 
@@ -17,8 +18,8 @@ class DevScreen extends ConsumerStatefulWidget {
 
 class _DevScreenState extends ConsumerState<DevScreen> {
   late final ChoferPocController _controller = ChoferPocController(
-    service: ForegroundTrackingService(),
-    permissions: PermissionFlow(const PluginPermissionGateway()),
+    bridge: ref.read(trackingBridgeProvider),
+    permissions: ref.read(permissionFlowProvider),
   );
 
   @override
@@ -33,6 +34,10 @@ class _DevScreenState extends ConsumerState<DevScreen> {
     return PocScreen(
       controller: _controller,
       driverName: auth is SignedIn ? auth.session.driverName : '',
+      onReviewPermissions: () async {
+        await context.push(AppRoutes.permissions);
+        await _controller.refresh();
+      },
     );
   }
 }

@@ -11,7 +11,8 @@ const _positionJson = '''
 ''';
 
 const _resultJson = '''
-{ "accepted": 11, "duplicates": 1, "rejected": 0, "lastSeq": 1842 }
+{ "accepted": 11, "duplicates": 1, "rejected": 0, "lastSeq": 1842,
+  "shiftClosed": false }
 ''';
 
 const _resultWithNeighborsJson = '''
@@ -21,14 +22,16 @@ const _resultWithNeighborsJson = '''
                "internalNumber": "27", "gapM": 640, "gapMinutes": 3 },
     "behind": { "busId": "00000000-0000-0000-0000-00000000b008",
                 "internalNumber": "8", "gapM": 1210, "gapMinutes": 5 },
-    "computedAt": "2026-12-03T14:05:11.000Z" } }
+    "computedAt": "2026-12-03T14:05:11.000Z" },
+  "shiftClosed": false }
 ''';
 
 const _resultWithProgressJson = '''
 { "accepted": 11, "duplicates": 1, "rejected": 0, "lastSeq": 1842,
   "progress": { "tripId": "00000000-0000-0000-0000-0000000t0001",
                 "progressM": 2811, "routeLengthM": 4535,
-                "recordedAt": "2026-12-04T14:05:10.123Z" } }
+                "recordedAt": "2026-12-04T14:05:10.123Z" },
+  "shiftClosed": false }
 ''';
 
 const _busMovedJson = '''
@@ -373,6 +376,55 @@ void main() {
           reason: 'without $key',
         );
       }
+    });
+
+    test('reads shiftClosed and takes false when an old server omits it', () {
+      final closed = PositionBatchResult.fromJson(
+        _decode(_resultJson)..['shiftClosed'] = true,
+      );
+      final old = PositionBatchResult.fromJson(
+        _decode(_resultJson)..remove('shiftClosed'),
+      );
+      final explicitNull = PositionBatchResult.fromJson(
+        _decode(_resultJson)..['shiftClosed'] = null,
+      );
+
+      expect(closed.shiftClosed, isTrue);
+      expect(closed.toJson()['shiftClosed'], isTrue);
+      expect(old.shiftClosed, isFalse);
+      expect(old.lastSeq, 1842);
+      expect(explicitNull.shiftClosed, isFalse);
+      expect(old.toJson()['shiftClosed'], isFalse);
+    });
+
+    test('shiftClosed takes part in equality, hashCode and toString', () {
+      const open = PositionBatchResult(
+        accepted: 1,
+        duplicates: 0,
+        rejected: 0,
+        lastSeq: 7,
+      );
+      const closed = PositionBatchResult(
+        accepted: 1,
+        duplicates: 0,
+        rejected: 0,
+        lastSeq: 7,
+        shiftClosed: true,
+      );
+
+      expect(open, isNot(closed));
+      expect(open.hashCode, isNot(closed.hashCode));
+      expect(closed.toString(), contains('shiftClosed: true'));
+      expect(
+        closed,
+        const PositionBatchResult(
+          accepted: 1,
+          duplicates: 0,
+          rejected: 0,
+          lastSeq: 7,
+          shiftClosed: true,
+        ),
+      );
     });
 
     test('throws a FormatException if lastSeq is not an integer', () {

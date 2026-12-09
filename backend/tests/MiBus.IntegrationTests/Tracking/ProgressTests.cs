@@ -98,7 +98,7 @@ public sealed class ProgressTests(PostgresFixture database)
 
         var late = await api.SendAsync(driving.Token, Batch(OnRoute(1, endedAt.AddMinutes(-1), northM: 600)), _ct);
 
-        Assert.Equal(new(1, 0, 0, 1), late);
+        Assert.Equal(new(1, 0, 0, 1, ShiftClosed: true), late);
     }
 
     [Fact]

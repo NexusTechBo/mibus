@@ -4,7 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mibus_core/mibus_core.dart';
 
 import '../permissions/permission_flow.dart';
-import '../tracking/tracking_stats.dart';
+import '../tracking/protocol.dart';
+import '../tracking/tracking_notification.dart';
 import 'chofer_poc_controller.dart';
 
 class PocScreen extends StatefulWidget {
@@ -12,11 +13,14 @@ class PocScreen extends StatefulWidget {
     super.key,
     required this.controller,
     required this.driverName,
+    this.onReviewPermissions,
   });
 
   final ChoferPocController controller;
 
   final String driverName;
+
+  final VoidCallback? onReviewPermissions;
 
   @override
   State<PocScreen> createState() => _PocScreenState();
@@ -30,7 +34,7 @@ class _PocScreenState extends State<PocScreen> {
     super.initState();
     unawaited(widget.controller.init());
     _lifecycle = AppLifecycleListener(
-      onResume: () => unawaited(widget.controller.refreshPermissions()),
+      onResume: () => unawaited(widget.controller.refresh()),
     );
   }
 
@@ -38,28 +42,6 @@ class _PocScreenState extends State<PocScreen> {
   void dispose() {
     _lifecycle.dispose();
     super.dispose();
-  }
-
-  Future<bool> _explain(PermissionStep step) async {
-    final accepted = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => AlertDialog(
-        title: Text(step.title),
-        content: Text(step.explanation, style: const TextStyle(fontSize: 18)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Ahora no'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Continuar'),
-          ),
-        ],
-      ),
-    );
-    return accepted ?? false;
   }
 
   @override
@@ -80,17 +62,28 @@ class _PocScreenState extends State<PocScreen> {
               _StartStopButton(
                 running: controller.isRunning,
                 busy: controller.isBusy,
-                onStart: () => controller.start(_explain),
-                onStop: controller.stop,
+                onStart: controller.start,
+                onStop: controller.finish,
               ),
               if (controller.message case final message?) ...[
                 const SizedBox(height: 12),
                 _MessageBanner(message: message),
               ],
+              if (controller.permissionSummary?.hasRequiredPermissions ==
+                      false &&
+                  widget.onReviewPermissions != null) ...[
+                const SizedBox(height: 12),
+                OutlinedButton(
+                  key: const ValueKey('review-permissions'),
+                  onPressed: widget.onReviewPermissions,
+                  child: const Text('Revisar permisos'),
+                ),
+              ],
               const SizedBox(height: 16),
-              _StatsCard(
-                stats: controller.stats,
+              _StatusCard(
+                status: controller.status,
                 running: controller.isRunning,
+                lastStop: controller.lastStop,
               ),
             ],
           );
@@ -149,6 +142,13 @@ class _PermissionsCard extends StatelessWidget {
               const Text('Revisando…')
             else ...[
               _Row(label: 'Ubicación', value: summary.location.label),
+              _Row(
+                label: 'Precisa',
+                value: switch (summary.preciseLocation) {
+                  final bool precise => yesNo(precise),
+                  null => 'Desconocida',
+                },
+              ),
               _Row(
                 label: 'GPS encendido',
                 value: yesNo(summary.locationServiceEnabled),
@@ -228,15 +228,22 @@ class _MessageBanner extends StatelessWidget {
   }
 }
 
-class _StatsCard extends StatelessWidget {
-  const _StatsCard({required this.stats, required this.running});
+class _StatusCard extends StatelessWidget {
+  const _StatusCard({
+    required this.status,
+    required this.running,
+    required this.lastStop,
+  });
 
-  final TrackingStats? stats;
+  final TrackingStatus? status;
   final bool running;
+  final StopReason? lastStop;
 
   @override
   Widget build(BuildContext context) {
-    final stats = this.stats;
+    final status = this.status;
+    String time(DateTime? value) =>
+        value == null ? '—' : formatLaPazTime(value);
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -245,42 +252,71 @@ class _StatsCard extends StatelessWidget {
           children: [
             Text('Envío', style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 8),
-            if (stats == null)
+            if (lastStop case final reason?)
+              _Row(label: 'Última parada', value: reason.name),
+            if (status == null)
               Text(running ? 'Esperando datos del servicio…' : 'Detenido')
             else ...[
+              _Row(label: 'Estado', value: status.state.name),
+              _Row(label: 'Aviso', value: trackingNotificationText(status)),
+              _Row(label: 'Sesión', value: status.sessionId.substring(0, 8)),
+              _Row(label: 'Último fix', value: time(status.lastFixAt)),
               _Row(
-                label: 'Última posición',
-                value: stats.lastFixAt == null
-                    ? 'Esperando GPS'
-                    : formatLaPazTime(stats.lastFixAt!),
+                label: 'Precisión',
+                value: status.lastAccuracyM == null
+                    ? '—'
+                    : '±${status.lastAccuracyM!.round()} m',
               ),
-              _Row(label: 'Enviadas', value: '${stats.sent}'),
-              _Row(label: 'Confirmadas', value: '${stats.confirmed}'),
-              _Row(label: 'Pendientes', value: '${stats.pending}'),
-              _Row(label: 'Errores', value: '${stats.errors}'),
               _Row(
-                label: 'Rechazadas (lote inválido)',
-                value: '${stats.rejected}',
+                label: 'Última confirmación',
+                value: time(status.lastConfirmedAt),
               ),
+              _Row(label: 'En cola', value: '${status.pending}'),
+              _Row(label: 'Encoladas', value: '${status.enqueued}'),
+              _Row(label: 'Confirmadas', value: '${status.confirmed}'),
               _Row(
                 label: 'Descartadas (> 50 m)',
-                value: '${stats.discardedInaccurate}',
+                value: '${status.discardedInaccurate}',
+              ),
+              _Row(
+                label: 'Descartadas (lote inválido)',
+                value: '${status.discardedInvalid}',
+              ),
+              _Row(
+                label: 'Descartadas (sin turno)',
+                value: '${status.discardedNoShift}',
               ),
               _Row(
                 label: 'Perdidas (cola llena)',
-                value: '${stats.droppedOverflow}',
+                value: '${status.droppedOverflow}',
               ),
-              _Row(label: 'Reinicios del GPS', value: '${stats.gpsRestarts}'),
-              _Row(label: 'Sesión', value: stats.sessionId.substring(0, 8)),
-              if (stats.lastError case final error?)
+              _Row(label: 'Reinicios del GPS', value: '${status.gpsRestarts}'),
+              if (status.progress case final progress?)
+                _Row(
+                  label: 'Avance',
+                  value: '${progress.progressM} / ${progress.routeLengthM} m',
+                ),
+              if (status.neighbors case final neighbors?) ...[
+                _Row(
+                  label: 'Bus delante',
+                  value: neighbors.ahead == null
+                      ? '—'
+                      : 'Int. ${neighbors.ahead!.internalNumber}',
+                ),
+                _Row(
+                  label: 'Bus detrás',
+                  value: neighbors.behind == null
+                      ? '—'
+                      : 'Int. ${neighbors.behind!.internalNumber}',
+                ),
+              ],
+              if (status.lastError case final error?)
                 _Row(
                   label: 'Último error',
-                  value: stats.lastErrorAt == null
+                  value: status.lastErrorAt == null
                       ? error
-                      : '${formatLaPazTime(stats.lastErrorAt!)} · $error',
+                      : '${formatLaPazTime(status.lastErrorAt!)} · $error',
                 ),
-              if (stats.csvPath case final path?)
-                _Row(label: 'CSV', value: path),
             ],
           ],
         ),
