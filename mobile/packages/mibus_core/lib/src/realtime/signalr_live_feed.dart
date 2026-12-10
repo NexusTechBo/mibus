@@ -19,8 +19,19 @@ final class SignalRLiveFeed implements LiveFeed {
     _connection.onClose(_onClosed);
   }
 
-  factory SignalRLiveFeed.forBackend(Uri baseUri) => SignalRLiveFeed(
-    connection: SignalRRealtimeConnection.trackingHub(baseUri),
+  factory SignalRLiveFeed.forBackend(
+    Uri baseUri, {
+    Duration serverTimeout = SignalRRealtimeConnection.defaultServerTimeout,
+    Duration keepAliveInterval =
+        SignalRRealtimeConnection.defaultKeepAliveInterval,
+    ReconnectPolicy policy = const ReconnectPolicy(),
+  }) => SignalRLiveFeed(
+    connection: SignalRRealtimeConnection.trackingHub(
+      baseUri,
+      serverTimeout: serverTimeout,
+      keepAliveInterval: keepAliveInterval,
+    ),
+    policy: policy,
   );
 
   final RealtimeConnection _connection;

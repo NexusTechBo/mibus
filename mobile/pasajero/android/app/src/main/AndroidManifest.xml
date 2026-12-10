@@ -1,8 +1,12 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- Real-time data from the MiBus backend. -->
     <uses-permission android:name="android.permission.INTERNET"/>
-    <!-- No background location here: only the driver app declares it
-         (docs/05-apps-moviles.md). -->
+    <!-- Location only while the app is in use. No background location here:
+         only the driver app declares it (docs/05-apps-moviles.md). -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" tools:node="remove"/>
     <application
         android:label="MiBus"
         android:name="${applicationName}"

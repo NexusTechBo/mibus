@@ -5,7 +5,7 @@ final class ReconnectPolicy {
   });
 
   static const List<Duration> defaultInitialDelays = [
-    Duration.zero,
+    Duration(seconds: 1),
     Duration(seconds: 2),
     Duration(seconds: 5),
     Duration(seconds: 10),

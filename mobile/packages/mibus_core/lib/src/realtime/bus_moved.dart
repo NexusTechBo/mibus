@@ -18,6 +18,7 @@ final class BusMoved {
     this.routeLengthM,
     this.avgSpeedKmh,
     this.occupancy,
+    this.routeId,
   });
 
   factory BusMoved.fromJson(Map<String, Object?> json) => BusMoved(
@@ -35,6 +36,7 @@ final class BusMoved {
     routeLengthM: readOptionalInt(json, 'routeLengthM'),
     avgSpeedKmh: readOptionalDouble(json, 'avgSpeedKmh'),
     occupancy: Occupancy.tryFromJson(json['occupancy']),
+    routeId: readOptionalString(json, 'routeId'),
   );
 
   final String busId;
@@ -65,6 +67,8 @@ final class BusMoved {
 
   final Occupancy? occupancy;
 
+  final String? routeId;
+
   Map<String, Object?> toJson() => {
     'busId': busId,
     'lineId': lineId,
@@ -80,6 +84,7 @@ final class BusMoved {
     'routeLengthM': routeLengthM,
     'avgSpeedKmh': avgSpeedKmh,
     'occupancy': occupancy?.toJson(),
+    'routeId': routeId,
   };
 
   @override
@@ -98,7 +103,8 @@ final class BusMoved {
       other.progressM == progressM &&
       other.routeLengthM == routeLengthM &&
       other.avgSpeedKmh == avgSpeedKmh &&
-      other.occupancy == occupancy;
+      other.occupancy == occupancy &&
+      other.routeId == routeId;
 
   @override
   int get hashCode => Object.hash(
@@ -116,6 +122,7 @@ final class BusMoved {
     routeLengthM,
     avgSpeedKmh,
     occupancy,
+    routeId,
   );
 
   @override

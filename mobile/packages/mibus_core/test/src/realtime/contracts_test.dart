@@ -49,7 +49,8 @@ const _busMovedFullJson = '''
   "internalNumber": "12", "plate": "9001XYZ",
   "progressM": 1830, "routeLengthM": 4535,
   "avgSpeedKmh": 18.2,
-  "occupancy": "Seats" }
+  "occupancy": "Seats",
+  "routeId": "00000000-0000-0000-0000-0000000a0105" }
 ''';
 
 const _busRemovedJson = '''
@@ -65,7 +66,10 @@ const _newBusMovedFields = [
   'routeLengthM',
   'avgSpeedKmh',
   'occupancy',
+  'routeId',
 ];
+
+const _routeId = '00000000-0000-0000-0000-0000000a0105';
 
 const _sessionId = '3f2b8c1e-9a4d-4e7f-b2c6-1d0e5a7f9b3c';
 
@@ -633,6 +637,37 @@ void main() {
       expect(event.routeLengthM, 4535);
       expect(event.avgSpeedKmh, 18.2);
       expect(event.occupancy, Occupancy.seats);
+      expect(event.routeId, _routeId);
+    });
+
+    test('parses a payload without routeId as a null route', () {
+      final json = _decode(_busMovedFullJson)..remove('routeId');
+
+      final event = BusMoved.fromJson(json);
+
+      expect(event.routeId, isNull);
+      expect(event.occupancy, Occupancy.seats);
+    });
+
+    test('parses an explicit null routeId as a null route', () {
+      final json = _decode(_busMovedFullJson)..['routeId'] = null;
+
+      expect(BusMoved.fromJson(json).routeId, isNull);
+    });
+
+    test('rejects a routeId that is not text', () {
+      final json = _decode(_busMovedFullJson)..['routeId'] = 105;
+
+      expect(() => BusMoved.fromJson(json), throwsFormatException);
+    });
+
+    test('takes routeId into account for equality', () {
+      final withRoute = BusMoved.fromJson(_decode(_busMovedFullJson));
+      final withoutRoute = BusMoved.fromJson(
+        _decode(_busMovedFullJson)..remove('routeId'),
+      );
+
+      expect(withRoute, isNot(withoutRoute));
     });
 
     test('parses an old payload without the new fields', () {
@@ -644,6 +679,7 @@ void main() {
       expect(event.routeLengthM, isNull);
       expect(event.avgSpeedKmh, isNull);
       expect(event.occupancy, isNull);
+      expect(event.routeId, isNull);
     });
 
     test('round-trips an old payload adding the new fields as nulls', () {

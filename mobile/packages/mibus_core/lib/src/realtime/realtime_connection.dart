@@ -65,6 +65,8 @@ final class SignalRRealtimeConnection implements RealtimeConnection {
     this._requestTimeout = const Duration(seconds: 10),
     this.startTimeout = const Duration(seconds: 15),
     this.stopTimeout = const Duration(seconds: 5),
+    this.serverTimeout = defaultServerTimeout,
+    this.keepAliveInterval = defaultKeepAliveInterval,
     HubConnectionFactory? hubFactory,
   }) : _customHubFactory = hubFactory;
 
@@ -72,13 +74,25 @@ final class SignalRRealtimeConnection implements RealtimeConnection {
     Uri baseUri, {
     String? accessToken,
     AccessTokenProvider? accessTokenProvider,
+    Duration serverTimeout = defaultServerTimeout,
+    Duration keepAliveInterval = defaultKeepAliveInterval,
   }) => SignalRRealtimeConnection(
     hubUri: resolveApiUri(baseUri, trackingHubPath),
     accessToken: accessToken,
     accessTokenProvider: accessTokenProvider,
+    serverTimeout: serverTimeout,
+    keepAliveInterval: keepAliveInterval,
   );
 
+  static const Duration defaultServerTimeout = Duration(seconds: 30);
+
+  static const Duration defaultKeepAliveInterval = Duration(seconds: 15);
+
   final Duration startTimeout;
+
+  final Duration serverTimeout;
+
+  final Duration keepAliveInterval;
 
   final Duration stopTimeout;
 
@@ -116,7 +130,9 @@ final class SignalRRealtimeConnection implements RealtimeConnection {
     } else {
       _currentToken = _accessToken;
     }
-    final hub = (_customHubFactory ?? _buildHub)();
+    final hub = (_customHubFactory ?? _buildHub)()
+      ..serverTimeoutInMilliseconds = serverTimeout.inMilliseconds
+      ..keepAliveIntervalInMilliseconds = keepAliveInterval.inMilliseconds;
     _hub = hub;
     for (final MapEntry(key: method, value: handler) in _handlers.entries) {
       _attachHandler(hub, generation, method, handler);
