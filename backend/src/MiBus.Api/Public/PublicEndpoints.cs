@@ -26,9 +26,23 @@ internal static class PublicEndpoints
             .WithSummary("Busca líneas cercanas o por texto")
             .WithDescription(
                 "Anónimo. Envíe lat y lng (líneas con una ruta publicada a radiusM metros o menos; por defecto 800, máximo 2000, " +
-                "ordenadas por distancia) o q (código o nombre de la línea); se pueden combinar. Sin paginación: máximo 50 líneas. " +
-                "distanceM es null cuando la búsqueda es solo por texto. ETag débil y Cache-Control public, max-age=60.")
+                "ordenadas por distancia) o q (código o nombre de la línea, o nombre de un punto de referencia de sus rutas " +
+                "publicadas); se pueden combinar. Sin paginación: máximo 50 líneas. distanceM es null cuando la búsqueda es solo " +
+                "por texto; toName es el último punto de referencia de la ruta de ese sentido. ETag débil y Cache-Control public, " +
+                "max-age=60.")
             .AddEndpointFilter(new PublicCacheFilter(LinesMaxAgeSeconds))
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+
+        group.MapGet("/arrivals", GetArrivalsAsync)
+            .WithName("GetPublicArrivals")
+            .WithSummary("Líneas cercanas con el próximo bus de cada sentido")
+            .WithDescription(
+                "Anónimo. lat y lng obligatorios, dentro del área de servicio; radiusM opcional (por defecto 800, máximo 2000). " +
+                "Devuelve las 10 líneas con una ruta publicada más cercana, ordenadas por distancia, y por cada sentido cercano la " +
+                "distancia a la ruta, el destino (toName), cuántos buses reportaron en los últimos 2 min y el próximo bus que viene " +
+                "hacia el pasajero con su tiempo estimado. Si la ubicación en vivo no está disponible responde 200 con " +
+                "liveAvailable false y busesInService y nextBus en null. Cache-Control: no-store.")
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
@@ -81,6 +95,18 @@ internal static class PublicEndpoints
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
         return app;
+    }
+
+    private static async Task<Ok<PublicArrivalsResponse>> GetArrivalsAsync(
+        PublicArrivalsService service,
+        HttpResponse response,
+        CancellationToken cancellationToken,
+        double? lat = null,
+        double? lng = null,
+        int? radiusM = null)
+    {
+        response.Headers[HeaderNames.CacheControl] = "no-store";
+        return TypedResults.Ok(await service.GetAsync(new PublicArrivalsQuery(lat, lng, radiusM), cancellationToken));
     }
 
     private static async Task<Results<Ok<LineEtaResponse>, NotFound>> GetEtaAsync(

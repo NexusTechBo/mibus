@@ -26,6 +26,7 @@ PublicLiveBusResponse _$PublicLiveBusResponseFromJson(
       'routeLengthM',
       'avgSpeedKmh',
       'occupancy',
+      'routeId',
     ],
     disallowNullValues: const [
       'busId',
@@ -53,6 +54,7 @@ PublicLiveBusResponse _$PublicLiveBusResponseFromJson(
     ),
     avgSpeedKmh: json['avgSpeedKmh'] as num?,
     occupancy: PublicLiveBusResponse._read_occupancy(json['occupancy']),
+    routeId: json['routeId'] as String?,
     additionalProperties:
         PublicLiveBusResponse._extras(json, 'additionalProperties') == null
         ? const {}
@@ -81,4 +83,5 @@ Map<String, dynamic> _$PublicLiveBusResponseToJson(
   ),
   'avgSpeedKmh': instance.avgSpeedKmh,
   'occupancy': PublicLiveBusResponse._write_occupancy(instance.occupancy),
+  'routeId': instance.routeId,
 };

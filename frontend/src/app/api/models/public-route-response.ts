@@ -4,10 +4,16 @@
 import { Direction } from '../models/direction';
 import { LineStringGeometry } from '../models/line-string-geometry';
 import { PublicLandmarkResponse } from '../models/public-landmark-response';
+
+/**
+ * fromName y toName: el primer y el último punto de referencia de la ruta por avance (si empatan, por nombre); null si la ruta no tiene puntos de referencia.
+ */
 export interface PublicRouteResponse {
   direction: Direction;
+  fromName: string | null;
   geometry: LineStringGeometry;
   landmarks: Array<PublicLandmarkResponse>;
   lengthM: number;
+  toName: string | null;
   version: number;
 }

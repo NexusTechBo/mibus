@@ -16,6 +16,7 @@ export interface PublicLiveBusResponse {
   plate: string | null;
   progressM: number | null;
   recordedAt: string;
+  routeId: string | null;
   routeLengthM: number | null;
   speedKmh: number | null;
 }

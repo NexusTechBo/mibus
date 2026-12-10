@@ -15,6 +15,8 @@ PublicRouteResponse _$PublicRouteResponseFromJson(Map<String, dynamic> json) {
       'lengthM',
       'geometry',
       'landmarks',
+      'fromName',
+      'toName',
     ],
     disallowNullValues: const [
       'direction',
@@ -34,6 +36,8 @@ PublicRouteResponse _$PublicRouteResponseFromJson(Map<String, dynamic> json) {
     landmarks: (json['landmarks'] as List<dynamic>)
         .map((e) => PublicLandmarkResponse.fromJson(e as Map<String, dynamic>))
         .toList(),
+    fromName: json['fromName'] as String?,
+    toName: json['toName'] as String?,
     additionalProperties:
         PublicRouteResponse._extras(json, 'additionalProperties') == null
         ? const {}
@@ -51,4 +55,6 @@ Map<String, dynamic> _$PublicRouteResponseToJson(
   'lengthM': ?PublicRouteResponse._write_lengthM(instance.lengthM),
   'geometry': instance.geometry.toJson(),
   'landmarks': instance.landmarks.map((e) => e.toJson()).toList(),
+  'fromName': instance.fromName,
+  'toName': instance.toName,
 };

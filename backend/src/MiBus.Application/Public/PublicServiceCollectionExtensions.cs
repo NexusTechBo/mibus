@@ -1,3 +1,4 @@
+using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -12,6 +13,8 @@ public static class PublicServiceCollectionExtensions
         services.AddScoped<PublicLineService>();
         services.AddSingleton<IPublicLineDirectory, PublicLineDirectory>();
         services.AddScoped<PublicLiveBusService>();
+        services.TryAddSingleton<IValidator<PublicArrivalsQuery>, PublicArrivalsQueryValidator>();
+        services.AddScoped<PublicArrivalsService>();
         return services;
     }
 }

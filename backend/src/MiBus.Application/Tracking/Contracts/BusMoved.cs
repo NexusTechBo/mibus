@@ -17,4 +17,5 @@ public sealed record BusMoved(
     int? ProgressM = null,
     int? RouteLengthM = null,
     double? AvgSpeedKmh = null,
-    OccupancyLevel? Occupancy = null);
+    OccupancyLevel? Occupancy = null,
+    Guid? RouteId = null);

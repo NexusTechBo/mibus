@@ -8,6 +8,7 @@ import 'public_landmark_response.dart';
 
 part 'public_route_response.g.dart';
 
+/// fromName y toName: el primer y el último punto de referencia de la ruta por avance (si empatan, por nombre); null si la ruta no tiene puntos de referencia.
 @JsonSerializable(
   explicitToJson: true,
   includeIfNull: true,
@@ -22,6 +23,8 @@ class PublicRouteResponse {
     /// Geometría GeoJSON LineString (RFC 7946). Cada posición es [lng, lat] en WGS 84 (EPSG:4326).
     required this.geometry,
     required this.landmarks,
+    required this.fromName,
+    required this.toName,
     this.additionalProperties = const {},
   });
 
@@ -59,12 +62,20 @@ class PublicRouteResponse {
   @JsonKey(required: true, disallowNullValue: true)
   final List<PublicLandmarkResponse> landmarks;
 
+  @JsonKey(required: true)
+  final String? fromName;
+
+  @JsonKey(required: true)
+  final String? toName;
+
   static const _knownKeys = <String>{
     "direction",
     "version",
     "lengthM",
     "geometry",
     "landmarks",
+    "fromName",
+    "toName",
   };
 
   @JsonKey(

@@ -4,18 +4,25 @@ namespace MiBus.LoadSim;
 
 internal sealed record LoadSimOptions(
     Uri Api,
-    string Tokens,
+    string? Tokens,
     int Buses,
     TimeSpan Interval,
     TimeSpan Duration,
     int OfflineEvery,
     TimeSpan OfflineFor,
-    int StartConcurrency)
+    int StartConcurrency,
+    Guid? Listen,
+    string ListenDirection,
+    int Listeners)
 {
     public const string Usage = """
         Uso: dotnet run --project backend/tools/MiBus.LoadSim -c Release -- --tokens <archivo> [opciones]
+             dotnet run --project backend/tools/MiBus.LoadSim -c Release -- --listen <lineId> [--tokens <archivo>] [opciones]
           --api <url>              API (por defecto http://localhost:5080)
-          --tokens <archivo>       líneas ci;busId;jwt (dev-driver-token --all --out)
+          --tokens <archivo>       líneas ci;busId;jwt (dev-driver-token --all --out); obligatorio sin --listen
+          --listen <lineId>        conexiones anónimas que llaman JoinLine y miden bytes y mensajes del WebSocket
+          --listen-dir <sentido>   Outbound o Inbound (por defecto Outbound)
+          --listeners <n>          cuántos pasajeros simular con --listen, 1 o más (por defecto 5)
           --buses <n>              cuántos buses simular (por defecto, todos los del archivo)
           --interval <dur>         cada cuánto envía cada bus (por defecto 5s)
           --duration <dur>         duración de la corrida (por defecto 15m)
@@ -38,14 +45,22 @@ internal sealed record LoadSimOptions(
             values[args[i][2..]] = args[i + 1];
         }
 
-        if (args.Length % 2 != 0 || !values.TryGetValue("tokens", out var tokens))
+        var tokens = values.GetValueOrDefault("tokens");
+        var listen = values.GetValueOrDefault("listen");
+        if (args.Length % 2 != 0 || (tokens is null && listen is null))
+        {
+            return null;
+        }
+
+        var listenDirection = values.GetValueOrDefault("listen-dir", "Outbound");
+        if (listenDirection is not ("Outbound" or "Inbound"))
         {
             return null;
         }
 
         try
         {
-            return new LoadSimOptions(
+            var options = new LoadSimOptions(
                 new Uri(values.GetValueOrDefault("api", "http://localhost:5080")),
                 tokens,
                 values.TryGetValue("buses", out var buses) ? int.Parse(buses, CultureInfo.InvariantCulture) : int.MaxValue,
@@ -53,7 +68,13 @@ internal sealed record LoadSimOptions(
                 ParseDuration(values.GetValueOrDefault("duration", "15m")),
                 int.Parse(values.GetValueOrDefault("offline-every", "20"), CultureInfo.InvariantCulture),
                 ParseDuration(values.GetValueOrDefault("offline-for", "2m")),
-                int.Parse(values.GetValueOrDefault("start-concurrency", "20"), CultureInfo.InvariantCulture));
+                int.Parse(values.GetValueOrDefault("start-concurrency", "20"), CultureInfo.InvariantCulture),
+                listen is null ? null : Guid.Parse(listen),
+                listenDirection,
+                int.Parse(values.GetValueOrDefault("listeners", "5"), CultureInfo.InvariantCulture));
+            return options.Listeners >= 1 && options.Interval > TimeSpan.Zero && options.Duration > TimeSpan.Zero
+                ? options
+                : null;
         }
         catch (FormatException)
         {

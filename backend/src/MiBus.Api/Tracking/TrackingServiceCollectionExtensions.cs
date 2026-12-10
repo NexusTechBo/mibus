@@ -21,6 +21,16 @@ internal static class TrackingServiceCollectionExtensions
 {
     public const string UseRedisBackplaneKey = "SignalR:UseRedisBackplane";
 
+    public const string KeepAliveIntervalKey = "SignalR:KeepAliveInterval";
+
+    public static readonly TimeSpan DefaultKeepAliveInterval = TimeSpan.FromSeconds(10);
+
+    public static readonly TimeSpan ClientTimeoutInterval = TimeSpan.FromSeconds(30);
+
+    public static readonly TimeSpan PassengerServerTimeout = TimeSpan.FromSeconds(20);
+
+    public static readonly TimeSpan MaxKeepAliveInterval = PassengerServerTimeout / 2;
+
     private const string MissingRedisMessage =
         "Configure ConnectionStrings:Redis (por ejemplo redis.interno:6379,abortConnect=false): " +
         "el estado vivo de los buses y la difusión entre nodos dependen de Redis.";
@@ -41,6 +51,10 @@ internal static class TrackingServiceCollectionExtensions
             .BindConfiguration(EtaOptions.Section)
             .Validate(options => options.IsValid, $"{EtaOptions.Section} tiene valores inválidos.")
             .ValidateOnStart();
+        services.AddOptions<LineBroadcastOptions>()
+            .BindConfiguration(LineBroadcastOptions.Section)
+            .Validate(options => options.IsValid, $"Tracking:LineBroadcastMinInterval debe estar entre 0 y {LineBroadcastOptions.MaxInterval}.")
+            .ValidateOnStart();
         services.AddOptions<NeighborOptions>()
             .BindConfiguration(NeighborOptions.Section)
             .Validate(options => options.IsValid, $"{NeighborOptions.Section} tiene valores inválidos.")
@@ -49,6 +63,8 @@ internal static class TrackingServiceCollectionExtensions
         services.AddSingleton(provider => provider.GetRequiredService<IOptions<ProjectionOptions>>().Value);
         services.AddSingleton(provider => provider.GetRequiredService<IOptions<EtaOptions>>().Value);
         services.AddSingleton(provider => provider.GetRequiredService<IOptions<NeighborOptions>>().Value);
+        services.AddSingleton(provider => provider.GetRequiredService<IOptions<LineBroadcastOptions>>().Value);
+        services.AddSingleton<LineBroadcastThrottle>();
 
         var redis = services.AddLiveState();
         if (!environment.IsDevelopment() && !BuildTimeOpenApi.IsGeneratingDocument)
@@ -69,12 +85,15 @@ internal static class TrackingServiceCollectionExtensions
         services.AddSingleton<IPositionIngestionService, PositionIngestionService>();
         services.TryAddSingleton<IValidator<LineEtaQuery>, LineEtaQueryValidator>();
         services.AddSingleton<EtaService>();
+        services.AddSingleton<LiveLineCache>();
+        services.AddSingleton<ArrivalEstimator>();
         services.AddScoped<AdminLiveService>();
         services.AddPositionHistoryWriter();
         services.AddPositionHistoryStatusPublisher();
         services.AddSingleton<IShiftStatusReader, ShiftStatusReader>();
         services.AddLiveEventSubscriber();
 
+        var keepAlive = KeepAliveInterval(configuration);
         var signalR = services.AddSignalR()
             .AddJsonProtocol(options =>
             {
@@ -82,7 +101,12 @@ internal static class TrackingServiceCollectionExtensions
                 options.PayloadSerializerOptions.NumberHandling = JsonNumberHandling.Strict;
                 options.PayloadSerializerOptions.RespectRequiredConstructorParameters = true;
             })
-            .AddHubOptions<TrackingHub>(options => options.MaximumReceiveMessageSize = TrackingHub.MaximumReceiveMessageSize);
+            .AddHubOptions<TrackingHub>(options =>
+            {
+                options.MaximumReceiveMessageSize = TrackingHub.MaximumReceiveMessageSize;
+                options.KeepAliveInterval = keepAlive;
+                options.ClientTimeoutInterval = ClientTimeoutInterval;
+            });
 
         if (configuration.GetValue<bool>(UseRedisBackplaneKey))
         {
@@ -96,5 +120,16 @@ internal static class TrackingServiceCollectionExtensions
         }
 
         return services;
+    }
+
+    public static TimeSpan KeepAliveInterval(IConfiguration configuration)
+    {
+        var keepAlive = configuration.GetValue(KeepAliveIntervalKey, DefaultKeepAliveInterval);
+        return keepAlive > TimeSpan.Zero && keepAlive <= MaxKeepAliveInterval
+            ? keepAlive
+            : throw new InvalidOperationException(
+                $"{KeepAliveIntervalKey} debe ser mayor a cero y como máximo {MaxKeepAliveInterval.TotalSeconds:0} s: la app del pasajero " +
+                $"corta la conexión si no recibe nada en {PassengerServerTimeout.TotalSeconds:0} s (serverTimeout) y necesita al menos " +
+                "dos pings en ese lapso.");
     }
 }

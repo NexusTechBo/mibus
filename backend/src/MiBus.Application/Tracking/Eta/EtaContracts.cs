@@ -37,6 +37,19 @@ public sealed record BusEtaResponse(
     OccupancyLevel? Occupancy,
     DateTimeOffset RecordedAt);
 
+[Description(
+    "El próximo bus que viene hacia el pasajero en ese sentido: el de menor etaSeconds entre los que reportaron en los últimos " +
+    "2 min, están a 300 m o menos de la ruta y todavía no pasaron por el punto del pasajero. lat y lng con 5 decimales.")]
+public sealed record NextBusResponse(
+    Guid BusId,
+    string InternalNumber,
+    int EtaSeconds,
+    [property: Description("Distancia por la ruta hasta el pasajero, en metros.")] int DistanceM,
+    OccupancyLevel? Occupancy,
+    double Lat,
+    double Lng,
+    DateTimeOffset RecordedAt);
+
 public sealed class LineEtaQueryValidator : AbstractValidator<LineEtaQuery>
 {
     public LineEtaQueryValidator(IOptions<ServiceAreaOptions> serviceArea)

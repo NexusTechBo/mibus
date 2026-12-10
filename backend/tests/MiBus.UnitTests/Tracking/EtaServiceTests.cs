@@ -94,11 +94,11 @@ public sealed class EtaServiceTests
     private EtaService CreateService(params Guid[] publicLines) =>
         new(
             new FakePublicLines(publicLines.Length == 0 ? [LineId] : publicLines),
-            _store,
+            new LiveLineCache(_store, Uncached, _time),
             _routes,
             new LineEtaQueryValidator(Options.Create(new ServiceAreaOptions())),
             new EtaOptions(),
-            new LiveBusOptions(),
+            Uncached,
             _time,
             NullLogger<EtaService>.Instance);
 

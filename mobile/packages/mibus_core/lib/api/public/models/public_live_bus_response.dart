@@ -28,6 +28,7 @@ class PublicLiveBusResponse {
     required this.routeLengthM,
     required this.avgSpeedKmh,
     required this.occupancy,
+    required this.routeId,
     this.additionalProperties = const {},
   });
 
@@ -98,6 +99,9 @@ class PublicLiveBusResponse {
   )
   final OccupancyLevel? occupancy;
 
+  @JsonKey(required: true)
+  final String? routeId;
+
   static const _knownKeys = <String>{
     "busId",
     "lineId",
@@ -113,6 +117,7 @@ class PublicLiveBusResponse {
     "routeLengthM",
     "avgSpeedKmh",
     "occupancy",
+    "routeId",
   };
 
   @JsonKey(

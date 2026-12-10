@@ -11,12 +11,13 @@ PublicLineDirectionResponse _$PublicLineDirectionResponseFromJson(
 ) {
   $checkKeys(
     json,
-    requiredKeys: const ['direction', 'distanceM'],
+    requiredKeys: const ['direction', 'distanceM', 'toName'],
     disallowNullValues: const ['direction'],
   );
   return PublicLineDirectionResponse(
     direction: PublicLineDirectionResponse._read_direction(json['direction']),
     distanceM: PublicLineDirectionResponse._read_distanceM(json['distanceM']),
+    toName: json['toName'] as String?,
     additionalProperties:
         PublicLineDirectionResponse._extras(json, 'additionalProperties') ==
             null
@@ -34,4 +35,5 @@ Map<String, dynamic> _$PublicLineDirectionResponseToJson(
     instance.direction,
   ),
   'distanceM': PublicLineDirectionResponse._write_distanceM(instance.distanceM),
+  'toName': instance.toName,
 };

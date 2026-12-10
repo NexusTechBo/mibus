@@ -7,6 +7,7 @@ import 'package:retrofit/retrofit.dart'
 
 import '../driver_shifts/models/direction.dart' as models show Direction;
 import 'models/line_eta_response.dart' as models show LineEtaResponse;
+import 'models/public_arrivals_response.dart' show PublicArrivalsResponse;
 import 'models/public_fare_quote_response.dart' show PublicFareQuoteResponse;
 import 'models/public_line_detail_response.dart' show PublicLineDetailResponse;
 import 'models/public_line_summary_response.dart'
@@ -28,7 +29,7 @@ abstract class PublicClient {
 
   /// Busca líneas cercanas o por texto
   ///
-  /// Anónimo. Envíe lat y lng (líneas con una ruta publicada a radiusM metros o menos; por defecto 800, máximo 2000, ordenadas por distancia) o q (código o nombre de la línea); se pueden combinar. Sin paginación: máximo 50 líneas. distanceM es null cuando la búsqueda es solo por texto. ETag débil y Cache-Control public, max-age=60.
+  /// Anónimo. Envíe lat y lng (líneas con una ruta publicada a radiusM metros o menos; por defecto 800, máximo 2000, ordenadas por distancia) o q (código o nombre de la línea, o nombre de un punto de referencia de sus rutas publicadas); se pueden combinar. Sin paginación: máximo 50 líneas. distanceM es null cuando la búsqueda es solo por texto; toName es el último punto de referencia de la ruta de ese sentido. ETag débil y Cache-Control public, max-age=60.
   Future<List<models.PublicLineSummaryResponse>> findPublicLines({
     Map<String, Object?> extra = const {},
     CancelToken? cancelToken,
@@ -65,6 +66,47 @@ abstract class PublicClient {
         .toList();
   }
 
+  Future<PublicArrivalsResponse> _getPublicArrivalsWithOptions({
+    Map<String, Object?> extra = const {},
+    CancelToken? cancelToken,
+    Options? options,
+    num? lat,
+    num? lng,
+    int? radiusM,
+  }) async {
+    final _options = (options ?? Options()).copyWith(
+      method: "GET",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      headers: {...?options?.headers, 'Accept': "application/json"},
+    );
+    final response = await _transport.request<dynamic>(
+      "/public/arrivals",
+      options: _options,
+      queryParameters: <String, Object?>{
+        if (lat != null) "lat": lat,
+        if (lng != null) "lng": lng,
+        if (radiusM != null) "radiusM": radiusM,
+      },
+      cancelToken: cancelToken,
+    );
+    return PublicArrivalsResponse.fromJson(
+      response.data as Map<String, Object?>,
+    );
+  }
+
+  /// Líneas cercanas con el próximo bus de cada sentido
+  ///
+  /// Anónimo. lat y lng obligatorios, dentro del área de servicio; radiusM opcional (por defecto 800, máximo 2000). Devuelve las 10 líneas con una ruta publicada más cercana, ordenadas por distancia, y por cada sentido cercano la distancia a la ruta, el destino (toName), cuántos buses reportaron en los últimos 2 min y el próximo bus que viene hacia el pasajero con su tiempo estimado. Si la ubicación en vivo no está disponible responde 200 con liveAvailable false y busesInService y nextBus en null. Cache-Control: no-store.
+  @GET('/public/arrivals')
+  Future<PublicArrivalsResponse> getPublicArrivals({
+    @Extras() Map<String, Object?> extra = const {},
+    @CancelRequest() CancelToken? cancelToken,
+    Options? options,
+    @Query('lat') num? lat,
+    @Query('lng') num? lng,
+    @Query('radiusM') int? radiusM,
+  });
   Future<PublicLineDetailResponse> _getPublicLineWithOptions({
     Map<String, Object?> extra = const {},
     CancelToken? cancelToken,
@@ -219,6 +261,34 @@ abstract class PublicClient {
 
 class _PublicClientWithOptions extends _PublicClient {
   _PublicClientWithOptions(Dio dio) : super._(dio, dio);
+
+  @override
+  Future<PublicArrivalsResponse> getPublicArrivals({
+    Map<String, Object?> extra = const {},
+    CancelToken? cancelToken,
+    Options? options,
+    num? lat,
+    num? lng,
+    int? radiusM,
+  }) {
+    return options == null
+        ? super.getPublicArrivals(
+            extra: extra,
+            cancelToken: cancelToken,
+            options: options,
+            lat: lat,
+            lng: lng,
+            radiusM: radiusM,
+          )
+        : _getPublicArrivalsWithOptions(
+            extra: extra,
+            cancelToken: cancelToken,
+            options: options,
+            lat: lat,
+            lng: lng,
+            radiusM: radiusM,
+          );
+  }
 
   @override
   Future<PublicLineDetailResponse> getPublicLine({

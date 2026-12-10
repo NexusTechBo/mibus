@@ -19,11 +19,12 @@ public sealed record PublicLiveBusResponse(
     int? ProgressM,
     int? RouteLengthM,
     double? AvgSpeedKmh,
-    OccupancyLevel? Occupancy);
+    OccupancyLevel? Occupancy,
+    Guid? RouteId);
 
 public sealed class PublicLiveBusService(
     IPublicLineDirectory lines,
-    ILiveBusStore store,
+    LiveLineCache store,
     TimeProvider timeProvider,
     LiveBusOptions options)
 {
@@ -69,6 +70,7 @@ public sealed class PublicLiveBusService(
             moved.ProgressM,
             moved.RouteLengthM,
             moved.AvgSpeedKmh,
-            moved.Occupancy);
+            moved.Occupancy,
+            moved.RouteId);
     }
 }

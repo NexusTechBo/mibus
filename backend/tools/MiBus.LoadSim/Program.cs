@@ -9,13 +9,15 @@ if (options is null)
     return 64;
 }
 
-var tokens = File.ReadLines(options.Tokens)
-    .Where(line => !string.IsNullOrWhiteSpace(line))
-    .Select(line => line.Split(';'))
-    .Select(fields => new DriverToken(fields[0], Guid.Parse(fields[1]), fields[2]))
-    .Take(options.Buses)
-    .ToList();
-if (tokens.Count == 0)
+var tokens = options.Tokens is null
+    ? []
+    : File.ReadLines(options.Tokens)
+        .Where(line => !string.IsNullOrWhiteSpace(line))
+        .Select(line => line.Split(';'))
+        .Select(fields => new DriverToken(fields[0], Guid.Parse(fields[1]), fields[2]))
+        .Take(options.Buses)
+        .ToList();
+if (options.Tokens is not null && tokens.Count == 0)
 {
     Console.Error.WriteLine($"El archivo {options.Tokens} no tiene tokens.");
     return 1;
@@ -24,6 +26,7 @@ if (tokens.Count == 0)
 using var http = new HttpClient(new SocketsHttpHandler { MaxConnectionsPerServer = 256 }) { BaseAddress = options.Api, Timeout = TimeSpan.FromSeconds(30) };
 var routes = new RouteCatalog(http);
 var stats = new LoadStats();
+var listenStats = new ListenStats();
 using var cancellation = new CancellationTokenSource();
 Console.CancelKeyPress += (_, eventArgs) =>
 {
@@ -31,15 +34,15 @@ Console.CancelKeyPress += (_, eventArgs) =>
     cancellation.Cancel();
 };
 
-Console.WriteLine(string.Create(
-    CultureInfo.InvariantCulture,
-    $"Abriendo {tokens.Count} turnos contra {options.Api} (cada {options.Interval.TotalSeconds:0.#} s durante {options.Duration.TotalMinutes:0.#} min)..."));
-var buses = tokens
-    .Select((token, index) => new SimulatedBus(
-        token, options, http, routes, stats, seed: index + 1, goesOffline: options.OfflineEvery > 0 && index % options.OfflineEvery == 0))
-    .ToList();
-using (var gate = new SemaphoreSlim(options.StartConcurrency))
+var buses = new List<SimulatedBus>();
+if (tokens.Count > 0)
 {
+    Console.WriteLine(string.Create(
+        CultureInfo.InvariantCulture,
+        $"Abriendo {tokens.Count} turnos contra {options.Api} (cada {options.Interval.TotalSeconds:0.#} s durante {options.Duration.TotalMinutes:0.#} min)..."));
+    buses = [.. tokens.Select((token, index) => new SimulatedBus(
+        token, options, http, routes, stats, seed: index + 1, goesOffline: options.OfflineEvery > 0 && index % options.OfflineEvery == 0))];
+    using var gate = new SemaphoreSlim(options.StartConcurrency);
     var starts = buses.Select(async bus =>
     {
         await gate.WaitAsync(cancellation.Token);
@@ -53,20 +56,39 @@ using (var gate = new SemaphoreSlim(options.StartConcurrency))
         }
     });
     buses = [.. (await Task.WhenAll(starts)).Where(result => result.Started).Select(result => result.Bus)];
+    Console.WriteLine($"{buses.Count} buses en ruta. Métricas del servidor: dotnet-counters monitor -n MiBus.Api --counters MiBus.Tracking");
 }
 
-Console.WriteLine($"{buses.Count} buses en ruta. Métricas del servidor: dotnet-counters monitor -n MiBus.Api --counters MiBus.Tracking");
+var listeners = new List<Task>();
+if (options.Listen is { } lineId)
+{
+    Console.WriteLine($"{options.Listeners} pasajeros siguiendo la línea {lineId} ({options.ListenDirection}) por WebSocket...");
+    listeners = [.. Enumerable.Range(0, options.Listeners)
+        .Select(_ => new PassengerListener(options.Api, lineId, options.ListenDirection, listenStats).RunAsync(cancellation.Token))];
+    await Task.Delay(TimeSpan.FromSeconds(2), cancellation.Token);
+}
+
 var startedAt = DateTimeOffset.UtcNow;
 var clock = Stopwatch.StartNew();
+listenStats.StartMeasuring();
 cancellation.CancelAfter(options.Duration);
-await Task.WhenAll(buses.Select(bus => bus.RunAsync(startedAt, cancellation.Token)));
+await Task.WhenAll([.. buses.Select(bus => bus.RunAsync(startedAt, cancellation.Token)), .. listeners]);
 var elapsed = clock.Elapsed;
 
-Console.WriteLine("Cerrando turnos...");
-foreach (var chunk in buses.Chunk(options.StartConcurrency))
+if (buses.Count > 0)
 {
-    await Task.WhenAll(chunk.Select(bus => bus.DisposeAsync().AsTask()));
+    Console.WriteLine("Cerrando turnos...");
+    foreach (var chunk in buses.Chunk(options.StartConcurrency))
+    {
+        await Task.WhenAll(chunk.Select(bus => bus.DisposeAsync().AsTask()));
+    }
+
+    Console.WriteLine(stats.Summary(elapsed));
 }
 
-Console.WriteLine(stats.Summary(elapsed));
+if (options.Listen is not null)
+{
+    Console.WriteLine(listenStats.Summary(options.Listeners, elapsed));
+}
+
 return 0;

@@ -30,6 +30,8 @@ public readonly record struct LiveRead<T>(bool IsAvailable, T Value)
     public static LiveRead<T> Of(T value) => new(true, value);
 }
 
+public readonly record struct LiveLineKey(Guid LineId, Direction Direction);
+
 public sealed record LiveTripStart(
     Guid BusId,
     Guid ShiftId,

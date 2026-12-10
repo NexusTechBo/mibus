@@ -13,10 +13,11 @@ public sealed class PublicLineService(IPublicDbContext db, PublicFareService far
 
     public async Task<IReadOnlyList<PublicLineSummaryResponse>> FindAsync(FindPublicLinesQuery query, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(query);
         var term = RequestErrors.SearchTerm(query.Q);
         if (query is { Lat: { } latitude, Lng: { } longitude })
         {
-            return await FindNearbyAsync(latitude, longitude, query.RadiusM ?? DefaultRadiusM, term, cancellationToken);
+            return await NearbyAsync(latitude, longitude, query.RadiusM ?? DefaultRadiusM, MaxResults, term, cancellationToken);
         }
 
         var lines = await Lines(term)
@@ -26,11 +27,9 @@ public sealed class PublicLineService(IPublicDbContext db, PublicFareService far
             .Take(MaxResults)
             .ToListAsync(cancellationToken);
         var ids = lines.Select(l => l.Id).ToList();
-        var directions = (await db.Routes
-                .Where(r => r.Status == RouteStatus.Published && ids.Contains(r.LineId))
-                .Select(r => new { r.LineId, r.Direction })
-                .ToListAsync(cancellationToken))
-            .ToLookup(r => r.LineId, r => new PublicLineDirectionResponse(r.Direction, null));
+        var ends = await PublicRouteEnds.ByLineAsync(db, ids, cancellationToken);
+        var directions = ends.Values
+            .ToLookup(end => end.LineId, end => new PublicLineDirectionResponse(end.Direction, null, end.ToName));
         return [.. lines.Select(line => line.ToSummary([.. directions[line.Id].OrderBy(d => d.Direction)]))];
     }
 
@@ -63,12 +62,18 @@ public sealed class PublicLineService(IPublicDbContext db, PublicFareService far
             line.CentralName,
             [.. routes
                 .OrderBy(r => r.Direction)
-                .Select(r => new PublicRouteResponse(
-                    r.Direction,
-                    r.Version,
-                    r.LengthM,
-                    GeoJsonGeometry.FromLineString(r.DisplayGeometry),
-                    [.. landmarks[r.Id]]))],
+                .Select(r =>
+                {
+                    var routeLandmarks = landmarks[r.Id].ToList();
+                    return new PublicRouteResponse(
+                        r.Direction,
+                        r.Version,
+                        r.LengthM,
+                        GeoJsonGeometry.FromLineString(r.DisplayGeometry),
+                        routeLandmarks,
+                        routeLandmarks.Count > 0 ? routeLandmarks[0].Name : null,
+                        routeLandmarks.Count > 0 ? routeLandmarks[^1].Name : null);
+                })],
             await fares.FaresOfAsync(id, cancellationToken));
     }
 
@@ -77,10 +82,11 @@ public sealed class PublicLineService(IPublicDbContext db, PublicFareService far
             ? await fares.QuoteAsync(id, query, cancellationToken)
             : null;
 
-    private async Task<IReadOnlyList<PublicLineSummaryResponse>> FindNearbyAsync(
+    internal async Task<IReadOnlyList<PublicLineSummaryResponse>> NearbyAsync(
         double latitude,
         double longitude,
         int radiusM,
+        int maxLines,
         string? term,
         CancellationToken cancellationToken)
     {
@@ -99,16 +105,14 @@ public sealed class PublicLineService(IPublicDbContext db, PublicFareService far
             }
         }
 
-        var nearby = await db.FindNearbyRoutesAsync(latitude, longitude, radiusM, MaxResults, matchingLines, cancellationToken);
+        var nearby = await db.FindNearbyRoutesAsync(latitude, longitude, radiusM, maxLines, matchingLines, cancellationToken);
         var byLine = nearby
             .GroupBy(r => r.LineId)
             .ToDictionary(
                 group => group.Key,
                 group => group
                     .GroupBy(r => r.Direction)
-                    .Select(direction => new PublicLineDirectionResponse(
-                        direction.Key,
-                        (int)Math.Round(direction.Min(r => r.DistanceM))))
+                    .Select(direction => (Direction: direction.Key, DistanceM: (int)Math.Round(direction.Min(r => r.DistanceM))))
                     .OrderBy(d => d.Direction)
                     .ToList());
         if (byLine.Count == 0)
@@ -118,22 +122,19 @@ public sealed class PublicLineService(IPublicDbContext db, PublicFareService far
 
         var ids = byLine.Keys.ToList();
         var lines = await Lines(term: null).Where(l => ids.Contains(l.Id)).ToListAsync(cancellationToken);
+        var ends = await PublicRouteEnds.ByLineAsync(db, ids, cancellationToken);
         return [.. lines
-            .Select(line => line.ToSummary(byLine[line.Id]))
+            .Select(line => line.ToSummary([.. byLine[line.Id]
+                .Select(d => new PublicLineDirectionResponse(d.Direction, d.DistanceM, ends.ToNameOf(line.Id, d.Direction)))]))
             .OrderBy(line => line.Directions.Min(d => d.DistanceM))
             .ThenBy(line => line.Code, StringComparer.Ordinal)
             .ThenBy(line => line.Id)
-            .Take(MaxResults)];
+            .Take(maxLines)];
     }
 
     private IQueryable<VisibleLine> Lines(string? term)
     {
-        var lines = db.Lines.Where(l => l.Active);
-        if (term is not null)
-        {
-            var code = RequestErrors.CompactCode(term);
-            lines = lines.Where(l => l.Code.ToLower().Contains(code) || l.Name.ToLower().Contains(term));
-        }
+        var lines = term is null ? db.Lines.Where(l => l.Active) : PublicLineSearch.Matching(db, term);
 
         return from line in lines
                join tenant in db.Tenants on line.TenantId equals tenant.Id

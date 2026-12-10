@@ -16,5 +16,9 @@ public interface ILiveBusStore
 
     Task<LiveRead<IReadOnlyList<LiveBusState>>> GetLineAsync(Guid lineId, Direction direction, CancellationToken cancellationToken);
 
+    Task<LiveRead<IReadOnlyList<IReadOnlyList<LiveBusState>>>> GetLinesAsync(
+        IReadOnlyList<LiveLineKey> lines,
+        CancellationToken cancellationToken);
+
     Task<LiveRead<IReadOnlyList<LiveBusState>>> GetTenantAsync(Guid tenantId, CancellationToken cancellationToken);
 }

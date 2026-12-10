@@ -17,6 +17,8 @@ internal sealed class TrackingApiFactory(
         builder.UseEnvironment(environment);
         builder.UseSetting("ConnectionStrings:Redis", RedisFixture.Current.ConnectionString);
         builder.UseSetting("Redis:KeyPrefix", RedisFixture.NewKeyPrefix());
+        builder.UseSetting("Tracking:LineBroadcastMinInterval", "00:00:00");
+        builder.UseSetting("Tracking:Live:LineReadCacheTtl", "00:00:00");
         if (environment != "Development")
         {
             builder.UseSetting("Auth:Jwt:SigningKey", TestKeys.JwtSigningKey);
