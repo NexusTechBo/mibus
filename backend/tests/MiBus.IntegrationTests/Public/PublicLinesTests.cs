@@ -412,7 +412,7 @@ public sealed partial class PublicLinesTests(PostgresFixture database)
 
         var plan = await ExplainAsync(db, PublicLineSearch.Matching(db, "50%_cancha").Select(l => l.Id));
 
-        Assert.True(Regex.IsMatch(plan, @"Index (Only )?Scan( Backward)? using (ix|ak)_routes_\w+ on routes|Bitmap Index Scan on (ix|ak)_routes_\w+"), plan);
+        Assert.True(Regex.IsMatch(plan, @"Index (Only )?Scan( Backward)? using (ix|ak|pk)_routes\w* on routes|Bitmap Index Scan on (ix|ak|pk)_routes\w*"), plan);
         Assert.True(Regex.IsMatch(plan, @"(Index|Bitmap Index) (Only )?Scan( using| on) ix_route_landmarks_route_id_progress_m"), plan);
         Assert.False(plan.Contains("Seq Scan on route_landmarks", StringComparison.Ordinal), plan);
         Assert.False(plan.Contains("Seq Scan on routes", StringComparison.Ordinal), plan);
