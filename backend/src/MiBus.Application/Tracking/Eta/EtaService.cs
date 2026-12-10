@@ -10,7 +10,7 @@ namespace MiBus.Application.Tracking.Eta;
 
 public sealed partial class EtaService(
     IPublicLineDirectory lines,
-    ILiveBusStore store,
+    LiveLineCache store,
     IRouteProjectionSource routes,
     IValidator<LineEtaQuery> validator,
     EtaOptions options,
@@ -103,17 +103,16 @@ public sealed partial class EtaService(
 
     private BusEtaResponse ToBus(LiveBusState bus, RouteGroup group, DateTimeOffset now)
     {
-        var distance = Meters(group.Passenger.ProgressM - bus.ProgressM!.Value);
-        var speed = options.SpeedKmhFor(bus);
+        var estimate = EtaMath.Estimate(bus, group.Passenger, options);
         return new BusEtaResponse(
             bus.BusId,
             bus.InternalNumber,
             bus.Plate,
             group.RouteId,
-            Meters(bus.ProgressM.Value),
-            distance,
-            EtaOptions.Seconds(distance, speed),
-            Math.Round(speed, 1, MidpointRounding.AwayFromZero),
+            Meters(bus.ProgressM!.Value),
+            estimate.DistanceM,
+            estimate.EtaSeconds,
+            Math.Round(estimate.SpeedKmh, 1, MidpointRounding.AwayFromZero),
             LiveBusMessages.CurrentOccupancy(bus, now, liveOptions.OccupancyStaleAfter),
             bus.RecordedAt);
     }
@@ -121,7 +120,7 @@ public sealed partial class EtaService(
     private static LineEtaResponse Empty(Guid lineId, Direction direction, DateTimeOffset now) =>
         new(lineId, direction, null, null, null, null, false, now, []);
 
-    private static int Meters(double value) => (int)Math.Round(value, MidpointRounding.AwayFromZero);
+    private static int Meters(double value) => EtaMath.Meters(value);
 
     private sealed record RouteGroup(Guid RouteId, ProjectedRoute Route, IReadOnlyList<LiveBusState> Buses, RouteProjection Passenger);
 

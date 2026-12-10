@@ -17,7 +17,7 @@ public sealed class LiveRestTests(PostgresFixture database)
     private static readonly string[] PublicFields =
     [
         "busId", "lineId", "direction", "lat", "lng", "speedKmh", "heading", "recordedAt",
-        "internalNumber", "plate", "progressM", "routeLengthM", "avgSpeedKmh", "occupancy",
+        "internalNumber", "plate", "progressM", "routeLengthM", "avgSpeedKmh", "occupancy", "routeId",
     ];
 
     private readonly CancellationToken _ct = TestContext.Current.CancellationToken;

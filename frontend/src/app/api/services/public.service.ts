@@ -12,6 +12,8 @@ import { StrictHttpResponse } from '../strict-http-response';
 
 import { findPublicLines } from '../fn/public/find-public-lines';
 import { FindPublicLines$Params } from '../fn/public/find-public-lines';
+import { getPublicArrivals } from '../fn/public/get-public-arrivals';
+import { GetPublicArrivals$Params } from '../fn/public/get-public-arrivals';
 import { getPublicLine } from '../fn/public/get-public-line';
 import { GetPublicLine$Params } from '../fn/public/get-public-line';
 import { getPublicLineEta } from '../fn/public/get-public-line-eta';
@@ -19,6 +21,7 @@ import { GetPublicLineEta$Params } from '../fn/public/get-public-line-eta';
 import { LineEtaResponse } from '../models/line-eta-response';
 import { listPublicLineBuses } from '../fn/public/list-public-line-buses';
 import { ListPublicLineBuses$Params } from '../fn/public/list-public-line-buses';
+import { PublicArrivalsResponse } from '../models/public-arrivals-response';
 import { PublicFareQuoteResponse } from '../models/public-fare-quote-response';
 import { PublicLineDetailResponse } from '../models/public-line-detail-response';
 import { PublicLineSummaryResponse } from '../models/public-line-summary-response';
@@ -38,7 +41,7 @@ export class PublicService extends BaseService {
   /**
    * Busca líneas cercanas o por texto.
    *
-   * Anónimo. Envíe lat y lng (líneas con una ruta publicada a radiusM metros o menos; por defecto 800, máximo 2000, ordenadas por distancia) o q (código o nombre de la línea); se pueden combinar. Sin paginación: máximo 50 líneas. distanceM es null cuando la búsqueda es solo por texto. ETag débil y Cache-Control public, max-age=60.
+   * Anónimo. Envíe lat y lng (líneas con una ruta publicada a radiusM metros o menos; por defecto 800, máximo 2000, ordenadas por distancia) o q (código o nombre de la línea, o nombre de un punto de referencia de sus rutas publicadas); se pueden combinar. Sin paginación: máximo 50 líneas. distanceM es null cuando la búsqueda es solo por texto; toName es el último punto de referencia de la ruta de ese sentido. ETag débil y Cache-Control public, max-age=60.
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
    * To access only the response body, use `findPublicLines()` instead.
@@ -53,7 +56,7 @@ export class PublicService extends BaseService {
   /**
    * Busca líneas cercanas o por texto.
    *
-   * Anónimo. Envíe lat y lng (líneas con una ruta publicada a radiusM metros o menos; por defecto 800, máximo 2000, ordenadas por distancia) o q (código o nombre de la línea); se pueden combinar. Sin paginación: máximo 50 líneas. distanceM es null cuando la búsqueda es solo por texto. ETag débil y Cache-Control public, max-age=60.
+   * Anónimo. Envíe lat y lng (líneas con una ruta publicada a radiusM metros o menos; por defecto 800, máximo 2000, ordenadas por distancia) o q (código o nombre de la línea, o nombre de un punto de referencia de sus rutas publicadas); se pueden combinar. Sin paginación: máximo 50 líneas. distanceM es null cuando la búsqueda es solo por texto; toName es el último punto de referencia de la ruta de ese sentido. ETag débil y Cache-Control public, max-age=60.
    *
    * This method provides access only to the response body.
    * To access the full response (for headers, for example), `findPublicLines$Response()` instead.
@@ -64,6 +67,41 @@ export class PublicService extends BaseService {
     const resp = this.findPublicLines$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<Array<PublicLineSummaryResponse>>): Array<PublicLineSummaryResponse> => r.body)
+    );
+  }
+
+  /** Path part for operation `getPublicArrivals()` */
+  static readonly GetPublicArrivalsPath = '/public/arrivals';
+
+  /**
+   * Líneas cercanas con el próximo bus de cada sentido.
+   *
+   * Anónimo. lat y lng obligatorios, dentro del área de servicio; radiusM opcional (por defecto 800, máximo 2000). Devuelve las 10 líneas con una ruta publicada más cercana, ordenadas por distancia, y por cada sentido cercano la distancia a la ruta, el destino (toName), cuántos buses reportaron en los últimos 2 min y el próximo bus que viene hacia el pasajero con su tiempo estimado. Si la ubicación en vivo no está disponible responde 200 con liveAvailable false y busesInService y nextBus en null. Cache-Control: no-store.
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getPublicArrivals()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getPublicArrivals$Response(params?: GetPublicArrivals$Params, context?: HttpContext): Observable<StrictHttpResponse<PublicArrivalsResponse>> {
+    const obs = getPublicArrivals(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Líneas cercanas con el próximo bus de cada sentido.
+   *
+   * Anónimo. lat y lng obligatorios, dentro del área de servicio; radiusM opcional (por defecto 800, máximo 2000). Devuelve las 10 líneas con una ruta publicada más cercana, ordenadas por distancia, y por cada sentido cercano la distancia a la ruta, el destino (toName), cuántos buses reportaron en los últimos 2 min y el próximo bus que viene hacia el pasajero con su tiempo estimado. Si la ubicación en vivo no está disponible responde 200 con liveAvailable false y busesInService y nextBus en null. Cache-Control: no-store.
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getPublicArrivals$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getPublicArrivals(params?: GetPublicArrivals$Params, context?: HttpContext): Observable<PublicArrivalsResponse> {
+    const resp = this.getPublicArrivals$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<PublicArrivalsResponse>): PublicArrivalsResponse => r.body)
     );
   }
 

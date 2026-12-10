@@ -7,6 +7,8 @@ using MiBus.Infrastructure.Persistence;
 using MiBus.IntegrationTests.Administration;
 using MiBus.IntegrationTests.Database;
 using MiBus.IntegrationTests.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
 namespace MiBus.IntegrationTests.Public;
@@ -64,7 +66,7 @@ public sealed partial class PublicLinesTests(PostgresFixture database)
 
         var item = Assert.Single(found, l => l.Id == line.LineId);
         Assert.DoesNotContain(notFound, l => l.Id == inactive.LineId);
-        Assert.Equal([new PublicLineDirectionResponse(Direction.Outbound, null)], item.Directions);
+        Assert.Equal([new PublicLineDirectionResponse(Direction.Outbound, null, "Inicio")], item.Directions);
         Assert.Equal(await database.AdminScalarAsync<string>("SELECT name FROM tenants WHERE id = @id", line.TenantId, _ct), item.CentralName);
     }
 
@@ -320,6 +322,102 @@ public sealed partial class PublicLinesTests(PostgresFixture database)
         Assert.DoesNotContain("Seq Scan on routes", text, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Detail_ListAndNearby_IncludeTheEndsOfEachPublishedRoute()
+    {
+        var (longitude, latitude) = IsolatedOrigin();
+        var line = await database.CreateLineAsync(_ct);
+        var start = RouteTestData.PointWkt(longitude, latitude);
+        await database.InsertRouteWithLandmarksAsync(
+            line, "Outbound", "Archived", 1, NorthwardWkt(longitude, latitude, 0), [("Antigua salida", start, 0), ("Antigua llegada", start, 1000)], _ct);
+        await database.InsertRouteWithLandmarksAsync(
+            line,
+            "Outbound",
+            "Published",
+            2,
+            NorthwardWkt(longitude, latitude, 0),
+            [("La Cancha", start, 1000), ("Plaza Colón", start, 400), ("Zeta", start, 0), ("Cala Cala", start, 0), ("Alfa", start, 1000)],
+            _ct);
+        await database.InsertRouteAsync(line, "Inbound", "Published", 1, NorthwardWkt(longitude, latitude, 100), _ct);
+        var code = await database.AdminScalarAsync<string>("SELECT code FROM lines WHERE id = @id", line.LineId, _ct);
+        await using var api = new IdentityApiFactory(database);
+        using var client = api.CreateApiClient();
+
+        var detail = await GetAsync<PublicLineDetailResponse>(client, $"/public/lines/{line.LineId}");
+        var nearby = await GetAsync<List<PublicLineSummaryResponse>>(client, Inv($"/public/lines?lat={latitude}&lng={longitude}&radiusM=300"));
+        var byText = await GetAsync<List<PublicLineSummaryResponse>>(client, $"/public/lines?q={code}");
+
+        Assert.Equal(
+            [(Direction.Outbound, "Cala Cala", "La Cancha"), (Direction.Inbound, null, null)],
+            detail.Routes.Select(r => (r.Direction, r.FromName, r.ToName)));
+        PublicLineDirectionResponse[] expected = [new(Direction.Outbound, null, "La Cancha"), new(Direction.Inbound, null, null)];
+        Assert.Equal(expected, byText.Single(l => l.Id == line.LineId).Directions);
+        Assert.Equal(expected.Select(d => (d.Direction, d.ToName)), nearby.Single(l => l.Id == line.LineId).Directions.Select(d => (d.Direction, d.ToName)));
+    }
+
+    [Fact]
+    public async Task Search_AlsoMatchesLandmarkNamesOfPublishedRoutes_WithoutDuplicates()
+    {
+        var (longitude, latitude) = IsolatedOrigin();
+        var unique = TestData.Unique(6);
+        var place = $"Mercado Calatayud {unique}";
+        var start = RouteTestData.PointWkt(longitude, latitude);
+        var both = await database.CreateLineAsync(_ct);
+        await database.InsertRouteAsync(both, "Outbound", "Published", 1, NorthwardWkt(longitude, latitude, 0), _ct, (place, start), ("Otra parada", start));
+        await database.InsertRouteAsync(both, "Inbound", "Published", 1, NorthwardWkt(longitude, latitude, 50), _ct, (place, start));
+        var draftOnly = await database.CreateLineAsync(_ct);
+        await database.InsertRouteAsync(draftOnly, "Outbound", "Published", 1, NorthwardWkt(longitude, latitude, 100), _ct);
+        await database.InsertRouteAsync(draftOnly, "Inbound", "Draft", 1, NorthwardWkt(longitude, latitude, 150), _ct, (place, start));
+        await using var api = new IdentityApiFactory(database);
+        using var client = api.CreateApiClient();
+        var term = Uri.EscapeDataString($"calatayud {unique.ToLowerInvariant()}");
+
+        var byText = await GetAsync<List<PublicLineSummaryResponse>>(client, $"/public/lines?q={term}");
+        var nearby = await GetAsync<List<PublicLineSummaryResponse>>(client, Inv($"/public/lines?lat={latitude}&lng={longitude}&radiusM=500&q=") + term);
+        var wildcard = await GetAsync<List<PublicLineSummaryResponse>>(client, $"/public/lines?q={Uri.EscapeDataString("calatayud_" + unique)}");
+
+        Assert.Equal([both.LineId], byText.Select(l => l.Id));
+        Assert.Equal([both.LineId], nearby.Select(l => l.Id));
+        Assert.Equal(2, byText[0].Directions.Count);
+        Assert.Empty(wildcard);
+    }
+
+    [Fact]
+    public async Task RouteEndsQuery_AsThePublicRole_UsesTheRouteAndLandmarkIndexes()
+    {
+        var (longitude, latitude) = IsolatedOrigin();
+        var line = await PublishedLineAsync(longitude, latitude, eastM: 0);
+        await using var services = database.CreateServices();
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<PublicDbContext>();
+
+        var plan = await ExplainAsync(db, PublicRouteEnds.Query(db, [line.LineId, Guid.NewGuid()]));
+
+        Assert.Equal(DatabaseRoles.Public, await CurrentUserAsync(db));
+        Assert.True(Regex.IsMatch(plan, @"Index (Only )?Scan( Backward)? using (ix|ak)_routes_\w+ on routes|Bitmap Index Scan on (ix|ak)_routes_\w+"), plan);
+        Assert.Contains("line_id = ANY", plan, StringComparison.Ordinal);
+        Assert.Contains("ix_route_landmarks_route_id_progress_m", plan, StringComparison.Ordinal);
+        Assert.False(plan.Contains("Seq Scan on routes", StringComparison.Ordinal), plan);
+        Assert.False(plan.Contains("Seq Scan on route_landmarks", StringComparison.Ordinal), plan);
+    }
+
+    [Fact]
+    public async Task LandmarkSearch_AsThePublicRole_ReachesLandmarksThroughTheRouteIndexes()
+    {
+        var (longitude, latitude) = IsolatedOrigin();
+        await PublishedLineAsync(longitude, latitude, eastM: 0);
+        await using var services = database.CreateServices();
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<PublicDbContext>();
+
+        var plan = await ExplainAsync(db, PublicLineSearch.Matching(db, "50%_cancha").Select(l => l.Id));
+
+        Assert.True(Regex.IsMatch(plan, @"Index (Only )?Scan( Backward)? using (ix|ak|pk)_routes\w* on routes|Bitmap Index Scan on (ix|ak|pk)_routes\w*"), plan);
+        Assert.True(Regex.IsMatch(plan, @"(Index|Bitmap Index) (Only )?Scan( using| on) ix_route_landmarks_route_id_progress_m"), plan);
+        Assert.False(plan.Contains("Seq Scan on route_landmarks", StringComparison.Ordinal), plan);
+        Assert.False(plan.Contains("Seq Scan on routes", StringComparison.Ordinal), plan);
+    }
+
     private static (double Longitude, double Latitude) IsolatedOrigin() =>
         (-65.95 + (Random.Shared.NextDouble() * 0.25), -17.70 + (Random.Shared.NextDouble() * 0.35));
 
@@ -342,6 +440,36 @@ public sealed partial class PublicLinesTests(PostgresFixture database)
         }
 
         return line;
+    }
+
+    private async Task<string> ExplainAsync<T>(PublicDbContext db, IQueryable<T> query)
+    {
+        await db.Database.OpenConnectionAsync(_ct);
+        await using (var disable = db.Database.GetDbConnection().CreateCommand())
+        {
+            disable.CommandText = "SET enable_seqscan = off";
+            await disable.ExecuteNonQueryAsync(_ct);
+        }
+
+        await using var command = query.CreateDbCommand();
+        command.CommandText = "EXPLAIN (COSTS OFF) " + command.CommandText;
+        var plan = new List<string>();
+        await using (var reader = await command.ExecuteReaderAsync(_ct))
+        {
+            while (await reader.ReadAsync(_ct))
+            {
+                plan.Add(reader.GetString(0));
+            }
+        }
+
+        return string.Join('\n', plan);
+    }
+
+    private async Task<string?> CurrentUserAsync(PublicDbContext db)
+    {
+        await using var command = db.Database.GetDbConnection().CreateCommand();
+        command.CommandText = "SELECT current_user";
+        return (string?)await command.ExecuteScalarAsync(_ct);
     }
 
     private async Task<T> GetAsync<T>(HttpClient client, string path)

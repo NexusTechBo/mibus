@@ -142,6 +142,38 @@ internal sealed class InMemoryLiveBusStore : ILiveBusStore
     public Task<LiveRead<IReadOnlyList<LiveBusState>>> GetLineAsync(Guid lineId, Direction direction, CancellationToken cancellationToken) =>
         Read(state => state.LineId == lineId && state.Direction == direction);
 
+    public async Task<LiveRead<IReadOnlyList<IReadOnlyList<LiveBusState>>>> GetLinesAsync(
+        IReadOnlyList<LiveLineKey> lines,
+        CancellationToken cancellationToken)
+    {
+        LineReads++;
+        LineReadKeys.Add([.. lines]);
+        if (LineReadGate is { } gate)
+        {
+            await gate.Task;
+        }
+
+        var results = new List<IReadOnlyList<LiveBusState>>();
+        foreach (var line in lines)
+        {
+            var read = await Read(state => state.LineId == line.LineId && state.Direction == line.Direction);
+            if (!read.IsAvailable)
+            {
+                return LiveRead<IReadOnlyList<IReadOnlyList<LiveBusState>>>.Unavailable;
+            }
+
+            results.Add(read.Value);
+        }
+
+        return LiveRead<IReadOnlyList<IReadOnlyList<LiveBusState>>>.Of(results);
+    }
+
+    public int LineReads { get; private set; }
+
+    public List<IReadOnlyList<LiveLineKey>> LineReadKeys { get; } = [];
+
+    public TaskCompletionSource? LineReadGate { get; set; }
+
     public Task<LiveRead<IReadOnlyList<LiveBusState>>> GetTenantAsync(Guid tenantId, CancellationToken cancellationToken) =>
         Read(state => state.TenantId == tenantId);
 

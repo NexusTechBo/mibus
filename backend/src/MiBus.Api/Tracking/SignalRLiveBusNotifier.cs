@@ -6,6 +6,7 @@ namespace MiBus.Api.Tracking;
 
 internal sealed partial class SignalRLiveBusNotifier(
     IHubContext<TrackingHub, ITrackingClient> hubContext,
+    LineBroadcastThrottle lineThrottle,
     ILogger<SignalRLiveBusNotifier> logger) : ILiveBusNotifier
 {
     public async Task BusMovedAsync(Guid tenantId, BusMoved busMoved)
@@ -13,9 +14,10 @@ internal sealed partial class SignalRLiveBusNotifier(
         ArgumentNullException.ThrowIfNull(busMoved);
         try
         {
-            await hubContext.Clients
-                .Groups(TrackingGroups.Line(busMoved.LineId, busMoved.Direction), TrackingGroups.Tenant(tenantId))
-                .BusMoved(busMoved);
+            var clients = lineThrottle.ShouldSendToLine(busMoved)
+                ? hubContext.Clients.Groups(TrackingGroups.Line(busMoved.LineId, busMoved.Direction), TrackingGroups.Tenant(tenantId))
+                : hubContext.Clients.Group(TrackingGroups.Tenant(tenantId));
+            await clients.BusMoved(busMoved);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -26,6 +28,7 @@ internal sealed partial class SignalRLiveBusNotifier(
     public async Task BusRemovedAsync(Guid tenantId, BusRemoved busRemoved)
     {
         ArgumentNullException.ThrowIfNull(busRemoved);
+        lineThrottle.Forget(busRemoved);
         try
         {
             await hubContext.Clients

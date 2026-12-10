@@ -173,6 +173,38 @@ public sealed class RedisLiveBusStoreTests(RedisFixture redis) : IAsyncDisposabl
     }
 
     [Fact]
+    public async Task GetLines_ReadsSeveralLinesAndDirectionsInOneCall_AlignedWithTheRequest()
+    {
+        var store = Store;
+        var database = (await _connection.GetDatabaseAsync())!;
+        var outbound = State(Guid.NewGuid(), Guid.NewGuid());
+        var inbound = State(Guid.NewGuid(), Guid.NewGuid(), direction: Direction.Inbound);
+        var otherLine = State(Guid.NewGuid(), Guid.NewGuid()) with { LineId = Guid.NewGuid() };
+        foreach (var bus in new[] { outbound, inbound, otherLine })
+        {
+            await store.TryUpdatePositionAsync(bus, _ct);
+        }
+
+        await database.SortedSetAddAsync(LineKey(Direction.Inbound), "no-es-un-bus", _clock.Now.ToUnixTimeMilliseconds());
+
+        var read = await store.GetLinesAsync(
+            [
+                new LiveLineKey(otherLine.LineId, Direction.Outbound),
+                new LiveLineKey(_lineId, Direction.Inbound),
+                new LiveLineKey(Guid.NewGuid(), Direction.Outbound),
+                new LiveLineKey(_lineId, (Direction)5),
+                new LiveLineKey(_lineId, Direction.Outbound),
+            ],
+            _ct);
+
+        Assert.True(read.IsAvailable);
+        Assert.Equal(
+            [[otherLine.BusId], [inbound.BusId], [], [], [outbound.BusId]],
+            read.Value.Select(states => states.Select(state => state.BusId).ToArray()));
+        await WaitUntilAsync(async () => await database.SortedSetLengthAsync(LineKey(Direction.Inbound)) == 1);
+    }
+
+    [Fact]
     public async Task WithoutConnectionString_ReadsAndWritesAreUnavailable()
     {
         await using var unconfigured = new RedisConnection(new RedisConnectionOptions());
@@ -182,6 +214,7 @@ public sealed class RedisLiveBusStoreTests(RedisFixture redis) : IAsyncDisposabl
         Assert.False((await store.GetAsync(bus.BusId, _ct)).IsAvailable);
         Assert.Equal(LiveWriteResult.Unavailable, (await store.TryUpdatePositionAsync(bus, _ct)).Result);
         Assert.False((await store.GetLineAsync(_lineId, Direction.Outbound, _ct)).IsAvailable);
+        Assert.False((await store.GetLinesAsync([new LiveLineKey(_lineId, Direction.Outbound)], _ct)).IsAvailable);
         Assert.False(await unconfigured.PingAsync(_ct));
     }
 

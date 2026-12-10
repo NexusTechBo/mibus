@@ -5714,7 +5714,7 @@
           "Public"
         ],
         "summary": "Busca líneas cercanas o por texto",
-        "description": "Anónimo. Envíe lat y lng (líneas con una ruta publicada a radiusM metros o menos; por defecto 800, máximo 2000, ordenadas por distancia) o q (código o nombre de la línea); se pueden combinar. Sin paginación: máximo 50 líneas. distanceM es null cuando la búsqueda es solo por texto. ETag débil y Cache-Control public, max-age=60.",
+        "description": "Anónimo. Envíe lat y lng (líneas con una ruta publicada a radiusM metros o menos; por defecto 800, máximo 2000, ordenadas por distancia) o q (código o nombre de la línea, o nombre de un punto de referencia de sus rutas publicadas); se pueden combinar. Sin paginación: máximo 50 líneas. distanceM es null cuando la búsqueda es solo por texto; toName es el último punto de referencia de la ruta de ese sentido. ETag débil y Cache-Control public, max-age=60.",
         "operationId": "FindPublicLines",
         "parameters": [
           {
@@ -5759,6 +5759,74 @@
                   "items": {
                     "$ref": "#/components/schemas/PublicLineSummaryResponse"
                   }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/public/arrivals": {
+      "get": {
+        "tags": [
+          "Public"
+        ],
+        "summary": "Líneas cercanas con el próximo bus de cada sentido",
+        "description": "Anónimo. lat y lng obligatorios, dentro del área de servicio; radiusM opcional (por defecto 800, máximo 2000). Devuelve las 10 líneas con una ruta publicada más cercana, ordenadas por distancia, y por cada sentido cercano la distancia a la ruta, el destino (toName), cuántos buses reportaron en los últimos 2 min y el próximo bus que viene hacia el pasajero con su tiempo estimado. Si la ubicación en vivo no está disponible responde 200 con liveAvailable false y busesInService y nextBus en null. Cache-Control: no-store.",
+        "operationId": "GetPublicArrivals",
+        "parameters": [
+          {
+            "name": "lat",
+            "in": "query",
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "lng",
+            "in": "query",
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "radiusM",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicArrivalsResponse"
                 }
               }
             }
@@ -8005,6 +8073,62 @@
           }
         }
       },
+      "NextBusResponse": {
+        "required": [
+          "busId",
+          "internalNumber",
+          "etaSeconds",
+          "distanceM",
+          "occupancy",
+          "lat",
+          "lng",
+          "recordedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "busId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "internalNumber": {
+            "type": "string"
+          },
+          "etaSeconds": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "distanceM": {
+            "type": "integer",
+            "description": "Distancia por la ruta hasta el pasajero, en metros.",
+            "format": "int32"
+          },
+          "occupancy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OccupancyLevel"
+              },
+              {
+                "enum": [
+                  null
+                ]
+              }
+            ]
+          },
+          "lat": {
+            "type": "number",
+            "format": "double"
+          },
+          "lng": {
+            "type": "number",
+            "format": "double"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "description": "El próximo bus que viene hacia el pasajero en ese sentido: el de menor etaSeconds entre los que reportaron en los últimos 2 min, están a 300 m o menos de la ruta y todavía no pasaron por el punto del pasajero. lat y lng con 5 decimales."
+      },
       "OccupancyLevel": {
         "enum": [
           "Empty",
@@ -8556,6 +8680,107 @@
           }
         }
       },
+      "PublicArrivalDirectionResponse": {
+        "required": [
+          "direction",
+          "toName",
+          "distanceToRouteM",
+          "busesInService",
+          "nextBus"
+        ],
+        "type": "object",
+        "properties": {
+          "direction": {
+            "$ref": "#/components/schemas/Direction"
+          },
+          "toName": {
+            "type": "string",
+            "nullable": true
+          },
+          "distanceToRouteM": {
+            "type": "integer",
+            "description": "Distancia del pasajero a la ruta, en metros.",
+            "format": "int32"
+          },
+          "busesInService": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "nextBus": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NextBusResponse"
+              },
+              {
+                "enum": [
+                  null
+                ]
+              }
+            ]
+          }
+        },
+        "description": "Un sentido con una ruta publicada a radiusM metros o menos del pasajero. toName: último punto de referencia de la ruta. busesInService: buses de ese sentido que reportaron en los últimos 2 min (null sin ubicación en vivo). nextBus: null si no viene ningún bus o no hay ubicación en vivo."
+      },
+      "PublicArrivalLineResponse": {
+        "required": [
+          "lineId",
+          "code",
+          "name",
+          "color",
+          "centralName",
+          "directions"
+        ],
+        "type": "object",
+        "properties": {
+          "lineId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string"
+          },
+          "centralName": {
+            "type": "string"
+          },
+          "directions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicArrivalDirectionResponse"
+            }
+          }
+        }
+      },
+      "PublicArrivalsResponse": {
+        "required": [
+          "computedAt",
+          "liveAvailable",
+          "lines"
+        ],
+        "type": "object",
+        "properties": {
+          "computedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "liveAvailable": {
+            "type": "boolean"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicArrivalLineResponse"
+            }
+          }
+        },
+        "description": "Líneas más cercanas al pasajero (como máximo 10, ordenadas por distancia) con el próximo bus de cada sentido. liveAvailable es false si la ubicación en vivo no está disponible: entonces busesInService y nextBus llegan en null."
+      },
       "PublicFareAmountsResponse": {
         "required": [
           "general",
@@ -8775,7 +9000,8 @@
       "PublicLineDirectionResponse": {
         "required": [
           "direction",
-          "distanceM"
+          "distanceM",
+          "toName"
         ],
         "type": "object",
         "properties": {
@@ -8786,8 +9012,13 @@
             "type": "integer",
             "format": "int32",
             "nullable": true
+          },
+          "toName": {
+            "type": "string",
+            "nullable": true
           }
-        }
+        },
+        "description": "toName: el último punto de referencia de la ruta publicada de ese sentido (el de mayor avance; si empatan, el último por nombre), para mostrar «hacia La Cancha». null si la ruta no tiene puntos de referencia."
       },
       "PublicLineFaresResponse": {
         "required": [
@@ -8873,7 +9104,8 @@
           "progressM",
           "routeLengthM",
           "avgSpeedKmh",
-          "occupancy"
+          "occupancy",
+          "routeId"
         ],
         "type": "object",
         "properties": {
@@ -8944,6 +9176,11 @@
                 ]
               }
             ]
+          },
+          "routeId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
           }
         }
       },
@@ -8953,7 +9190,9 @@
           "version",
           "lengthM",
           "geometry",
-          "landmarks"
+          "landmarks",
+          "fromName",
+          "toName"
         ],
         "type": "object",
         "properties": {
@@ -8976,8 +9215,17 @@
             "items": {
               "$ref": "#/components/schemas/PublicLandmarkResponse"
             }
+          },
+          "fromName": {
+            "type": "string",
+            "nullable": true
+          },
+          "toName": {
+            "type": "string",
+            "nullable": true
           }
-        }
+        },
+        "description": "fromName y toName: el primer y el último punto de referencia de la ruta por avance (si empatan, por nombre); null si la ruta no tiene puntos de referencia."
       },
       "PublicZoneResponse": {
         "required": [

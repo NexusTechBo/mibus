@@ -225,4 +225,66 @@ void main() {
       expect(hub.isConnected, isFalse);
     });
   });
+
+  group('SignalRRealtimeConnection timeouts', () {
+    late List<HubConnection> built;
+
+    setUp(() => built = []);
+
+    HubConnection buildHub() {
+      final hub = HubConnection(
+        _FakeTransportConnection(),
+        null,
+        JsonHubProtocol(),
+      );
+      built.add(hub);
+      return hub;
+    }
+
+    test('keeps the SignalR defaults of 30 s and 15 s', () async {
+      final defaults = SignalRRealtimeConnection(
+        hubUri: Uri.parse('http://10.0.2.2:5080/hubs/tracking'),
+        hubFactory: buildHub,
+      );
+
+      await defaults.start();
+
+      expect(defaults.serverTimeout, const Duration(seconds: 30));
+      expect(defaults.keepAliveInterval, const Duration(seconds: 15));
+      expect(built.single.serverTimeoutInMilliseconds, 30000);
+      expect(built.single.keepAliveIntervalInMilliseconds, 15000);
+      await defaults.stop();
+    });
+
+    test('applies custom timeouts to every hub it builds', () async {
+      final custom = SignalRRealtimeConnection(
+        hubUri: Uri.parse('http://10.0.2.2:5080/hubs/tracking'),
+        serverTimeout: const Duration(seconds: 20),
+        keepAliveInterval: const Duration(seconds: 15),
+        hubFactory: buildHub,
+      );
+
+      await custom.start();
+      await custom.stop();
+      await custom.start();
+
+      expect(built, hasLength(2));
+      for (final hub in built) {
+        expect(hub.serverTimeoutInMilliseconds, 20000);
+        expect(hub.keepAliveIntervalInMilliseconds, 15000);
+      }
+      await custom.stop();
+    });
+
+    test('trackingHub passes the timeouts through', () {
+      final hub = SignalRRealtimeConnection.trackingHub(
+        Uri.parse('https://api.mibus.bo'),
+        serverTimeout: const Duration(seconds: 20),
+        keepAliveInterval: const Duration(seconds: 10),
+      );
+
+      expect(hub.serverTimeout, const Duration(seconds: 20));
+      expect(hub.keepAliveInterval, const Duration(seconds: 10));
+    });
+  });
 }

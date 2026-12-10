@@ -9,7 +9,10 @@ namespace MiBus.Application.Public;
 
 public sealed record FindPublicLinesQuery(double? Lat = null, double? Lng = null, int? RadiusM = null, string? Q = null);
 
-public sealed record PublicLineDirectionResponse(Direction Direction, int? DistanceM);
+[Description(
+    "toName: el último punto de referencia de la ruta publicada de ese sentido (el de mayor avance; si empatan, el último por " +
+    "nombre), para mostrar «hacia La Cancha». null si la ruta no tiene puntos de referencia.")]
+public sealed record PublicLineDirectionResponse(Direction Direction, int? DistanceM, string? ToName);
 
 public sealed record PublicLineSummaryResponse(
     Guid Id,
@@ -21,12 +24,17 @@ public sealed record PublicLineSummaryResponse(
 
 public sealed record PublicLandmarkResponse(string Name, PointGeometry Point, int ProgressM);
 
+[Description(
+    "fromName y toName: el primer y el último punto de referencia de la ruta por avance (si empatan, por nombre); null si la " +
+    "ruta no tiene puntos de referencia.")]
 public sealed record PublicRouteResponse(
     Direction Direction,
     int Version,
     int LengthM,
     LineStringGeometry Geometry,
-    IReadOnlyList<PublicLandmarkResponse> Landmarks);
+    IReadOnlyList<PublicLandmarkResponse> Landmarks,
+    string? FromName,
+    string? ToName);
 
 public sealed record PublicLineDetailResponse(
     Guid Id,

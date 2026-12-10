@@ -41,8 +41,19 @@ public sealed class LiveBusMessagesTests
         var moved = LiveBusMessages.ToBusMoved(State, Now, StaleAfter);
 
         Assert.Equal(
-            new BusMoved(BusId, LineId, Direction.Outbound, -17.39, -66.15, 20, 90, Now.AddSeconds(-3), "12", "9001XYZ", 1830, 4535, 18.2, OccupancyLevel.Seats),
+            new BusMoved(BusId, LineId, Direction.Outbound, -17.39, -66.15, 20, 90, Now.AddSeconds(-3), "12", "9001XYZ", 1830, 4535, 18.2, OccupancyLevel.Seats, OutboundRouteId),
             moved);
+    }
+
+    [Theory]
+    [InlineData(-17.393512345678, -66.157049999991, -17.39351, -66.15705)]
+    [InlineData(-17.3935149, -66.1570351, -17.39351, -66.15704)]
+    [InlineData(-17.4, -66.15, -17.4, -66.15)]
+    public void ToBusMoved_RoundsCoordinatesToFiveDecimals(double lat, double lng, double expectedLat, double expectedLng)
+    {
+        var moved = LiveBusMessages.ToBusMoved(State with { Lat = lat, Lng = lng }, Now, StaleAfter);
+
+        Assert.Equal((expectedLat, expectedLng), (moved.Lat, moved.Lng));
     }
 
     [Fact]
@@ -73,7 +84,7 @@ public sealed class LiveBusMessagesTests
         string[] expected =
         [
             "BusId", "LineId", "Direction", "Lat", "Lng", "SpeedKmh", "Heading", "RecordedAt",
-            "InternalNumber", "Plate", "ProgressM", "RouteLengthM", "AvgSpeedKmh", "Occupancy",
+            "InternalNumber", "Plate", "ProgressM", "RouteLengthM", "AvgSpeedKmh", "Occupancy", "RouteId",
         ];
 
         Assert.Equal(expected.Order(), typeof(BusMoved).GetProperties().Select(property => property.Name).Order());

@@ -66,21 +66,23 @@ jobs:
           java-version: '21'
           cache: gradle
 
-      - name: Sin ubicación en segundo plano en el manifest fusionado de chofer
-        working-directory: mobile/chofer
+      - name: Sin ubicación en segundo plano en los manifests fusionados
         run: |
-          flutter build apk --config-only
-          (cd android && ./gradlew :app:processDebugMainManifest --no-daemon -q)
-          merged="$(find build/app/intermediates -path '*merged_manifest*processDebugMainManifest*' -name AndroidManifest.xml | head -n 1)"
-          if [ -z "$merged" ]; then
-            echo "::error::No se encontró el manifest fusionado de chofer"
-            exit 1
-          fi
-          grep -n uses-permission "$merged"
-          if grep -n '<uses-permission[^>]*ACCESS_BACKGROUND_LOCATION' "$merged"; then
-            echo "::error::El manifest fusionado de chofer declara ACCESS_BACKGROUND_LOCATION"
-            exit 1
-          fi
+          for app in chofer pasajero; do
+            (cd "$app" && flutter build apk --config-only)
+            (cd "$app/android" && ./gradlew :app:processDebugMainManifest --no-daemon -q)
+            merged="$(find "$app/build/app/intermediates" -path '*merged_manifest*processDebugMainManifest*' -name AndroidManifest.xml | head -n 1)"
+            if [ -z "$merged" ]; then
+              echo "::error::No se encontró el manifest fusionado de $app"
+              exit 1
+            fi
+            echo "== $app"
+            grep -n uses-permission "$merged"
+            if grep -n '<uses-permission[^>]*ACCESS_BACKGROUND_LOCATION' "$merged"; then
+              echo "::error::El manifest fusionado de $app declara ACCESS_BACKGROUND_LOCATION"
+              exit 1
+            fi
+          done
 
   mobile-apk:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -125,3 +127,34 @@ jobs:
           name: ${{ matrix.app }}-debug-apk
           path: mobile/${{ matrix.app }}/build/app/outputs/flutter-apk/app-debug.apk
           retention-days: 7
+
+  mobile-ios:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: mobile
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: mobile/pasajero
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      - name: Sin ubicación en segundo plano en el Info.plist
+        run: |
+          plist=ios/Runner/Info.plist
+          /usr/libexec/PlistBuddy -c 'Print :NSLocationWhenInUseUsageDescription' "$plist"
+          for key in NSLocationAlwaysAndWhenInUseUsageDescription NSLocationAlwaysUsageDescription; do
+            if /usr/libexec/PlistBuddy -c "Print :$key" "$plist" >/dev/null 2>&1; then
+              echo "::error::El Info.plist del pasajero no debe declarar $key"
+              exit 1
+            fi
+          done
+
+      - run: flutter build ios --no-codesign

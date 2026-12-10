@@ -5,10 +5,17 @@ void main() {
   group('ReconnectPolicy', () {
     const policy = ReconnectPolicy();
 
-    test('waits 0, 2, 5, 10, 20 and 30 s for the first attempts', () {
+    test('waits 1, 2, 5, 10, 20 and 30 s for the first attempts', () {
       expect(
         [for (var i = 0; i < 6; i++) policy.delayFor(i).inSeconds],
-        [0, 2, 5, 10, 20, 30],
+        [1, 2, 5, 10, 20, 30],
+      );
+    });
+
+    test('never retries immediately so the network can come back', () {
+      expect(
+        policy.delayFor(0),
+        greaterThanOrEqualTo(const Duration(seconds: 1)),
       );
     });
 

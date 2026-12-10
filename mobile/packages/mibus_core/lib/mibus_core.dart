@@ -15,6 +15,8 @@ export 'src/realtime/position_batch_result.dart';
 export 'src/realtime/realtime_connection.dart';
 export 'src/realtime/reconnect_policy.dart';
 export 'src/realtime/signalr_live_feed.dart';
+export 'src/server_clock.dart';
 export 'src/time.dart';
 export 'src/ui/mibus_colors.dart';
+export 'src/ui/mibus_theme.dart';
 export 'src/ui/mibus_typography.dart';

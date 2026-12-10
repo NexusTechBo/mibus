@@ -48,6 +48,8 @@ internal sealed class IdentityApiFactory(
         builder.UseSetting("Auth:LoginPermitsPerMinute", loginPermitsPerMinute.ToString(System.Globalization.CultureInfo.InvariantCulture));
         builder.UseSetting("ConnectionStrings:Redis", RedisFixture.Current.ConnectionString);
         builder.UseSetting("Redis:KeyPrefix", KeyPrefix);
+        builder.UseSetting("Tracking:LineBroadcastMinInterval", "00:00:00");
+        builder.UseSetting("Tracking:Live:LineReadCacheTtl", "00:00:00");
         foreach (var (key, value) in settings ?? new Dictionary<string, string>())
         {
             builder.UseSetting(key, value);

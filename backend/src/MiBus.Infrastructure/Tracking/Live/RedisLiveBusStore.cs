@@ -215,75 +215,110 @@ public sealed partial class RedisLiveBusStore(
         }
     }
 
-    public Task<LiveRead<IReadOnlyList<LiveBusState>>> GetLineAsync(Guid lineId, Direction direction, CancellationToken cancellationToken) =>
-        Enum.IsDefined(direction)
-            ? ReadSetAsync(
-                LineKey(lineId, direction),
-                state => state.LineId == lineId && state.Direction == direction,
-                ["line", LiveBusHash.Format(lineId), direction.ToString()],
-                cancellationToken)
-            : Task.FromResult(LiveRead<IReadOnlyList<LiveBusState>>.Of([]));
+    public async Task<LiveRead<IReadOnlyList<LiveBusState>>> GetLineAsync(Guid lineId, Direction direction, CancellationToken cancellationToken)
+    {
+        var read = await GetLinesAsync([new LiveLineKey(lineId, direction)], cancellationToken);
+        return read.IsAvailable ? LiveRead<IReadOnlyList<LiveBusState>>.Of(read.Value[0]) : LiveRead<IReadOnlyList<LiveBusState>>.Unavailable;
+    }
 
-    public Task<LiveRead<IReadOnlyList<LiveBusState>>> GetTenantAsync(Guid tenantId, CancellationToken cancellationToken) =>
-        ReadSetAsync(
-            TenantKey(tenantId),
-            state => state.TenantId == tenantId,
-            ["tenant", LiveBusHash.Format(tenantId), string.Empty],
-            cancellationToken);
-
-    private async Task<LiveRead<IReadOnlyList<LiveBusState>>> ReadSetAsync(
-        RedisKey setKey,
-        Func<LiveBusState, bool> belongs,
-        RedisValue[] expected,
+    public Task<LiveRead<IReadOnlyList<IReadOnlyList<LiveBusState>>>> GetLinesAsync(
+        IReadOnlyList<LiveLineKey> lines,
         CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(lines);
+        return ReadSetsAsync(
+            [.. lines.Select(line => Enum.IsDefined(line.Direction)
+                ? new SetQuery(
+                    LineKey(line.LineId, line.Direction),
+                    state => state.LineId == line.LineId && state.Direction == line.Direction,
+                    ["line", LiveBusHash.Format(line.LineId), line.Direction.ToString()])
+                : null)],
+            cancellationToken);
+    }
+
+    public async Task<LiveRead<IReadOnlyList<LiveBusState>>> GetTenantAsync(Guid tenantId, CancellationToken cancellationToken)
+    {
+        var read = await ReadSetsAsync(
+            [new SetQuery(TenantKey(tenantId), state => state.TenantId == tenantId, ["tenant", LiveBusHash.Format(tenantId), string.Empty])],
+            cancellationToken);
+        return read.IsAvailable ? LiveRead<IReadOnlyList<LiveBusState>>.Of(read.Value[0]) : LiveRead<IReadOnlyList<LiveBusState>>.Unavailable;
+    }
+
+    private async Task<LiveRead<IReadOnlyList<IReadOnlyList<LiveBusState>>>> ReadSetsAsync(
+        IReadOnlyList<SetQuery?> queries,
+        CancellationToken cancellationToken)
+    {
+        if (queries.All(query => query is null))
+        {
+            return LiveRead<IReadOnlyList<IReadOnlyList<LiveBusState>>>.Of([.. queries.Select(_ => (IReadOnlyList<LiveBusState>)[])]);
+        }
+
         var database = await DatabaseAsync();
         if (database is null)
         {
-            return LiveRead<IReadOnlyList<LiveBusState>>.Unavailable;
+            return LiveRead<IReadOnlyList<IReadOnlyList<LiveBusState>>>.Unavailable;
         }
 
         try
         {
-            var members = await database.SortedSetRangeByScoreAsync(setKey, StaleCutoffMs(), double.PositiveInfinity, Exclude.Start)
-                .WaitAsync(cancellationToken);
-            var reads = new Task<HashEntry[]>[members.Length];
-            var ids = new Guid[members.Length];
-            for (var i = 0; i < members.Length; i++)
-            {
-                ids[i] = Guid.TryParse(members[i].ToString(), out var busId) ? busId : Guid.Empty;
-                reads[i] = database.HashGetAllAsync(BusKey(ids[i]));
-            }
+            var cutoff = StaleCutoffMs();
+            var memberReads = queries
+                .Select(query => query is null
+                    ? Task.FromResult(Array.Empty<RedisValue>())
+                    : database.SortedSetRangeByScoreAsync(query.Key, cutoff, double.PositiveInfinity, Exclude.Start))
+                .ToArray();
+            var members = await Task.WhenAll(memberReads).WaitAsync(cancellationToken);
 
-            var hashes = await Task.WhenAll(reads).WaitAsync(cancellationToken);
-            var states = new List<LiveBusState>(members.Length);
-            var orphans = new List<int>();
-            for (var i = 0; i < members.Length; i++)
+            var hashReads = members
+                .Select(set => set
+                    .Select(member => Guid.TryParse(member.ToString(), out var busId) ? busId : Guid.Empty)
+                    .Select(busId => (BusId: busId, Read: busId == Guid.Empty ? Task.FromResult(Array.Empty<HashEntry>()) : database.HashGetAllAsync(BusKey(busId))))
+                    .ToArray())
+                .ToArray();
+            await Task.WhenAll(hashReads.SelectMany(set => set.Select(entry => entry.Read))).WaitAsync(cancellationToken);
+
+            var results = new IReadOnlyList<LiveBusState>[queries.Count];
+            for (var q = 0; q < queries.Count; q++)
             {
-                var state = ids[i] == Guid.Empty ? null : LiveBusHash.Parse(ids[i], hashes[i]);
-                if (state is not null && belongs(state))
+                var query = queries[q];
+                if (query is null)
                 {
-                    states.Add(state);
+                    results[q] = [];
+                    continue;
                 }
-                else
+
+                var states = new List<LiveBusState>(members[q].Length);
+                var orphans = new List<RedisValue>();
+                for (var i = 0; i < members[q].Length; i++)
                 {
-                    orphans.Add(i);
+                    var (busId, read) = hashReads[q][i];
+                    var state = busId == Guid.Empty ? null : LiveBusHash.Parse(busId, read.Result);
+                    if (state is not null && query.Belongs(state))
+                    {
+                        states.Add(state);
+                    }
+                    else
+                    {
+                        orphans.Add(members[q][i]);
+                    }
                 }
+
+                if (orphans.Count > 0)
+                {
+                    RedisKey[] keys = [query.Key, .. orphans.Select(member => BusKey(member.ToString()))];
+                    RedisValue[] values = [.. query.Expected, .. orphans];
+                    _ = database.ScriptEvaluateAsync(LiveBusScripts.RemoveInconsistentMembers, keys, values, CommandFlags.FireAndForget);
+                }
+
+                results[q] = [.. states.OrderBy(state => state.BusId)];
             }
 
-            if (orphans.Count > 0)
-            {
-                RedisKey[] keys = [setKey, .. orphans.Select(index => BusKey(members[index].ToString()))];
-                RedisValue[] values = [.. expected, .. orphans.Select(index => members[index])];
-                _ = database.ScriptEvaluateAsync(LiveBusScripts.RemoveInconsistentMembers, keys, values, CommandFlags.FireAndForget);
-            }
-
-            return LiveRead<IReadOnlyList<LiveBusState>>.Of([.. states.OrderBy(state => state.BusId)]);
+            return LiveRead<IReadOnlyList<IReadOnlyList<LiveBusState>>>.Of(results);
         }
         catch (Exception exception) when (RedisFailures.IsTransient(exception))
         {
-            LogFailure(logger, exception, nameof(ReadSetAsync));
-            return LiveRead<IReadOnlyList<LiveBusState>>.Unavailable;
+            LogFailure(logger, exception, nameof(ReadSetsAsync));
+            return LiveRead<IReadOnlyList<IReadOnlyList<LiveBusState>>>.Unavailable;
         }
     }
 
@@ -318,6 +353,8 @@ public sealed partial class RedisLiveBusStore(
     private static Direction Opposite(Direction direction) => direction == Direction.Outbound ? Direction.Inbound : Direction.Outbound;
 
     private RedisKey TenantKey(Guid tenantId) => $"{_prefix}tenant:{tenantId:D}:buses";
+
+    private sealed record SetQuery(RedisKey Key, Func<LiveBusState, bool> Belongs, RedisValue[] Expected);
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Redis no respondió en {Operation}.")]
     private static partial void LogFailure(ILogger logger, Exception exception, string operation);

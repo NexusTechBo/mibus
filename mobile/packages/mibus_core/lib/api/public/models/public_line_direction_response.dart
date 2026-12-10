@@ -6,6 +6,7 @@ import '../../driver_shifts/models/direction.dart';
 
 part 'public_line_direction_response.g.dart';
 
+/// toName: el último punto de referencia de la ruta publicada de ese sentido (el de mayor avance; si empatan, el último por nombre), para mostrar «hacia La Cancha». null si la ruta no tiene puntos de referencia.
 @JsonSerializable(
   explicitToJson: true,
   includeIfNull: true,
@@ -15,6 +16,7 @@ class PublicLineDirectionResponse {
   const PublicLineDirectionResponse({
     required this.direction,
     required this.distanceM,
+    required this.toName,
     this.additionalProperties = const {},
   });
 
@@ -36,7 +38,10 @@ class PublicLineDirectionResponse {
   )
   final int? distanceM;
 
-  static const _knownKeys = <String>{"direction", "distanceM"};
+  @JsonKey(required: true)
+  final String? toName;
+
+  static const _knownKeys = <String>{"direction", "distanceM", "toName"};
 
   @JsonKey(
     readValue: PublicLineDirectionResponse._extras,

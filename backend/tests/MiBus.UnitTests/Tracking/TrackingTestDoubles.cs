@@ -193,6 +193,8 @@ internal static class TrackingData
 {
     public static readonly DateTimeOffset Now = new(2026, 12, 3, 14, 5, 10, TimeSpan.Zero);
 
+    public static LiveBusOptions Uncached => new() { LineReadCacheTtl = TimeSpan.Zero };
+
     public static readonly Guid TenantId = Guid.Parse("00000000-0000-0000-0000-000000000001");
     public static readonly Guid BusId = Guid.Parse("00000000-0000-0000-0000-00000000b001");
     public static readonly Guid LineId = Guid.Parse("00000000-0000-0000-0000-000000000105");
