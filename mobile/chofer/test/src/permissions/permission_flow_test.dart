@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -14,6 +15,47 @@ void main() {
   setUp(() {
     gateway = FakePermissionGateway();
     flow = PermissionFlow(gateway);
+  });
+
+  group('PermissionFlow.check', () {
+    test('asks the platform for everything at once', () async {
+      final gated = _GatedGateway();
+      final checking = PermissionFlow(gated).check();
+      await pumpEventQueue();
+
+      expect(gated.asked, {
+        'locationAccess',
+        'isPreciseLocation',
+        'isLocationServiceEnabled',
+        'notificationsGranted',
+        'isIgnoringBatteryOptimizations',
+      });
+
+      gated.answerAll(LocationAccess.whileInUse);
+      final summary = await checking;
+
+      expect(summary.location, LocationAccess.whileInUse);
+      expect(summary.preciseLocation, isTrue);
+      expect(summary.canTrack, isTrue);
+    });
+
+    test('ignores the precise answer when location is denied', () async {
+      final gated = _GatedGateway();
+      final checking = PermissionFlow(gated).check();
+      await pumpEventQueue();
+
+      gated.answerAll(LocationAccess.denied);
+      final summary = await checking;
+
+      expect(summary.preciseLocation, isFalse);
+      expect(summary.hasRequiredPermissions, isFalse);
+    });
+
+    test('a failing check still fails the whole summary', () async {
+      gateway.serviceError = Exception('plataforma');
+
+      await expectLater(flow.check(), throwsException);
+    });
   });
 
   group('PermissionFlow without background location', () {
@@ -373,4 +415,54 @@ void main() {
       }
     });
   });
+}
+
+final class _GatedGateway implements PermissionGateway {
+  final Set<String> asked = {};
+  final Completer<LocationAccess> _location = Completer();
+  final Map<String, Completer<bool>> _flags = {};
+
+  Future<bool> _flag(String name) {
+    asked.add(name);
+    return (_flags[name] = Completer()).future;
+  }
+
+  void answerAll(LocationAccess access) {
+    _location.complete(access);
+    for (final completer in _flags.values) {
+      completer.complete(true);
+    }
+  }
+
+  @override
+  Future<LocationAccess> locationAccess() {
+    asked.add('locationAccess');
+    return _location.future;
+  }
+
+  @override
+  Future<bool> isPreciseLocation() => _flag('isPreciseLocation');
+
+  @override
+  Future<bool> isLocationServiceEnabled() => _flag('isLocationServiceEnabled');
+
+  @override
+  Future<bool> notificationsGranted() => _flag('notificationsGranted');
+
+  @override
+  Future<bool> isIgnoringBatteryOptimizations() =>
+      _flag('isIgnoringBatteryOptimizations');
+
+  @override
+  Future<LocationAccess> requestLocation() => throw UnimplementedError();
+
+  @override
+  Future<bool> requestNotifications() => throw UnimplementedError();
+
+  @override
+  Future<bool> requestIgnoreBatteryOptimizations() =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> openAppSettings() => throw UnimplementedError();
 }

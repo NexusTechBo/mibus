@@ -14,16 +14,20 @@ import 'package:mibus_chofer/src/auth/login_screen.dart';
 import 'package:mibus_chofer/src/auth/session_store.dart';
 import 'package:mibus_chofer/src/auth/tenant_screen.dart';
 import 'package:mibus_chofer/src/auth/token_refresher.dart';
+import 'package:mibus_chofer/src/device/device_checks.dart';
 import 'package:mibus_chofer/src/device/device_identity.dart';
 import 'package:mibus_chofer/src/permissions/permission_providers.dart';
 import 'package:mibus_chofer/src/shift/assignment_provider.dart';
+import 'package:mibus_chofer/src/shift/en_route_screen.dart';
 import 'package:mibus_chofer/src/shift/start_shift_screen.dart';
 import 'package:mibus_chofer/src/storage/local_db.dart';
 import 'package:mibus_chofer/src/tracking/sqlite_position_queue.dart';
+import 'package:mibus_chofer/src/tracking/tracking_providers.dart';
 import 'package:mibus_core/api.dart';
 import 'package:mibus_core/mibus_core.dart';
 
 import '../permissions/fakes.dart';
+import '../tracking/fakes.dart';
 import 'fakes.dart';
 
 typedef _Route = FakeReply Function(Map<String, Object?>? body);
@@ -102,6 +106,18 @@ DriverAssignmentResponse _assignment({bool activeShift = false}) =>
       },
     });
 
+final class _FakeHealthProbe implements HealthProbe {
+  @override
+  Future<ConnectionCheck> check() async =>
+      const ConnectionCheck(reachable: true, clockSkew: Duration.zero);
+}
+
+final class _FakeBatteryReader implements BatteryReader {
+  @override
+  Future<BatteryCheck?> read() async =>
+      const BatteryCheck(level: 80, charging: false);
+}
+
 void main() {
   late _FakeAdapter adapter;
   late MemorySecureStore secure;
@@ -159,6 +175,9 @@ void main() {
             );
           }),
           permissionGatewayProvider.overrideWithValue(FakePermissionGateway()),
+          trackingBridgeProvider.overrideWithValue(FakeTrackingBridge()),
+          healthProbeProvider.overrideWithValue(_FakeHealthProbe()),
+          batteryReaderProvider.overrideWithValue(_FakeBatteryReader()),
         ],
         child: const ChoferApp(),
       ),
@@ -606,21 +625,13 @@ void main() {
       expect(item.enabled, isTrue);
     });
 
-    testWidgets('is disabled while a shift is active', (tester) async {
+    testWidgets('is not offered while a shift is active', (tester) async {
       await SessionStore(secure).write(sessionWith());
       await pumpApp(tester, activeShift: true);
 
-      expect(find.text('Turno activo'), findsOneWidget);
-      await tester.tap(find.byTooltip('Más opciones'));
-      await tester.pumpAndSettle();
-
-      final item = tester.widget<PopupMenuItem<Object?>>(
-        find.ancestor(
-          of: find.text('Cerrar sesión'),
-          matching: find.byWidgetPredicate((w) => w is PopupMenuItem),
-        ),
-      );
-      expect(item.enabled, isFalse);
+      expect(find.byType(EnRouteScreen), findsOneWidget);
+      expect(find.byTooltip('Más opciones'), findsNothing);
+      expect(find.text('Cerrar sesión'), findsNothing);
     });
   });
 }

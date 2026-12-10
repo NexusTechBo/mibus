@@ -18,3 +18,10 @@ Pantallas del MVP diseñadas en el canvas de Claude (página "MVP · Ubicación 
 | `AdminOperacion.dc.html` | Reportes de operación | Panel |
 
 Tokens visuales en `tokens.md`.
+
+## Ajustes y pantallas sin diseño (app del chofer, Hito 5)
+- **Toques de 64 dp como mínimo** en todas las acciones del chofer: "Mis turnos" (52 dp en el diseño), "Cambiar" (44 dp), "Terminar" y la flecha de volver (48 dp) pasan a 64 dp; ocupación 72 dp, "Llegué a… · iniciar…" 68 dp e "Iniciar turno" 80 dp como en el diseño.
+- **"Conexión" en lugar de "Datos móviles"** en los checks de "Iniciar turno" (puede ser Wi-Fi; se comprueba con `GET /health`), y un check nuevo **"Hora del celular"** que solo aparece si la hora difiere más de 60 s de la del servidor.
+- "Iniciar turno" suma un menú (Diagnóstico, Cerrar sesión), avisos de licencia por vencer o vencida y la insignia "En turno" si el bus lo tiene otro chofer. "En ruta" muestra "Vuelta N" (sin "de hoy": la numeración es por turno), oculta la barra de avance sin dato y muestra "Sin bus cerca" sin vecinos. "Mis turnos" titula la lista "Turnos de este mes" (sale de `period=Month`).
+- **Construidas con `tokens.md` sin diseño previo** (se revisan con capturas en el PR): Login con teclado de PIN propio, Elegir central, Permisos (un paso por pantalla), Elegir bus y Diagnóstico.
+

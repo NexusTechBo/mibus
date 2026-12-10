@@ -86,6 +86,7 @@ class TrackingTaskHandler extends TaskHandler {
   Timer? _finalNotice;
   StopReason? _stopReason;
   bool _destroyed = false;
+  bool _sendNowRequested = false;
 
   TrackingEngine? get engine => _runtime?.engine;
 
@@ -120,6 +121,10 @@ class TrackingTaskHandler extends TaskHandler {
     }
     _runtime = runtime;
     runtime.engine.start();
+    if (_sendNowRequested) {
+      _sendNowRequested = false;
+      runtime.engine.sendNow();
+    }
     if (starter == TaskStarter.system) {
       unawaited(runtime.engine.verifyShift());
     }
@@ -143,6 +148,12 @@ class TrackingTaskHandler extends TaskHandler {
           unawaited(engine.finish());
         } else {
           _sendStopped(_stopReason ?? StopReason.ended);
+        }
+      case SendNowMessage():
+        if (engine != null) {
+          engine.sendNow();
+        } else {
+          _sendNowRequested = true;
         }
       case null:
         break;

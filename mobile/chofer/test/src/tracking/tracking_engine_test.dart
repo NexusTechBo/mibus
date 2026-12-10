@@ -227,6 +227,41 @@ void main() {
       expect(transport.batches.map((b) => b.positions.single.seq), [1, 2]);
     });
 
+    test(
+      'sendNow sends the next fix without waiting for the heartbeat',
+      () async {
+        createEngine();
+        engine.start();
+        await emit(fix(speedKmh: null));
+        clock.advance(const Duration(seconds: 5));
+        await emit(fix(speedKmh: null));
+        expect(transport.batches, hasLength(1));
+
+        engine.sendNow();
+        clock.advance(const Duration(seconds: 5));
+        await emit(fix(speedKmh: null));
+
+        expect(engine.status.enqueued, 2);
+        expect(transport.batches.map((b) => b.positions.single.seq), [1, 2]);
+
+        clock.advance(const Duration(seconds: 5));
+        await emit(fix(speedKmh: null));
+
+        expect(engine.status.enqueued, 2);
+      },
+    );
+
+    test('sendNow does nothing once the engine stopped', () async {
+      createEngine();
+      engine.start();
+      await engine.finish();
+
+      engine.sendNow();
+      await emit(fix());
+
+      expect(engine.status.enqueued, 0);
+    });
+
     test('counts and discards inaccurate fixes', () async {
       createEngine();
       engine.start();

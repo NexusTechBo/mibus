@@ -32,6 +32,7 @@ final class SamplingPolicy {
   GpsFix? _lastEnqueued;
   bool _moving = true;
   int _fixesWithoutMovement = 0;
+  bool _forceNext = false;
 
   bool get isMoving => _moving;
 
@@ -42,6 +43,12 @@ final class SamplingPolicy {
       return SamplingDecision.discardInaccurate;
     }
     final last = _lastEnqueued;
+    if (_forceNext) {
+      _forceNext = false;
+      _moving = _hasMovementSignal(fix, last);
+      _fixesWithoutMovement = 0;
+      return _enqueue(fix);
+    }
     if (last == null) {
       _moving = _hasMovementSignal(fix, null);
       _fixesWithoutMovement = 0;
@@ -64,7 +71,10 @@ final class SamplingPolicy {
     return SamplingDecision.skip;
   }
 
+  void forceNext() => _forceNext = true;
+
   void reset() {
+    _forceNext = false;
     _lastEnqueued = null;
     _moving = true;
     _fixesWithoutMovement = 0;

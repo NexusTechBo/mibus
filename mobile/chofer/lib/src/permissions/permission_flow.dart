@@ -72,16 +72,25 @@ final class PermissionFlow {
   final PermissionGateway _gateway;
 
   Future<PermissionSummary> check() async {
-    final location = await _gateway.locationAccess();
+    final [
+      location as LocationAccess,
+      precise as bool?,
+      serviceEnabled as bool,
+      notifications as bool,
+      ignoringBattery as bool,
+    ] = await Future.wait<Object?>([
+      _gateway.locationAccess(),
+      _preciseOrUnknown(),
+      _gateway.isLocationServiceEnabled(),
+      _gateway.notificationsGranted(),
+      _gateway.isIgnoringBatteryOptimizations(),
+    ]);
     return PermissionSummary(
       location: location,
-      preciseLocation: location.allowsTracking
-          ? await _preciseOrUnknown()
-          : false,
-      locationServiceEnabled: await _gateway.isLocationServiceEnabled(),
-      notifications: await _gateway.notificationsGranted(),
-      ignoringBatteryOptimizations: await _gateway
-          .isIgnoringBatteryOptimizations(),
+      preciseLocation: location.allowsTracking ? precise : false,
+      locationServiceEnabled: serviceEnabled,
+      notifications: notifications,
+      ignoringBatteryOptimizations: ignoringBattery,
     );
   }
 

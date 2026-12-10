@@ -85,3 +85,5 @@ final authRepositoryProvider = Provider<AuthRepository>(
 final stopTrackingProvider = Provider<Future<void> Function()>(
   (ref) => ref.watch(trackingBridgeProvider).stop,
 );
+
+final clockProvider = Provider<DateTime Function()>((ref) => DateTime.now);

@@ -28,6 +28,8 @@ abstract interface class TrackingBridge {
 
   void requestStatus();
 
+  void sendNow();
+
   void dispose();
 }
 
@@ -123,6 +125,10 @@ final class ForegroundTrackingBridge implements TrackingBridge {
   void requestStatus() => FlutterForegroundTask.sendDataToTask(
     const RequestStatusMessage().toMap(),
   );
+
+  @override
+  void sendNow() =>
+      FlutterForegroundTask.sendDataToTask(const SendNowMessage().toMap());
 
   @override
   void dispose() {

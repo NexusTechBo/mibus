@@ -120,6 +120,12 @@ final class TrackingEngine {
     _sender.trigger();
   }
 
+  void sendNow() {
+    if (!_running || _terminalState != null) return;
+    _sampling.forceNext();
+    _sender.trigger();
+  }
+
   Future<void> tick() async {
     if (!_running || _terminalState != null) return;
     final now = _now();

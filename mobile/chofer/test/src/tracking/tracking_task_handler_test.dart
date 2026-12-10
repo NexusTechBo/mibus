@@ -234,6 +234,30 @@ void main() {
       expect(statuses().single.sessionId, _sessionId);
     });
 
+    test('sendNow makes the engine send the next fix right away', () async {
+      createHandler();
+      await handler.onStart(_t0, TaskStarter.developer);
+      GpsFix still() => GpsFix(
+        lat: -17.3935,
+        lng: -66.157,
+        accuracyM: 8,
+        timestamp: clock.now(),
+      );
+      gps.emit(still());
+      await pumpEventQueue();
+      clock.advance(const Duration(seconds: 5));
+      gps.emit(still());
+      await pumpEventQueue();
+      expect(handler.engine!.status.enqueued, 1);
+
+      handler.onReceiveData(const SendNowMessage().toMap());
+      clock.advance(const Duration(seconds: 5));
+      gps.emit(still());
+      await pumpEventQueue();
+
+      expect(handler.engine!.status.enqueued, 2);
+    });
+
     test('finish sends what is left and answers stopped ended', () async {
       createHandler();
       await handler.onStart(_t0, TaskStarter.developer);
