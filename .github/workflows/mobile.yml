@@ -64,6 +64,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          cache: gradle
 
       - name: Sin ubicación en segundo plano en el manifest fusionado de chofer
         working-directory: mobile/chofer
@@ -98,6 +99,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          cache: gradle
 
       - uses: subosito/flutter-action@v2
         with:
