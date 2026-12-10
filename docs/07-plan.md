@@ -39,16 +39,17 @@ Avanzar un hito por vez. Cada hito termina con pruebas pasando y `docs/` actuali
 - Desde la PoC: `ILiveBusStore` en memoria → Redis (con expiración de buses que dejan de reportar); `SendPositions` rechaza sin turno activo; bus y sentido salen del turno, no de los claims; reemplazar `PocDevice` por JWT (Hito 2) y quitar `/poc/*` (`/dev/tracking` sigue como herramienta de desarrollo hasta el Hito 7).
 - ETA, bus delante/detrás, ocupación.
 
-## Hito 5 · App del chofer
-> **En curso** (se cierra tras la verificación de campo). Tres PRs: **5a** sesión CI + PIN con `deviceId` y selección de central, renovación entre isolates, `progress` y `routeEnds` en el backend, tema y tipografías en `mibus_core`; **5b** motor de ubicación (cola SQLite, frecuencia adaptable, `no-active-shift:` y `shiftClosed`, protocolo servicio ↔ UI), permisos sin `ACCESS_BACKGROUND_LOCATION` y guía por fabricante; **5c** pantallas Iniciar turno, Elegir bus, En ruta, Mis turnos y Diagnóstico, terminar sin señal, ocupación pendiente, reanudación tras "Forzar detención" y borrado de la PoC (`/dev`). Detalle en `05-apps-moviles.md`. Falta: verificación de campo (E2, E7–E13 en un Android económico y un viaje real; resultados en `02-arquitectura.md` → "Resultados de campo (Hito 5)"). Pasan a otros hitos: `applicationId` y secreto de dispositivo en el Keystore (Hito 9), FCM al chofer (Hito 8 o posterior), segundo nivel de ahorro de batería solo si la medición lo pide.
+## Hito 5 · App del chofer ✅
+> Cerrado sin la verificación de campo (decisión del 2026-12-10): pasa al Hito 9 como requisito antes de entregar la app a los choferes del piloto. Tres PRs: **5a** sesión CI + PIN con `deviceId` y selección de central, renovación entre isolates, `progress` y `routeEnds` en el backend, tema y tipografías en `mibus_core`; **5b** motor de ubicación (cola SQLite, frecuencia adaptable, `no-active-shift:` y `shiftClosed`, protocolo servicio ↔ UI), permisos sin `ACCESS_BACKGROUND_LOCATION` y guía por fabricante; **5c** pantallas Iniciar turno, Elegir bus, En ruta, Mis turnos y Diagnóstico, terminar sin señal, ocupación pendiente, reanudación tras "Forzar detención" y borrado de la PoC (`/dev`). Detalle en `05-apps-moviles.md`. Pasan a otros hitos: `applicationId` y secreto de dispositivo en el Keystore (Hito 9), FCM al chofer (Hito 8 o posterior), verificación de campo y segundo nivel de ahorro de batería solo si la medición lo pide (Hito 9).
 - Login, iniciar turno, en ruta, mis turnos (ver `05-apps-moviles.md` y `docs/diseno/`).
 - Ubicación en segundo plano con cola local sin señal.
 - Desde la PoC: cola en SQLite (hoy en memoria, se pierde si muere el proceso); frecuencia adaptable (~30 s detenido); quitar `ACCESS_BACKGROUND_LOCATION`; onboarding contra "Forzar detención" y gestores de batería; integrar en Riverpod/go_router. **Verificar** E2 (pantalla bloqueada) y E8 (proceso matado) en un Android económico y un viaje real en bus.
 
 ## Hito 6 · App del pasajero
+> **En curso.** Tres PRs: **6a** contratos (`/public/arrivals`, `fromName`/`toName`, `routeId` en `BusMoved`), medición del consumo del pasajero, base de la app y prueba de `maplibre_gl`; **6b** Inicio y Detalle de línea en vivo; **6c** Tarifas, aviso de llegada, Líneas y favoritos.
 - Inicio con mapa y líneas cercanas, detalle de línea con buses en vivo, tarifas, aviso de llegada.
 - Desde la PoC: marcar buses sin actualizar hace > 15 s (el corte se detecta en ~30 s); bajar keepalive/timeout de SignalR; esperar ~1 s antes de reconectar al volver a primer plano.
-- Desde el Hito 4b: decidir con mediciones si se limita la frecuencia de `BusMoved` por línea (`LineBroadcastMinInterval`, no implementado) y si se usa MessagePack en el hub; sin límite, un pasajero que mira una línea con muchos buses gasta ~2–3 MB/h.
+- Desde el Hito 4b (decidido en 6a con mediciones, ver `docs/02` → Operación → Consumo del pasajero): `Tracking:LineBroadcastMinInterval` en 10 s por defecto, coordenadas a 5 decimales, sin MessagePack (−20 %) ni permessage-deflate (sin API en SignalR). Con 15 buses en un sentido el pasajero gasta ~2,4 MB/h (objetivo ≤ 2 MB/h): decidido para 6b: `BusMoved` reducido para los grupos `line:` (sin `lineId`, `direction`, `plate` ni `routeLengthM`, ≈ 1,6 MB/h).
 - Desde el Hito 4c: la app usa `GET /public/lines/{id}/eta` y puede recalcular el ETA localmente con `passengerProgressM` y los `progressM` de `BusMoved`.
 
 ## Hito 7 · Panel web
@@ -62,6 +63,20 @@ Avanzar un hito por vez. Cada hito termina con pruebas pasando y `docs/` actuali
 - Despliegue en AWS São Paulo, Sentry, respaldos de base de datos.
 - Desde el Hito 4c: un solo Worker (lock si se escala), alarmas sobre `mibus.positions.*` y `positions-writer`, carga repetida en la infraestructura real.
 - Piloto con una línea real de Cochabamba; ajustar umbrales y consumo de batería.
+- **Verificación de campo de la app del chofer (desde los Hitos 1 y 5), antes de entregarla a los choferes del piloto.** Equipos: un Android económico de 3–4 GB de RAM con Android 12–15 y gestor de batería agresivo (Tecno/Infinix, Xiaomi Redmi o Samsung Galaxy A0x) y el Pixel como referencia; build `profile` o `release`, datos móviles y onboarding completo como lo haría un chofer. Resultados en `02-arquitectura.md` → "Resultados de campo (piloto)".
+
+| Escenario | Cómo | Pasa si |
+|---|---|---|
+| **E2** pantalla bloqueada + datos móviles, ≥ 30 min, con tramos detenido | Pantalla apagada en el bolsillo o en el soporte | ≥ 98 % de las posiciones esperadas (5 s en movimiento, 30 s detenido) en `positions`; sin huecos > 60 s salvo sin cobertura, y esos llegan después por la cola |
+| **E7** cerrar desde recientes y con el limpiador del fabricante | Deslizar la app; botón "limpiar" del fabricante | Sigue enviando o, si el fabricante la mata, se cumple E8 |
+| **E8** proceso matado por el sistema | `adb shell kill <pid>` y presión de memoria | El servicio vuelve en ≤ 30 s con sesión nueva, sin `ACCESS_BACKGROUND_LOCATION`; lo encolado antes de morir llega (sin huecos de `seq`) |
+| **E9** "Forzar detención" | Ajustes → Forzar detención; abrir la app | La app detecta el turno activo, reinicia el servicio y avisa |
+| **E10** GPS apagado a mitad de turno | Apagar la ubicación del sistema 2 min | Notificación "Enciende el GPS" y estado `gpsOff`; al encender vuelve a enviar solo |
+| **E12** ubicación aproximada | Conceder solo "aproximada" | El onboarding lo detecta y pide la precisa |
+| **E13** token vencido con el hub abierto | Turno ≥ 45 min con un corte de señal ≥ 20 min | El hub reconecta con token renovado sin perder lotes ni cerrar la sesión |
+| **E11** viaje real en bus | Ida y vuelta completas de una línea real (≥ 60 min), con cambio de sentido, marcas de ocupación y pantalla apagada casi todo el tiempo | E2 cumplido en todo el viaje; latencia `received_at − recorded_at` p95 < 10 s con señal; datos ≤ 1 MB/h; batería ≤ 5 %/h en el equipo económico; ningún cierre de sesión |
+
+  Métricas con la consulta de `02-arquitectura.md` → "Métricas de campo" (umbral de huecos de 35 s, separando en movimiento y detenido por `speed_kmh`) y los contadores de la pantalla Diagnóstico. Si en E11 el bus parado en la terminal gasta más de ~5 %/h, se agrega el segundo nivel de ahorro de batería (GPS a 15 s tras 3 min detenido).
 
 ## Primeros pedidos sugeridos para Claude Code
 1. "Lee CLAUDE.md y todo docs/. Resume en 10 líneas lo que entendiste del proyecto y dime qué dudas tienes antes de empezar."
