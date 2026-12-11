@@ -35,7 +35,7 @@ public sealed class LiveDegradationTests(PostgresFixture database)
         await using var passenger = await api.StartReceiverAsync(_ct);
         await passenger.JoinLineAsync(driving.Fleet.LineId, Direction.Outbound, _ct);
         await api.SendAsync(driving.Token, Batch(OnRoute(1, api.Clock.Now.AddSeconds(-3), northM: 200)), _ct);
-        await passenger.NextAsync();
+        await passenger.NextLineAsync();
 
         await redis.StopAsync(_ct);
 
@@ -50,7 +50,7 @@ public sealed class LiveDegradationTests(PostgresFixture database)
 
         Assert.Equal(new(1, 0, 0, 2), confirmation with { Neighbors = null, Progress = null });
         Assert.Equal(driving.Shift.CurrentTrip!.Id, confirmation.Progress?.TripId);
-        Assert.False(passenger.HasPending);
+        Assert.False(passenger.HasPendingLine);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, unavailable.StatusCode);
         Assert.Equal("5", unavailable.Headers.RetryAfter?.ToString());
         Assert.Contains("live-unavailable", problem, StringComparison.Ordinal);
@@ -68,7 +68,7 @@ public sealed class LiveDegradationTests(PostgresFixture database)
         await api.SendAsync(driving.Token, Batch(OnRoute(3, api.Clock.Now.AddSeconds(-1), northM: 300)), _ct);
 
         Assert.Equal(HttpStatusCode.OK, recovered);
-        Assert.Equal(driving.BusId, (await passenger.NextAsync()).BusId);
+        Assert.Equal(driving.BusId, (await passenger.NextLineAsync()).BusId);
     }
 
     private static int FreePort()

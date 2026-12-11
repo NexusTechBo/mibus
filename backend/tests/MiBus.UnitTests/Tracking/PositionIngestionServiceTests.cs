@@ -1,5 +1,6 @@
 using MiBus.Application.Tracking;
 using MiBus.Application.Tracking.Contracts;
+using MiBus.Application.Tracking.Eta;
 using MiBus.Application.Tracking.Ingestion;
 using MiBus.Application.Tracking.Live;
 using MiBus.Application.Tracking.Projection;
@@ -41,6 +42,7 @@ public sealed class PositionIngestionServiceTests
             options ?? new PositionIngestionOptions(),
             new ProjectionOptions(),
             new LiveBusOptions(),
+            new EtaOptions(),
             NullLogger<PositionIngestionService>.Instance);
 
     private async Task<IReadOnlyList<LiveBusState>> LineAsync() => (await _store.GetLineAsync(LineId, Direction.Outbound, _ct)).Value;
@@ -496,6 +498,24 @@ public sealed class PositionIngestionServiceTests
         var stored = Assert.Single(await LineAsync());
         Assert.Equal(20, stored.OffRouteM!.Value, 1.0);
         Assert.Equal(Now, stored.ReceivedAt);
+    }
+
+    [Fact]
+    public async Task Ingest_BusFarFromTheRoute_BroadcastsWithoutProgress_ButKeepsItInTheLiveState()
+    {
+        var service = CreateService();
+        var session = Guid.NewGuid();
+        await service.IngestAsync(Driver1, Batch(session, OnRoute(1, Now.AddSeconds(-10), 1830, eastM: 20)), PositionTransport.Hub, _ct);
+
+        await service.IngestAsync(Driver1, Batch(session, OnRoute(2, Now.AddSeconds(-5), 1830, eastM: 400)), PositionTransport.Hub, _ct);
+
+        Assert.NotNull(_notifier.Sent[0].ProgressM);
+        var moved = _notifier.Sent[^1];
+        Assert.Null(moved.ProgressM);
+        Assert.Equal(3000, moved.RouteLengthM);
+        var stored = Assert.Single(await LineAsync());
+        Assert.True(stored.OffRouteM > new EtaOptions().MaxOffRouteM);
+        Assert.NotNull(stored.ProgressM);
     }
 
     [Fact]

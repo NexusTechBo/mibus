@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using FluentValidation;
 using MiBus.Api.Auth;
@@ -34,6 +35,14 @@ internal static class TrackingServiceCollectionExtensions
     private const string MissingRedisMessage =
         "Configure ConnectionStrings:Redis (por ejemplo redis.interno:6379,abortConnect=false): " +
         "el estado vivo de los buses y la difusión entre nodos dependen de Redis.";
+
+    public static void ConfigureHubJson(JsonSerializerOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        options.Converters.Add(new JsonStringEnumConverter());
+        options.NumberHandling = JsonNumberHandling.Strict;
+        options.RespectRequiredConstructorParameters = true;
+    }
 
     public static IServiceCollection AddTracking(this IServiceCollection services, IHostEnvironment environment, IConfiguration configuration)
     {
@@ -95,12 +104,7 @@ internal static class TrackingServiceCollectionExtensions
 
         var keepAlive = KeepAliveInterval(configuration);
         var signalR = services.AddSignalR()
-            .AddJsonProtocol(options =>
-            {
-                options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter());
-                options.PayloadSerializerOptions.NumberHandling = JsonNumberHandling.Strict;
-                options.PayloadSerializerOptions.RespectRequiredConstructorParameters = true;
-            })
+            .AddJsonProtocol(options => ConfigureHubJson(options.PayloadSerializerOptions))
             .AddHubOptions<TrackingHub>(options =>
             {
                 options.MaximumReceiveMessageSize = TrackingHub.MaximumReceiveMessageSize;

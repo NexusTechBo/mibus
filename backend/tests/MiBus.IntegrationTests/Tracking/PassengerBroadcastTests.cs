@@ -1,12 +1,16 @@
 using System.Net;
+using System.Text.Json;
+using System.Threading.Channels;
 using MiBus.Api.Tracking;
 using MiBus.Application.Public;
+using MiBus.Application.Tracking.Live;
 using MiBus.Domain;
 using MiBus.IntegrationTests.Administration;
 using MiBus.IntegrationTests.Database;
 using MiBus.IntegrationTests.Identity;
 using MiBus.IntegrationTests.Live;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -19,7 +23,7 @@ public sealed class PassengerBroadcastTests(PostgresFixture database)
     private readonly CancellationToken _ct = TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task BusMoved_CarriesTheRouteId_AndCoordinatesRoundedToFiveDecimals_InTheHubAndInRest()
+    public async Task LineBusMoved_CarriesTheRouteId_AndCoordinatesRoundedToFiveDecimals_InTheHubAndInRest()
     {
         await using var api = new IdentityApiFactory(database);
         using var client = api.CreateApiClient();
@@ -30,7 +34,7 @@ public sealed class PassengerBroadcastTests(PostgresFixture database)
 
         await api.SendAsync(driving.Token, Batch(position), _ct);
 
-        var moved = await receiver.NextAsync();
+        var moved = await receiver.NextLineAsync();
         var snapshot = Assert.Single(await receiver.JoinLineAsync(driving.Fleet.LineId, Direction.Outbound, _ct));
         using var response = await client.GetAsync($"/public/lines/{driving.Fleet.LineId}/buses?dir=Outbound", _ct);
         var rest = Assert.Single(await response.ExpectAsync<List<PublicLiveBusResponse>>(HttpStatusCode.OK, _ct));
@@ -59,8 +63,43 @@ public sealed class PassengerBroadcastTests(PostgresFixture database)
         await api.SendAsync(driving.Token, Batch(Position(3, start.AddSeconds(10))), _ct);
 
         Assert.Equal([start, start.AddSeconds(5), start.AddSeconds(10)], [(await panel.NextAsync()).RecordedAt, (await panel.NextAsync()).RecordedAt, (await panel.NextAsync()).RecordedAt]);
-        Assert.Equal([start, start.AddSeconds(10)], [(await passenger.NextAsync()).RecordedAt, (await passenger.NextAsync()).RecordedAt]);
+        Assert.Equal([start, start.AddSeconds(10)], [(await passenger.NextLineAsync()).RecordedAt, (await passenger.NextLineAsync()).RecordedAt]);
+        Assert.False(passenger.HasPendingLine);
         Assert.False(passenger.HasPending);
+        Assert.False(panel.HasPendingLine);
+    }
+
+    [Fact]
+    public async Task TheLineGroupReceivesOnlyTheReducedLineBusMoved_AndTheCentralOnlyTheFullBusMoved()
+    {
+        await using var api = new IdentityApiFactory(database);
+        using var client = api.CreateApiClient();
+        var driving = await api.StartDrivingAsync(client, _ct);
+        await using var passenger = await api.StartReceiverAsync(_ct);
+        await passenger.JoinLineAsync(driving.Fleet.LineId, Direction.Outbound, _ct);
+        var raw = Channel.CreateUnbounded<JsonElement>();
+        await using var rawPassenger = api.CreateHubConnection();
+        rawPassenger.On<JsonElement>("LineBusMoved", json => raw.Writer.TryWrite(json));
+        await rawPassenger.StartAsync(_ct);
+        await rawPassenger.InvokeAsync<JsonElement>("JoinLine", driving.Fleet.LineId, Direction.Outbound, _ct);
+        await using var panel = await api.StartPanelWithCookieAsync(driving.Fleet.TenantId, _ct);
+        await panel.JoinTenantAsync(_ct);
+        var recordedAt = api.Clock.Now.AddSeconds(-2);
+
+        await api.SendAsync(driving.Token, Batch(Position(1, recordedAt, lat: -17.4, speedKmh: null)), _ct);
+
+        var line = await passenger.NextLineAsync();
+        var full = await panel.NextAsync();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var json = await raw.Reader.ReadAsync(timeout.Token);
+        Assert.Equal(LiveBusMessages.ToLineBusMoved(full), line);
+        Assert.Equal((driving.Fleet.LineId, Direction.Outbound, driving.Shift.Bus.Plate), (full.LineId, full.Direction, full.Plate));
+        var names = json.EnumerateObject().Select(property => property.Name).ToHashSet(StringComparer.Ordinal);
+        Assert.Superset(new HashSet<string>(["busId", "lat", "lng", "heading", "recordedAt", "internalNumber", "routeId"]), names);
+        Assert.Empty(names.Intersect(["lineId", "direction", "plate", "routeLengthM", "speedKmh", "occupancy", "avgSpeedKmh"]));
+        Assert.DoesNotContain(json.EnumerateObject(), property => property.Value.ValueKind == JsonValueKind.Null);
+        Assert.False(passenger.HasPending);
+        Assert.False(panel.HasPendingLine);
     }
 
     [Fact]

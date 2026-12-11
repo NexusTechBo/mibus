@@ -1,9 +1,0 @@
-library;
-
-const String pocTenantId = '00000000-0000-0000-0000-000000000001';
-
-const String pocLine105Id = '00000000-0000-0000-0000-000000000105';
-
-const String pocBus1Id = '00000000-0000-0000-0000-00000000b001';
-
-const String pocBus2Id = '00000000-0000-0000-0000-00000000b002';

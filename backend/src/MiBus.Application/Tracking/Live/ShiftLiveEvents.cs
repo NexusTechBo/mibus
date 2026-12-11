@@ -1,4 +1,5 @@
 using MiBus.Application.Tracking.Contracts;
+using MiBus.Application.Tracking.Eta;
 using MiBus.Application.Tracking.Ingestion;
 using MiBus.Domain;
 using MiBus.Domain.Shifts;
@@ -27,6 +28,7 @@ public sealed partial class ShiftLiveEvents(
     IShiftStatusReader shiftStatus,
     TimeProvider timeProvider,
     LiveBusOptions options,
+    EtaOptions etaOptions,
     ILogger<ShiftLiveEvents> logger) : IShiftLiveEvents
 {
     public Task ShiftOpenedAsync(Guid driverId)
@@ -76,7 +78,7 @@ public sealed partial class ShiftLiveEvents(
         {
             await notifier.BusMovedAsync(
                 shift.TenantId,
-                LiveBusMessages.ToBusMoved(state, timeProvider.GetUtcNow(), options.OccupancyStaleAfter));
+                LiveBusMessages.ToBusMoved(state, timeProvider.GetUtcNow(), options.OccupancyStaleAfter, etaOptions.MaxOffRouteM));
         }
     }
 

@@ -159,7 +159,7 @@ public sealed partial class PublicLinesTests(PostgresFixture database)
     }
 
     [Fact]
-    public async Task Detail_HasPublishedRoutesAndLandmarks_AndNoFleetOrUserData()
+    public async Task Detail_HasPublishedRoutesWithTheirIdAndLandmarks_AndNoFleetOrUserData()
     {
         var seeded = await database.SeedTenantAsync(_ct);
         var line = new TestLine(seeded.TenantId, seeded.LineId);
@@ -178,13 +178,13 @@ public sealed partial class PublicLinesTests(PostgresFixture database)
         var detail = await response.ExpectAsync<PublicLineDetailResponse>(HttpStatusCode.OK, _ct);
 
         var published = Assert.Single(detail.Routes);
-        Assert.Equal((Direction.Outbound, 1), (published.Direction, published.Version));
+        Assert.Equal((route, Direction.Outbound, 1), (published.Id, published.Direction, published.Version));
         Assert.Equal("Plaza Principal", Assert.Single(published.Landmarks).Name);
         Assert.Equal(6, published.Geometry.Coordinates.Count);
         var privateValues = new List<string>
         {
             seeded.TenantId.ToString(), seeded.BusId.ToString(), seeded.OwnerId.ToString(), seeded.DriverId.ToString(),
-            seeded.UserId.ToString(), route.ToString(), "publishedBy", "tenantId", "status", "Borrador",
+            seeded.UserId.ToString(), "publishedBy", "tenantId", "status", "Borrador",
         };
         privateValues.Add((await database.AdminScalarAsync<string>("SELECT plate FROM buses WHERE id = @id", seeded.BusId, _ct))!);
         privateValues.Add((await database.AdminScalarAsync<string>("SELECT full_name FROM drivers WHERE id = @id", seeded.DriverId, _ct))!);

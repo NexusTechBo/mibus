@@ -12,6 +12,7 @@ export interface PublicRouteResponse {
   direction: Direction;
   fromName: string | null;
   geometry: LineStringGeometry;
+  id: string;
   landmarks: Array<PublicLandmarkResponse>;
   lengthM: number;
   toName: string | null;

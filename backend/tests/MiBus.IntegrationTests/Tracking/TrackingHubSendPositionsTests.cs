@@ -34,8 +34,8 @@ public sealed class TrackingHubSendPositionsTests(PostgresFixture database)
             _ct);
 
         Assert.Equal(new(2, 1, 0, 2), result with { Neighbors = null, Progress = null });
-        var moved = await receiver.NextAsync();
-        Assert.Equal((driving.BusId, driving.Fleet.LineId, Direction.Inbound), (moved.BusId, moved.LineId, moved.Direction));
+        var moved = await receiver.NextLineAsync();
+        Assert.Equal(driving.BusId, moved.BusId);
         Assert.Equal(-17.5, moved.Lat);
     }
 
@@ -110,7 +110,7 @@ public sealed class TrackingHubSendPositionsTests(PostgresFixture database)
 
         Assert.Contains(NoActiveShiftMarker, error.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("invalid-batch", error.Message, StringComparison.Ordinal);
-        Assert.False(receiver.HasPending);
+        Assert.False(receiver.HasPendingLine);
     }
 
     [Fact]
@@ -155,7 +155,7 @@ public sealed class TrackingHubSendPositionsTests(PostgresFixture database)
             api.SendAsync(api.TokenFor(driving.Driver), Batch(Position(5, endedAt.AddSeconds(-2))), _ct));
 
         Assert.Equal(new(2, 0, 2, 4, ShiftClosed: true), late with { Neighbors = null, Progress = null });
-        Assert.False(receiver.HasPending);
+        Assert.False(receiver.HasPendingLine);
         Assert.Empty(await receiver.JoinLineAsync(driving.Fleet.LineId, Direction.Outbound, _ct));
         Assert.Contains(NoActiveShiftMarker, error.Message, StringComparison.Ordinal);
     }
@@ -204,8 +204,8 @@ public sealed class TrackingHubSendPositionsTests(PostgresFixture database)
 
         await api.SendAsync(driving.Token, Batch(Position(2, api.Clock.Now.AddSeconds(1), lat: -17.39)), _ct);
 
-        var moved = await inbound.NextAsync();
-        Assert.Equal((driving.BusId, Direction.Inbound, -17.39), (moved.BusId, moved.Direction, moved.Lat));
+        var moved = await inbound.NextLineAsync();
+        Assert.Equal((driving.BusId, -17.39), (moved.BusId, moved.Lat));
     }
 
     [Fact]

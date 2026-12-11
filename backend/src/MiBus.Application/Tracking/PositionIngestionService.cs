@@ -1,5 +1,6 @@
 using FluentValidation;
 using MiBus.Application.Tracking.Contracts;
+using MiBus.Application.Tracking.Eta;
 using MiBus.Application.Tracking.Ingestion;
 using MiBus.Application.Tracking.Live;
 using MiBus.Application.Tracking.Neighbors;
@@ -21,6 +22,7 @@ public sealed partial class PositionIngestionService(
     PositionIngestionOptions options,
     ProjectionOptions projectionOptions,
     LiveBusOptions liveOptions,
+    EtaOptions etaOptions,
     ILogger<PositionIngestionService> logger) : IPositionIngestionService
 {
     private static readonly TimeSpan UnavailableLogInterval = TimeSpan.FromSeconds(30);
@@ -156,7 +158,7 @@ public sealed partial class PositionIngestionService(
                 }
 
                 var written = newest with { Occupancy = write.Occupancy, OccupancyAt = write.OccupancyAt };
-                await notifier.BusMovedAsync(shift.TenantId, LiveBusMessages.ToBusMoved(written, receivedAt, liveOptions.OccupancyStaleAfter));
+                await notifier.BusMovedAsync(shift.TenantId, LiveBusMessages.ToBusMoved(written, receivedAt, liveOptions.OccupancyStaleAfter, etaOptions.MaxOffRouteM));
                 return (order[^1], written, written);
             case LiveWriteResult.Unavailable:
                 ReportUnavailable();

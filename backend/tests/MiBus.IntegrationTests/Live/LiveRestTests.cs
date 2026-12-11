@@ -48,6 +48,40 @@ public sealed class LiveRestTests(PostgresFixture database)
     }
 
     [Fact]
+    public async Task BusFarFromTheRoute_ReachesPassengersAndCentralWithoutProgress_AndAdminLiveKeepsIt()
+    {
+        await using var api = new IdentityApiFactory(database);
+        using var client = api.CreateApiClient();
+        var driving = await api.StartDrivingAsync(client, _ct);
+        await using var passenger = await api.StartReceiverAsync(_ct);
+        await passenger.JoinLineAsync(driving.Fleet.LineId, Direction.Outbound, _ct);
+        await using var panel = await api.StartPanelWithCookieAsync(driving.Fleet.TenantId, _ct);
+        await panel.JoinTenantAsync(_ct);
+        await api.SendAsync(driving.Token, Batch(OnRoute(1, api.Clock.Now.AddSeconds(-10), northM: 1200, eastM: 8)), _ct);
+        var onRoute = await passenger.NextLineAsync();
+        await panel.NextAsync();
+
+        await api.SendAsync(driving.Token, Batch(OnRoute(2, api.Clock.Now.AddSeconds(-5), northM: 1200, eastM: 400)), _ct);
+
+        var offRoute = await passenger.NextLineAsync();
+        var central = await panel.NextAsync();
+        var snapshot = Assert.Single(await passenger.JoinLineAsync(driving.Fleet.LineId, Direction.Outbound, _ct));
+        using var response = await client.GetAsync($"/public/lines/{driving.Fleet.LineId}/buses?dir=Outbound", _ct);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(_ct));
+        var rest = Assert.Single(document.RootElement.EnumerateArray());
+        using var admin = await client.GetWithAsync("/admin/live", _ct, bearer: api.PanelToken(driving.Fleet.TenantId));
+        var internalView = Assert.Single(await admin.ExpectAsync<AdminLiveBusResponse[]>(HttpStatusCode.OK, _ct));
+        Assert.NotNull(onRoute.ProgressM);
+        Assert.Null(offRoute.ProgressM);
+        Assert.Null(central.ProgressM);
+        Assert.Null(snapshot.ProgressM);
+        Assert.NotNull(snapshot.RouteLengthM);
+        Assert.Equal(JsonValueKind.Null, rest.GetProperty("progressM").ValueKind);
+        Assert.InRange(internalView.OffRouteM!.Value, 300.1, 500);
+        Assert.NotNull(internalView.ProgressM);
+    }
+
+    [Fact]
     public async Task PublicLineBuses_PrivateOrUnknownLine_Is404()
     {
         await using var api = new IdentityApiFactory(database);

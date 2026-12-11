@@ -7,6 +7,7 @@ import {
   ConnectionStatus,
   Direction,
   DIRECTIONS,
+  LineBusMoved,
   POC_LINE_ID,
 } from './tracking.models';
 
@@ -32,6 +33,8 @@ export class LiveTrackingService {
     `${inject(API_BASE_URL)}/hubs/tracking`,
   );
   private readonly busesById = signal<ReadonlyMap<string, BusMoved>>(new Map());
+  private readonly routeDirections = new Map<string, Direction>();
+  private refreshing = false;
   private stopped = true;
   private hasConnectedBefore = false;
   private failedStarts = 0;
@@ -47,7 +50,7 @@ export class LiveTrackingService {
   );
 
   constructor() {
-    this.connection.on('BusMoved', (bus: BusMoved) => this.apply([bus]));
+    this.connection.on('LineBusMoved', (bus: LineBusMoved) => this.applyLine(bus));
     this.connection.on('BusRemoved', (removed: BusRemoved) => this.remove(removed));
     this.connection.onreconnecting((error) => {
       this.status.set('reconnecting');
@@ -113,8 +116,41 @@ export class LiveTrackingService {
     return this.connection.invoke<BusMoved[]>('JoinLine', this.lineId, direction);
   }
 
+  private applyLine(update: LineBusMoved): void {
+    const known = this.busesById().get(update.busId);
+    const sameRoute = known !== undefined && (update.routeId ?? null) === (known.routeId ?? null);
+    const direction =
+      (update.routeId ? this.routeDirections.get(update.routeId) : undefined) ??
+      (sameRoute ? known.direction : undefined);
+    if (!direction) {
+      void this.refreshSnapshot();
+      return;
+    }
+    this.apply([
+      {
+        ...update,
+        lineId: this.lineId,
+        direction,
+        plate: known?.plate,
+        routeLengthM: sameRoute ? known.routeLengthM : undefined,
+      },
+    ]);
+  }
+
+  private async refreshSnapshot(): Promise<void> {
+    if (this.refreshing) return;
+    this.refreshing = true;
+    try {
+      const results = await Promise.allSettled(DIRECTIONS.map((direction) => this.join(direction)));
+      this.apply(results.flatMap((result) => (result.status === 'fulfilled' ? result.value : [])));
+    } finally {
+      this.refreshing = false;
+    }
+  }
+
   private apply(updates: readonly BusMoved[]): void {
     if (updates.length === 0) return;
+    this.learnRoutes(updates);
     this.busesById.update((current) => {
       let next: Map<string, BusMoved> | undefined;
       for (const bus of updates) {
@@ -127,7 +163,14 @@ export class LiveTrackingService {
     });
   }
 
+  private learnRoutes(buses: readonly BusMoved[]): void {
+    for (const bus of buses) {
+      if (bus.routeId) this.routeDirections.set(bus.routeId, bus.direction);
+    }
+  }
+
   private replace(snapshot: readonly BusMoved[]): void {
+    this.learnRoutes(snapshot);
     this.busesById.update((current) => {
       const next = new Map<string, BusMoved>();
       for (const bus of snapshot) {

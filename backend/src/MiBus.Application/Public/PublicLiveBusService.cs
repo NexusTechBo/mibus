@@ -1,4 +1,5 @@
 using MiBus.Application.Common;
+using MiBus.Application.Tracking.Eta;
 using MiBus.Application.Tracking.Live;
 using MiBus.Domain;
 using MiBus.Domain.Shifts;
@@ -26,7 +27,8 @@ public sealed class PublicLiveBusService(
     IPublicLineDirectory lines,
     LiveLineCache store,
     TimeProvider timeProvider,
-    LiveBusOptions options)
+    LiveBusOptions options,
+    EtaOptions etaOptions)
 {
     public async Task<IReadOnlyList<PublicLiveBusResponse>?> ListAsync(Guid lineId, Direction? direction, CancellationToken cancellationToken)
     {
@@ -55,7 +57,7 @@ public sealed class PublicLiveBusService(
 
     private PublicLiveBusResponse ToResponse(LiveBusState state, DateTimeOffset now)
     {
-        var moved = LiveBusMessages.ToBusMoved(state, now, options.OccupancyStaleAfter);
+        var moved = LiveBusMessages.ToBusMoved(state, now, options.OccupancyStaleAfter, etaOptions.MaxOffRouteM);
         return new PublicLiveBusResponse(
             moved.BusId,
             moved.LineId,
