@@ -1,11 +1,11 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../fares/fares_screen.dart';
+import '../home/home_screen.dart';
+import '../lines/line_detail_screen.dart';
+import '../lines/line_map_screen.dart';
 import '../lines/lines_screen.dart';
-import '../map/map_screen.dart';
-import '../poc/poc_route.dart';
 import 'home_shell.dart';
 import 'routes.dart';
 
@@ -21,7 +21,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: AppRoutes.map,
-                builder: (context, state) => const MapScreen(),
+                builder: (context, state) => const HomeScreen(),
               ),
             ],
           ),
@@ -43,11 +43,22 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
         ],
       ),
-      if (!kReleaseMode)
-        GoRoute(
-          path: AppRoutes.dev,
-          builder: (context, state) => const PocRoute(),
+      GoRoute(
+        path: AppRoutes.lineDetailPattern,
+        builder: (context, state) => LineDetailScreen(
+          lineId: state.pathParameters['id']!,
+          initialDirection: directionFromQuery(
+            state.uri.queryParameters['dir'],
+          ),
         ),
+      ),
+      GoRoute(
+        path: AppRoutes.lineMapPattern,
+        builder: (context, state) => LineMapScreen(
+          lineId: state.pathParameters['id']!,
+          direction: directionFromQuery(state.uri.queryParameters['dir']),
+        ),
+      ),
     ],
   );
   ref.onDispose(router.dispose);

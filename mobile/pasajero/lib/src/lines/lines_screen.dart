@@ -1,13 +1,7 @@
-import 'package:flutter/foundation.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../app/routes.dart';
-
 class LinesScreen extends StatelessWidget {
-  const LinesScreen({super.key, this.showDevTools = !kReleaseMode});
-
-  final bool showDevTools;
+  const LinesScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -18,20 +12,10 @@ class LinesScreen extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         children: [
           Text(
-            'Pronto verás aquí todas las líneas de tu ciudad.',
+            'Pronto verás aquí todas las líneas de tu ciudad. Mientras tanto, '
+            'búscalas con «¿A dónde vas?» en el mapa.',
             style: textTheme.bodyLarge,
           ),
-          if (showDevTools) ...[
-            const SizedBox(height: 24),
-            ListTile(
-              key: const ValueKey('open-dev'),
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.developer_mode),
-              title: const Text('Prueba de tiempo real'),
-              subtitle: const Text('Herramienta de desarrollo'),
-              onTap: () => context.push(AppRoutes.dev),
-            ),
-          ],
         ],
       ),
     );

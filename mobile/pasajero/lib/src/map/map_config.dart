@@ -1,4 +1,4 @@
-import 'bus_map_view.dart';
+import '../location/geo.dart';
 
 const String openFreeMapPositronStyleUrl =
     'https://tiles.openfreemap.org/styles/positron';

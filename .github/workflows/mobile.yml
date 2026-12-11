@@ -6,6 +6,7 @@ on:
     paths: ['mobile/**', '.github/workflows/mobile.yml']
   pull_request:
     paths: ['mobile/**', '.github/workflows/mobile.yml']
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -129,9 +130,10 @@ jobs:
           retention-days: 7
 
   mobile-ios:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     needs: mobile
-    runs-on: macos-15
+    runs-on: macos-15-intel
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: mobile/pasajero

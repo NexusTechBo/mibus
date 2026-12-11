@@ -16,6 +16,7 @@ part 'public_route_response.g.dart';
 )
 class PublicRouteResponse {
   const PublicRouteResponse({
+    required this.id,
     required this.direction,
     required this.version,
     required this.lengthM,
@@ -30,6 +31,9 @@ class PublicRouteResponse {
 
   factory PublicRouteResponse.fromJson(Map<String, Object?> json) =>
       _$PublicRouteResponseFromJson(json);
+
+  @JsonKey(required: true, disallowNullValue: true)
+  final String id;
 
   @JsonKey(
     required: true,
@@ -69,6 +73,7 @@ class PublicRouteResponse {
   final String? toName;
 
   static const _knownKeys = <String>{
+    "id",
     "direction",
     "version",
     "lengthM",
