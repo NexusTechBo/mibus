@@ -49,7 +49,7 @@ Avanzar un hito por vez. Cada hito termina con pruebas pasando y `docs/` actuali
 > **En curso.** Tres PRs: **6a** contratos (`/public/arrivals`, `fromName`/`toName`, `routeId` en `BusMoved`), medición del consumo del pasajero, base de la app y prueba de `maplibre_gl`; **6b** Inicio y Detalle de línea en vivo; **6c** Tarifas, aviso de llegada, Líneas y favoritos.
 - Inicio con mapa y líneas cercanas, detalle de línea con buses en vivo, tarifas, aviso de llegada.
 - Desde la PoC: marcar buses sin actualizar hace > 15 s (el corte se detecta en ~30 s); bajar keepalive/timeout de SignalR; esperar ~1 s antes de reconectar al volver a primer plano.
-- Desde el Hito 4b (decidido en 6a con mediciones, ver `docs/02` → Operación → Consumo del pasajero): `Tracking:LineBroadcastMinInterval` en 10 s por defecto, coordenadas a 5 decimales, sin MessagePack (−20 %) ni permessage-deflate (sin API en SignalR). Con 15 buses en un sentido el pasajero gasta ~2,4 MB/h (objetivo ≤ 2 MB/h): decidido para 6b: `BusMoved` reducido para los grupos `line:` (sin `lineId`, `direction`, `plate` ni `routeLengthM`, ≈ 1,6 MB/h).
+- Desde el Hito 4b (decidido en 6a con mediciones, ver `docs/02` → Operación → Consumo del pasajero): `Tracking:LineBroadcastMinInterval` en 10 s por defecto, coordenadas a 5 decimales, sin MessagePack (−20 %) ni permessage-deflate (sin API en SignalR). Con 15 buses en un sentido el pasajero gasta ~2,4 MB/h (objetivo ≤ 2 MB/h): en el 6b los grupos `line:` reciben `LineBusMoved` (sin `lineId`, `direction`, `plate`, `routeLengthM` ni nulos): medido **1,69 MB/h**, dentro del objetivo.
 - Desde el Hito 4c: la app usa `GET /public/lines/{id}/eta` y puede recalcular el ETA localmente con `passengerProgressM` y los `progressM` de `BusMoved`.
 
 ## Hito 7 · Panel web
