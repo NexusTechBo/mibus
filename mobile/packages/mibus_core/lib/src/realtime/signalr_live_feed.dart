@@ -4,6 +4,7 @@ import 'bus_moved.dart';
 import 'bus_removed.dart';
 import 'direction.dart';
 import 'json_fields.dart';
+import 'line_bus_moved.dart';
 import 'live_feed.dart';
 import 'realtime_connection.dart';
 import 'reconnect_policy.dart';
@@ -15,6 +16,7 @@ final class SignalRLiveFeed implements LiveFeed {
     this.startTimeout = const Duration(seconds: 20),
   }) {
     _connection.on('BusMoved', _onBusMoved);
+    _connection.on('LineBusMoved', _onLineBusMoved);
     _connection.on('BusRemoved', _onBusRemoved);
     _connection.onClose(_onClosed);
   }
@@ -40,13 +42,19 @@ final class SignalRLiveFeed implements LiveFeed {
   final Duration startTimeout;
 
   final _connectionFailures = StreamController<ConnectionFailure>.broadcast();
+  final _joinFailures = StreamController<JoinFailure>.broadcast();
 
   final _busMoved = StreamController<BusMoved>.broadcast();
+  final _lineBusMoved = StreamController<LineBusMovedEvent>.broadcast();
   final _busRemoved = StreamController<BusRemoved>.broadcast();
   final _snapshots = StreamController<LineSnapshot>.broadcast();
   final _statusChanges = StreamController<LiveFeedStatus>.broadcast();
 
   final Set<(String, Direction)> _lines = {};
+  final Set<(String, Direction)> _leaving = {};
+  final Map<String, (String, Direction)> _busGroups = {};
+  final Map<String, (String, Direction)> _routeGroups = {};
+  final Map<String, String?> _busRoutes = {};
 
   LiveFeedStatus _status = LiveFeedStatus.disconnected;
   Object? _lastError;
@@ -62,6 +70,9 @@ final class SignalRLiveFeed implements LiveFeed {
   Stream<BusMoved> get busMoved => _busMoved.stream;
 
   @override
+  Stream<LineBusMovedEvent> get lineBusMoved => _lineBusMoved.stream;
+
+  @override
   Stream<BusRemoved> get busRemoved => _busRemoved.stream;
 
   @override
@@ -73,6 +84,9 @@ final class SignalRLiveFeed implements LiveFeed {
   @override
   Stream<ConnectionFailure> get connectionFailures =>
       _connectionFailures.stream;
+
+  @override
+  Stream<JoinFailure> get joinFailures => _joinFailures.stream;
 
   @override
   LiveFeedStatus get status => _status;
@@ -120,19 +134,30 @@ final class SignalRLiveFeed implements LiveFeed {
     _checkNotDisposed();
     _lines.add((lineId, direction));
     if (_status == LiveFeedStatus.connected) {
-      await _join(lineId, direction);
+      try {
+        await _join(lineId, direction);
+      } on Exception catch (error) {
+        _lastError = error;
+        _reportJoinFailure(lineId, direction, error);
+        rethrow;
+      }
     }
   }
 
   @override
   Future<void> leaveLine(String lineId, Direction direction) async {
     _checkNotDisposed();
-    final removed = _lines.remove((lineId, direction));
+    final group = (lineId, direction);
+    final removed = _lines.remove(group);
+    _forgetGroup(group);
     if (!removed || _status != LiveFeedStatus.connected) return;
+    _leaving.add(group);
     try {
       await _connection.invoke('LeaveLine', [lineId, direction.wireName]);
     } on RealtimeException catch (error) {
       _lastError = error;
+    } finally {
+      _leaving.remove(group);
     }
   }
 
@@ -143,10 +168,12 @@ final class SignalRLiveFeed implements LiveFeed {
     _disposed = true;
     await Future.wait([
       _busMoved.close(),
+      _lineBusMoved.close(),
       _busRemoved.close(),
       _snapshots.close(),
       _statusChanges.close(),
       _connectionFailures.close(),
+      _joinFailures.close(),
     ]);
   }
 
@@ -195,8 +222,18 @@ final class SignalRLiveFeed implements LiveFeed {
         await _join(lineId, direction);
       } on Exception catch (error) {
         _lastError = error;
+        _reportJoinFailure(lineId, direction, error);
       }
     }
+  }
+
+  void _reportJoinFailure(String lineId, Direction direction, Object error) {
+    if (_joinFailures.isClosed || !_lines.contains((lineId, direction))) {
+      return;
+    }
+    _joinFailures.add(
+      JoinFailure(lineId: lineId, direction: direction, error: error),
+    );
   }
 
   Future<void> _join(String lineId, Direction direction) async {
@@ -212,6 +249,9 @@ final class SignalRLiveFeed implements LiveFeed {
       for (final raw in result)
         BusMoved.fromJson(asJsonObject(raw, 'JoinLine[]')),
     ];
+    for (final bus in buses) {
+      _learn(bus.busId, bus.routeId, (lineId, direction));
+    }
     if (_snapshots.isClosed) return;
     _snapshots.add(
       LineSnapshot(lineId: lineId, direction: direction, buses: buses),
@@ -227,8 +267,60 @@ final class SignalRLiveFeed implements LiveFeed {
       _lastError = error;
       return;
     }
-    if (!_lines.contains((event.lineId, event.direction))) return;
+    final group = (event.lineId, event.direction);
+    if (!_lines.contains(group)) return;
+    _learn(event.busId, event.routeId, group);
     _busMoved.add(event);
+  }
+
+  void _onLineBusMoved(List<Object?> args) {
+    if (args.isEmpty || _lineBusMoved.isClosed) return;
+    final LineBusMoved bus;
+    try {
+      bus = LineBusMoved.fromJson(asJsonObject(args.first, 'LineBusMoved'));
+    } on FormatException catch (error) {
+      _lastError = error;
+      return;
+    }
+    final group = _groupOf(bus);
+    if (group == null || !_lines.contains(group)) return;
+    _learn(bus.busId, bus.routeId, group);
+    final (lineId, direction) = group;
+    _lineBusMoved.add(
+      LineBusMovedEvent(lineId: lineId, direction: direction, bus: bus),
+    );
+  }
+
+  (String, Direction)? _groupOf(LineBusMoved bus) {
+    final routeId = bus.routeId;
+    if (routeId != null) {
+      if (_routeGroups[routeId] case final byRoute?) return byRoute;
+    }
+    final byBus = _busGroups[bus.busId];
+    if (byBus != null &&
+        (routeId == null || routeId == _busRoutes[bus.busId])) {
+      return byBus;
+    }
+    if (_lines.length == 1 && _leaving.isEmpty) return _lines.first;
+    return null;
+  }
+
+  void _learn(String busId, String? routeId, (String, Direction) group) {
+    _busGroups[busId] = group;
+    _busRoutes[busId] = routeId;
+    if (routeId != null) _routeGroups[routeId] = group;
+  }
+
+  void _forgetGroup((String, Direction) group) {
+    final buses = [
+      for (final MapEntry(:key, :value) in _busGroups.entries)
+        if (value == group) key,
+    ];
+    for (final busId in buses) {
+      _busGroups.remove(busId);
+      _busRoutes.remove(busId);
+    }
+    _routeGroups.removeWhere((_, value) => value == group);
   }
 
   void _onBusRemoved(List<Object?> args) {
@@ -240,7 +332,12 @@ final class SignalRLiveFeed implements LiveFeed {
       _lastError = error;
       return;
     }
-    if (!_lines.contains((event.lineId, event.direction))) return;
+    final group = (event.lineId, event.direction);
+    if (!_lines.contains(group)) return;
+    if (_busGroups[event.busId] == group) {
+      _busGroups.remove(event.busId);
+      _busRoutes.remove(event.busId);
+    }
     _busRemoved.add(event);
   }
 

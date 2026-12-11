@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'router.dart';
@@ -25,21 +26,31 @@ class AppVisibleController extends Notifier<bool> {
   }
 }
 
-final currentPathProvider = NotifierProvider<CurrentPathController, String>(
-  CurrentPathController.new,
-);
+Uri visibleLocation(RouteMatchList configuration) {
+  final top = configuration.lastOrNull;
+  return top is ImperativeRouteMatch ? top.matches.uri : configuration.uri;
+}
 
-class CurrentPathController extends Notifier<String> {
+final currentLocationProvider =
+    NotifierProvider<CurrentLocationController, Uri>(
+      CurrentLocationController.new,
+    );
+
+class CurrentLocationController extends Notifier<Uri> {
   @override
-  String build() {
+  Uri build() {
     final delegate = ref.watch(routerProvider).routerDelegate;
-    String read() => delegate.currentConfiguration.uri.path;
+    Uri read() => visibleLocation(delegate.currentConfiguration);
     void update() => state = read();
     delegate.addListener(update);
     ref.onDispose(() => delegate.removeListener(update));
     return read();
   }
 }
+
+final currentPathProvider = Provider<String>(
+  (ref) => ref.watch(currentLocationProvider).path,
+);
 
 final routeActiveProvider = Provider.family<bool, String>(
   (ref, path) =>

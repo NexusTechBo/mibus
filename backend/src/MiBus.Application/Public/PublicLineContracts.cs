@@ -28,6 +28,7 @@ public sealed record PublicLandmarkResponse(string Name, PointGeometry Point, in
     "fromName y toName: el primer y el último punto de referencia de la ruta por avance (si empatan, por nombre); null si la " +
     "ruta no tiene puntos de referencia.")]
 public sealed record PublicRouteResponse(
+    Guid Id,
     Direction Direction,
     int Version,
     int LengthM,

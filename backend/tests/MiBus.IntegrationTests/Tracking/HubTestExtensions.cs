@@ -63,12 +63,14 @@ internal static class HubTestExtensions
 internal sealed class BusMovedReceiver : IAsyncDisposable
 {
     private readonly Channel<BusMoved> _events = Channel.CreateUnbounded<BusMoved>();
+    private readonly Channel<LineBusMoved> _lineEvents = Channel.CreateUnbounded<LineBusMoved>();
     private readonly Channel<BusRemoved> _removed = Channel.CreateUnbounded<BusRemoved>();
 
     public BusMovedReceiver(HubConnection connection)
     {
         Connection = connection;
         Connection.On<BusMoved>("BusMoved", busMoved => _events.Writer.TryWrite(busMoved));
+        Connection.On<LineBusMoved>("LineBusMoved", lineBusMoved => _lineEvents.Writer.TryWrite(lineBusMoved));
         Connection.On<BusRemoved>("BusRemoved", busRemoved => _removed.Writer.TryWrite(busRemoved));
     }
 
@@ -86,6 +88,12 @@ internal sealed class BusMovedReceiver : IAsyncDisposable
         return await _events.Reader.ReadAsync(timeout.Token);
     }
 
+    public async Task<LineBusMoved> NextLineAsync()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        return await _lineEvents.Reader.ReadAsync(timeout.Token);
+    }
+
     public async Task<BusRemoved> NextRemovedAsync()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
@@ -93,6 +101,8 @@ internal sealed class BusMovedReceiver : IAsyncDisposable
     }
 
     public bool HasPending => _events.Reader.TryPeek(out _);
+
+    public bool HasPendingLine => _lineEvents.Reader.TryPeek(out _);
 
     public bool HasPendingRemoval => _removed.Reader.TryPeek(out _);
 

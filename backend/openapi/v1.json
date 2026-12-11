@@ -9186,6 +9186,7 @@
       },
       "PublicRouteResponse": {
         "required": [
+          "id",
           "direction",
           "version",
           "lengthM",
@@ -9196,6 +9197,10 @@
         ],
         "type": "object",
         "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
           "direction": {
             "$ref": "#/components/schemas/Direction"
           },

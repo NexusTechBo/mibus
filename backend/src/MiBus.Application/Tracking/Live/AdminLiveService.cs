@@ -77,7 +77,7 @@ public sealed class AdminLiveService(
             .Select(state =>
             {
                 var shift = shifts[state.ShiftId];
-                var moved = LiveBusMessages.ToBusMoved(state, now, options.OccupancyStaleAfter);
+                var moved = LiveBusMessages.ToBusMoved(state, now, options.OccupancyStaleAfter, maxOffRouteM: null);
                 return new AdminLiveBusResponse(
                     moved.BusId,
                     moved.LineId,

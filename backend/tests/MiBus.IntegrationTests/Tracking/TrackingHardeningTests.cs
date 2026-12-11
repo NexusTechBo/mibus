@@ -181,9 +181,9 @@ public sealed class TrackingHardeningTests(PostgresFixture database)
     {
         await api.SendAsync(driving.Token, Batch(Position(99, api.Clock.Now.AddSeconds(-1), lat: -17.25)), _ct);
 
-        var first = await receiver.NextAsync();
+        var first = await receiver.NextLineAsync();
         Assert.Equal(-17.25, first.Lat);
-        Assert.False(receiver.HasPending);
+        Assert.False(receiver.HasPendingLine);
     }
 
     private static void UseIncompleteDriverIdentity(IServiceCollection services)

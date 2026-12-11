@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,7 +18,21 @@ final class MapLibreBusMapView implements BusMapView {
     Key? key,
     required BusMapConfig config,
     required List<MapBus> buses,
-  }) => MapLibreBusMap(key: key, config: config, buses: buses);
+    GeoPoint? userLocation,
+    MapRoute? route,
+    MapFocus? focus,
+    ValueChanged<GeoPoint>? onLongPress,
+    ValueChanged<GeoPoint>? onCameraIdle,
+  }) => MapLibreBusMap(
+    key: key,
+    config: config,
+    buses: buses,
+    userLocation: userLocation,
+    route: route,
+    focus: focus,
+    onLongPress: onLongPress,
+    onCameraIdle: onCameraIdle,
+  );
 }
 
 Future<void> configureMapTileCache() async {
@@ -30,30 +45,59 @@ Future<void> configureMapTileCache() async {
 }
 
 class MapLibreBusMap extends StatefulWidget {
-  const MapLibreBusMap({super.key, required this.config, required this.buses});
+  const MapLibreBusMap({
+    super.key,
+    required this.config,
+    required this.buses,
+    this.userLocation,
+    this.route,
+    this.focus,
+    this.onLongPress,
+    this.onCameraIdle,
+  });
 
   final BusMapConfig config;
 
   final List<MapBus> buses;
 
+  final GeoPoint? userLocation;
+
+  final MapRoute? route;
+
+  final MapFocus? focus;
+
+  final ValueChanged<GeoPoint>? onLongPress;
+
+  final ValueChanged<GeoPoint>? onCameraIdle;
+
   @override
   State<MapLibreBusMap> createState() => _MapLibreBusMapState();
 }
 
+enum _Source { buses, user, route }
+
 class _MapLibreBusMapState extends State<MapLibreBusMap> {
-  static const String _sourceId = 'mibus-buses';
-  static const String _circleLayerId = 'mibus-buses-circle';
-  static const String _labelLayerId = 'mibus-buses-label';
+  static const String _busSource = 'mibus-buses';
+  static const String _userSource = 'mibus-user';
+  static const String _routeSource = 'mibus-route';
 
   MapLibreMapController? _controller;
   bool _layersReady = false;
   bool _pushing = false;
-  bool _dirty = false;
+  final Set<_Source> _dirty = {};
+  int? _appliedFocus;
 
   @override
   void didUpdateWidget(MapLibreBusMap oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.buses, widget.buses)) _scheduleUpdate();
+    if (!listEquals(oldWidget.buses, widget.buses)) _schedule(_Source.buses);
+    if (oldWidget.userLocation != widget.userLocation) {
+      _schedule(_Source.user);
+    }
+    if (oldWidget.route != widget.route) _schedule(_Source.route);
+    if (oldWidget.focus?.revision != widget.focus?.revision) {
+      unawaited(_applyFocus());
+    }
   }
 
   @override
@@ -79,52 +123,126 @@ class _MapLibreBusMapState extends State<MapLibreBusMap> {
       logoEnabled: false,
       foregroundLoadColor: MiBusColors.background,
       onMapCreated: (controller) => _controller = controller,
-      onStyleLoadedCallback: () => unawaited(_addBusLayers()),
+      onStyleLoadedCallback: () => unawaited(_addLayers()),
+      onMapLongClick: widget.onLongPress == null
+          ? null
+          : (_, coordinates) => widget.onLongPress?.call((
+              lat: coordinates.latitude,
+              lng: coordinates.longitude,
+            )),
+      onCameraIdle: widget.onCameraIdle == null
+          ? null
+          : () => unawaited(_reportCenter()),
     );
   }
 
-  Future<void> _addBusLayers() async {
+  Future<void> _reportCenter() async {
+    final controller = _controller;
+    final callback = widget.onCameraIdle;
+    if (controller == null || callback == null) return;
+    try {
+      final region = await controller.getVisibleRegion();
+      if (!mounted) return;
+      callback((
+        lat: (region.southwest.latitude + region.northeast.latitude) / 2,
+        lng: (region.southwest.longitude + region.northeast.longitude) / 2,
+      ));
+    } on PlatformException {
+      return;
+    }
+  }
+
+  Future<void> _addLayers() async {
     final controller = _controller;
     if (controller == null) return;
     _layersReady = false;
     try {
       await controller.addGeoJsonSource(
-        _sourceId,
+        _routeSource,
+        routeToGeoJson(widget.route),
+      );
+      await controller.addLineLayer(
+        _routeSource,
+        'mibus-route-line',
+        const LineLayerProperties(
+          lineColor: ['get', 'color'],
+          lineWidth: [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            11,
+            3,
+            16,
+            6,
+          ],
+          lineOpacity: 0.85,
+          lineCap: 'round',
+          lineJoin: 'round',
+        ),
+        enableInteraction: false,
+      );
+      await controller.addGeoJsonSource(
+        _userSource,
+        pointToGeoJson(widget.userLocation),
+      );
+      await controller.addCircleLayer(
+        _userSource,
+        'mibus-user-halo',
+        CircleLayerProperties(
+          circleRadius: 18,
+          circleColor: colorToHex(MiBusColors.userLocation),
+          circleOpacity: 0.15,
+        ),
+        enableInteraction: false,
+      );
+      await controller.addCircleLayer(
+        _userSource,
+        'mibus-user-dot',
+        CircleLayerProperties(
+          circleRadius: 7,
+          circleColor: colorToHex(MiBusColors.userLocation),
+          circleStrokeColor: '#ffffff',
+          circleStrokeWidth: 3,
+        ),
+        enableInteraction: false,
+      );
+      await controller.addGeoJsonSource(
+        _busSource,
         busesToGeoJson(widget.buses),
       );
       await controller.addCircleLayer(
-        _sourceId,
-        _circleLayerId,
+        _busSource,
+        'mibus-buses-circle',
         CircleLayerProperties(
           circleRadius: const [
             'interpolate',
             ['linear'],
             ['zoom'],
             11,
-            6,
+            7,
             13,
-            9,
+            10,
             16,
-            12,
+            14,
           ],
           circleColor: [
             'case',
             ['get', 'stale'],
-            _hex(MiBusColors.muted),
-            _hex(MiBusColors.bus),
+            colorToHex(MiBusColors.muted),
+            ['get', 'color'],
           ],
-          circleStrokeColor: _hex(MiBusColors.onBus),
-          circleStrokeWidth: 1.5,
+          circleStrokeColor: '#ffffff',
+          circleStrokeWidth: 2,
         ),
         enableInteraction: false,
       );
       await controller.addSymbolLayer(
-        _sourceId,
-        _labelLayerId,
-        SymbolLayerProperties(
-          textField: const ['get', 'label'],
-          textFont: const [mapLabelFont],
-          textSize: const [
+        _busSource,
+        'mibus-buses-label',
+        const SymbolLayerProperties(
+          textField: ['get', 'label'],
+          textFont: [mapLabelFont],
+          textSize: [
             'interpolate',
             ['linear'],
             ['zoom'],
@@ -133,7 +251,7 @@ class _MapLibreBusMapState extends State<MapLibreBusMap> {
             16,
             12,
           ],
-          textColor: _hex(MiBusColors.onBus),
+          textColor: ['get', 'textColor'],
           textAllowOverlap: true,
           textIgnorePlacement: true,
         ),
@@ -145,30 +263,84 @@ class _MapLibreBusMapState extends State<MapLibreBusMap> {
     }
     if (!mounted || !identical(controller, _controller)) return;
     _layersReady = true;
-    _scheduleUpdate();
+    _dirty.addAll(_Source.values);
+    _flush();
+    _appliedFocus = null;
+    await _applyFocus();
   }
 
-  void _scheduleUpdate() {
-    if (!_layersReady) return;
-    if (_pushing) {
-      _dirty = true;
+  Future<void> _applyFocus() async {
+    final controller = _controller;
+    final focus = widget.focus;
+    if (controller == null || focus == null || !_layersReady) return;
+    if (_appliedFocus == focus.revision) return;
+    _appliedFocus = focus.revision;
+    final center = focus.center;
+    final southwest = focus.southwest;
+    final northeast = focus.northeast;
+    final CameraUpdate update;
+    if (center != null) {
+      update = CameraUpdate.newLatLngZoom(
+        LatLng(center.lat, center.lng),
+        focus.zoom ?? 15,
+      );
+    } else if (southwest != null && northeast != null) {
+      update = CameraUpdate.newLatLngBounds(
+        LatLngBounds(
+          southwest: LatLng(southwest.lat, southwest.lng),
+          northeast: LatLng(northeast.lat, northeast.lng),
+        ),
+        left: 40,
+        top: 40,
+        right: 40,
+        bottom: 40,
+      );
+    } else {
       return;
     }
-    unawaited(_pushBuses());
+    try {
+      await controller.animateCamera(update);
+    } on PlatformException {
+      return;
+    }
   }
 
-  Future<void> _pushBuses() async {
+  void _schedule(_Source source) {
+    _dirty.add(source);
+    _flush();
+  }
+
+  void _flush() {
+    if (!_layersReady || _pushing) return;
+    unawaited(_push());
+  }
+
+  Future<void> _push() async {
     _pushing = true;
     try {
-      do {
-        _dirty = false;
+      while (_dirty.isNotEmpty && mounted) {
         final controller = _controller;
         if (controller == null || !_layersReady) return;
-        await controller.setGeoJsonSource(
-          _sourceId,
-          busesToGeoJson(widget.buses),
-        );
-      } while (_dirty && mounted);
+        final source = _dirty.first;
+        _dirty.remove(source);
+        switch (source) {
+          case _Source.buses:
+            await controller.setGeoJsonSource(
+              _busSource,
+              busesToGeoJson(widget.buses),
+            );
+          case _Source.user:
+            await controller.setGeoJsonSource(
+              _userSource,
+              pointToGeoJson(widget.userLocation),
+            );
+          case _Source.route:
+            await controller.setGeoJsonSource(
+              _routeSource,
+              routeToGeoJson(widget.route),
+            );
+        }
+      }
     } on PlatformException {
       return;
     } finally {
@@ -176,6 +348,3 @@ class _MapLibreBusMapState extends State<MapLibreBusMap> {
     }
   }
 }
-
-String _hex(Color color) =>
-    '#${(color.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';

@@ -136,7 +136,7 @@ public sealed class LineBroadcastThrottleTests
     }
 
     [Fact]
-    public async Task Notifier_SendsEveryBusMovedToTheCentral_AndLimitsOnlyTheLineGroup()
+    public async Task Notifier_SendsEveryFullBusMovedToTheCentral_AndALimitedLineBusMovedToTheLineGroup()
     {
         var clients = new RecordingHubClients();
         var notifier = new SignalRLiveBusNotifier(new RecordingHubContext(clients), Create(), NullLogger<SignalRLiveBusNotifier>.Instance);
@@ -148,9 +148,40 @@ public sealed class LineBroadcastThrottleTests
             await notifier.BusMovedAsync(TenantId, Moved(seconds));
         }
 
-        Assert.Equal(3, clients.Received.Count(r => r.Groups.Contains(tenant)));
-        Assert.Equal(2, clients.Received.Count(r => r.Groups.Contains(line)));
-        Assert.All(clients.Received, r => Assert.Equal("BusMoved", r.Message));
+        var toTenant = clients.Received.Where(r => r.Groups.SequenceEqual([tenant])).ToList();
+        var toLine = clients.Received.Where(r => r.Groups.SequenceEqual([line])).ToList();
+        Assert.Equal(5, clients.Received.Count);
+        Assert.Equal([Moved(0), Moved(5), Moved(10)], toTenant.Select(r => (BusMoved)r.Payload));
+        Assert.All(toTenant, r => Assert.Equal("BusMoved", r.Message));
+        Assert.Equal([LiveBusMessages.ToLineBusMoved(Moved(0)), LiveBusMessages.ToLineBusMoved(Moved(10))], toLine.Select(r => (LineBusMoved)r.Payload));
+        Assert.All(toLine, r => Assert.Equal("LineBusMoved", r.Message));
+    }
+
+    [Fact]
+    public async Task Notifier_WithoutLimit_SendsALineBusMovedForEveryBusMoved()
+    {
+        var clients = new RecordingHubClients();
+        var notifier = new SignalRLiveBusNotifier(new RecordingHubContext(clients), Create(TimeSpan.Zero), NullLogger<SignalRLiveBusNotifier>.Instance);
+
+        foreach (var seconds in new[] { 0, 1, 2 })
+        {
+            await notifier.BusMovedAsync(TenantId, Moved(seconds));
+        }
+
+        Assert.Equal(3, clients.Received.Count(r => r.Message == "LineBusMoved"));
+        Assert.Equal(3, clients.Received.Count(r => r.Message == "BusMoved"));
+    }
+
+    [Fact]
+    public async Task Notifier_WhenTheLineSendFails_StillSendsToTheCentral()
+    {
+        var clients = new RecordingHubClients { FailingMessage = "LineBusMoved" };
+        var notifier = new SignalRLiveBusNotifier(new RecordingHubContext(clients), Create(), NullLogger<SignalRLiveBusNotifier>.Instance);
+
+        await notifier.BusMovedAsync(TenantId, Moved(0));
+
+        var sent = Assert.Single(clients.Received);
+        Assert.Equal(("BusMoved", TrackingGroups.Tenant(TenantId)), (sent.Message, Assert.Single(sent.Groups)));
     }
 
     [Fact]
@@ -159,14 +190,15 @@ public sealed class LineBroadcastThrottleTests
         var clients = new RecordingHubClients();
         var notifier = new SignalRLiveBusNotifier(new RecordingHubContext(clients), Create(), NullLogger<SignalRLiveBusNotifier>.Instance);
         var line = TrackingGroups.Line(LineId, Direction.Outbound);
+        var tenant = TrackingGroups.Tenant(TenantId);
         await notifier.BusMovedAsync(TenantId, Moved(0));
 
         await notifier.BusRemovedAsync(TenantId, new BusRemoved(BusId, LineId, Direction.Outbound, BusRemovedReason.ShiftEnded));
         await notifier.BusRemovedAsync(TenantId, new BusRemoved(BusId, LineId, Direction.Outbound, BusRemovedReason.ShiftEnded));
         await notifier.BusMovedAsync(TenantId, Moved(1));
 
-        Assert.Equal(2, clients.Received.Count(r => r.Message == "BusRemoved" && r.Groups.Contains(line)));
-        Assert.Equal(2, clients.Received.Count(r => r.Message == "BusMoved" && r.Groups.Contains(line)));
+        Assert.Equal(2, clients.Received.Count(r => r.Message == "BusRemoved" && r.Groups.SequenceEqual([line, tenant])));
+        Assert.Equal(2, clients.Received.Count(r => r.Message == "LineBusMoved" && r.Groups.Contains(line)));
     }
 
     private LineBroadcastThrottle Create(TimeSpan? interval = null) =>
@@ -188,7 +220,9 @@ public sealed class LineBroadcastThrottleTests
 
     private sealed class RecordingHubClients : IHubClients<ITrackingClient>
     {
-        public List<(IReadOnlyList<string> Groups, string Message)> Received { get; } = [];
+        public List<(IReadOnlyList<string> Groups, string Message, object Payload)> Received { get; } = [];
+
+        public string? FailingMessage { get; init; }
 
         public ITrackingClient All => throw new NotSupportedException();
 
@@ -210,15 +244,24 @@ public sealed class LineBroadcastThrottleTests
 
         private sealed class Proxy(RecordingHubClients owner, IReadOnlyList<string> groups) : ITrackingClient
         {
-            public Task BusMoved(BusMoved busMoved)
-            {
-                owner.Received.Add((groups, nameof(BusMoved)));
-                return Task.CompletedTask;
-            }
+            public Task BusMoved(BusMoved busMoved) => Record(nameof(BusMoved), busMoved);
 
-            public Task BusRemoved(BusRemoved busRemoved)
+            public Task LineBusMoved(LineBusMoved lineBusMoved) => Record(nameof(LineBusMoved), lineBusMoved);
+
+            public Task BusRemoved(BusRemoved busRemoved) => Record(nameof(BusRemoved), busRemoved);
+
+            private Task Record(string message, object payload)
             {
-                owner.Received.Add((groups, nameof(BusRemoved)));
+                if (message == owner.FailingMessage)
+                {
+                    return Task.FromException(new InvalidOperationException("Fallo simulado de difusión."));
+                }
+
+                lock (owner.Received)
+                {
+                    owner.Received.Add((groups, message, payload));
+                }
+
                 return Task.CompletedTask;
             }
         }

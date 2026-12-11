@@ -66,6 +66,7 @@ public sealed class PublicLineService(IPublicDbContext db, PublicFareService far
                 {
                     var routeLandmarks = landmarks[r.Id].ToList();
                     return new PublicRouteResponse(
+                        r.Id,
                         r.Direction,
                         r.Version,
                         r.LengthM,

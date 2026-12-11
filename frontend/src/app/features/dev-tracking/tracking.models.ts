@@ -10,8 +10,8 @@ export interface BusMoved {
   direction: Direction;
   lat: number;
   lng: number;
-  speedKmh: number | null;
-  heading: number | null;
+  speedKmh?: number | null;
+  heading?: number | null;
   recordedAt: string;
   internalNumber?: string | null;
   plate?: string | null;
@@ -19,6 +19,21 @@ export interface BusMoved {
   routeLengthM?: number | null;
   avgSpeedKmh?: number | null;
   occupancy?: Occupancy | null;
+  routeId?: string | null;
+}
+
+export interface LineBusMoved {
+  busId: string;
+  lat: number;
+  lng: number;
+  speedKmh?: number | null;
+  heading?: number | null;
+  recordedAt: string;
+  internalNumber?: string | null;
+  progressM?: number | null;
+  avgSpeedKmh?: number | null;
+  occupancy?: Occupancy | null;
+  routeId?: string | null;
 }
 
 export type BusRemovedReason = 'DirectionChanged' | 'ShiftEnded';

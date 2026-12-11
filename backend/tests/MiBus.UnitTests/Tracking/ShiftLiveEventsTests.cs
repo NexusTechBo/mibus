@@ -1,4 +1,5 @@
 using MiBus.Application.Tracking.Contracts;
+using MiBus.Application.Tracking.Eta;
 using MiBus.Application.Tracking.Live;
 using MiBus.Domain;
 using MiBus.Domain.Shifts;
@@ -17,7 +18,7 @@ public sealed class ShiftLiveEventsTests
     private readonly CancellationToken _ct = TestContext.Current.CancellationToken;
 
     private ShiftLiveEvents CreateEvents() =>
-        new(_cache, _store, _notifier, _relay, _status, new ManualTimeProvider(Now), new LiveBusOptions(), NullLogger<ShiftLiveEvents>.Instance);
+        new(_cache, _store, _notifier, _relay, _status, new ManualTimeProvider(Now), new LiveBusOptions(), new EtaOptions(), NullLogger<ShiftLiveEvents>.Instance);
 
     [Fact]
     public async Task TripStarted_MovesTheBusOutOfTheOldDirection_AndInvalidatesTheCache()

@@ -5,6 +5,8 @@ import 'package:mibus_core/api.dart' show BusNeighbor, BusNeighbors;
 import 'package:mibus_core/api.dart' as api show BusProgress;
 import 'package:mibus_core/mibus_core.dart';
 
+import 'fixtures.dart';
+
 const _positionJson = '''
 { "seq": 1842, "lat": -17.3935, "lng": -66.1570, "accuracyM": 8.5,
   "speedKmh": 23.4, "heading": 270, "recordedAt": "2026-12-03T14:05:10.123Z" }
@@ -609,8 +611,8 @@ void main() {
     test('parses the example of the contract', () {
       final event = BusMoved.fromJson(_decode(_busMovedJson));
 
-      expect(event.busId, pocBus1Id);
-      expect(event.lineId, pocLine105Id);
+      expect(event.busId, testBus1Id);
+      expect(event.lineId, testLine105Id);
       expect(event.direction, Direction.outbound);
       expect(event.lat, -17.3935);
       expect(event.lng, -66.1570);
@@ -629,7 +631,7 @@ void main() {
     test('parses the new public fields of the contract', () {
       final event = BusMoved.fromJson(_decode(_busMovedFullJson));
 
-      expect(event.busId, pocBus1Id);
+      expect(event.busId, testBus1Id);
       expect(event.recordedAt, _recordedAt);
       expect(event.internalNumber, '12');
       expect(event.plate, '9001XYZ');
@@ -786,8 +788,8 @@ void main() {
 
     test('writes unknown speedKmh and heading as explicit nulls', () {
       final event = BusMoved(
-        busId: pocBus2Id,
-        lineId: pocLine105Id,
+        busId: testBus2Id,
+        lineId: testLine105Id,
         direction: Direction.inbound,
         lat: -17.39,
         lng: -66.15,
@@ -892,8 +894,8 @@ void main() {
       expect(
         event,
         const BusRemoved(
-          busId: pocBus1Id,
-          lineId: pocLine105Id,
+          busId: testBus1Id,
+          lineId: testLine105Id,
           direction: Direction.inbound,
           reason: BusRemovedReason.directionChanged,
         ),
@@ -927,8 +929,8 @@ void main() {
         expect(
           BusRemoved.fromJson(json),
           const BusRemoved(
-            busId: pocBus1Id,
-            lineId: pocLine105Id,
+            busId: testBus1Id,
+            lineId: testLine105Id,
             direction: Direction.inbound,
           ),
           reason: name,
@@ -939,8 +941,8 @@ void main() {
     test('writes an unknown reason as an explicit null', () {
       final json = _wire(
         const BusRemoved(
-          busId: pocBus1Id,
-          lineId: pocLine105Id,
+          busId: testBus1Id,
+          lineId: testLine105Id,
           direction: Direction.inbound,
         ).toJson(),
       );
@@ -978,6 +980,78 @@ void main() {
             _decode(_busRemovedJson)..['reason'] = 'ShiftEnded',
           ),
         ),
+      );
+    });
+  });
+
+  group('LineBusMoved', () {
+    const fullJson = '''
+{ "busId": "00000000-0000-0000-0000-00000000b001", "lat": -17.3935,
+  "lng": -66.157, "speedKmh": 23.4, "heading": 270,
+  "recordedAt": "2026-12-03T14:05:10.123Z", "internalNumber": "12",
+  "progressM": 1830, "avgSpeedKmh": 18.2, "occupancy": "Seats",
+  "routeId": "00000000-0000-0000-0000-0000000a0105" }
+''';
+    const minimalJson = '''
+{ "busId": "00000000-0000-0000-0000-00000000b001", "lat": -17.3935,
+  "lng": -66.157, "recordedAt": "2026-12-03T10:05:10.123-04:00" }
+''';
+
+    test('parses every field of the contract', () {
+      final event = LineBusMoved.fromJson(_decode(fullJson));
+
+      expect(event.busId, testBus1Id);
+      expect(event.lat, -17.3935);
+      expect(event.lng, -66.157);
+      expect(event.speedKmh, 23.4);
+      expect(event.heading, 270);
+      expect(event.recordedAt, _recordedAt);
+      expect(event.internalNumber, '12');
+      expect(event.progressM, 1830);
+      expect(event.avgSpeedKmh, 18.2);
+      expect(event.occupancy, Occupancy.seats);
+      expect(event.routeId, _routeId);
+    });
+
+    test('parses the event without the optional fields', () {
+      final event = LineBusMoved.fromJson(_decode(minimalJson));
+
+      expect(event.recordedAt, _recordedAt);
+      expect(event.recordedAt.isUtc, isTrue);
+      expect(event.speedKmh, isNull);
+      expect(event.heading, isNull);
+      expect(event.internalNumber, isNull);
+      expect(event.progressM, isNull);
+      expect(event.avgSpeedKmh, isNull);
+      expect(event.occupancy, isNull);
+      expect(event.routeId, isNull);
+    });
+
+    test('treats explicit nulls and unknown occupancy as missing', () {
+      final event = LineBusMoved.fromJson({
+        ..._decode(minimalJson),
+        'speedKmh': null,
+        'progressM': null,
+        'occupancy': 'Unknown',
+      });
+
+      expect(event.speedKmh, isNull);
+      expect(event.progressM, isNull);
+      expect(event.occupancy, isNull);
+    });
+
+    test('round-trips and omits the missing optional fields', () {
+      final full = _decode(fullJson);
+      expect(_wire(LineBusMoved.fromJson(full).toJson()), full);
+
+      final minimal = LineBusMoved.fromJson(_decode(minimalJson)).toJson();
+      expect(minimal.keys, ['busId', 'lat', 'lng', 'recordedAt']);
+    });
+
+    test('rejects an event without a required field', () {
+      expect(
+        () => LineBusMoved.fromJson({'busId': testBus1Id, 'lat': -17.39}),
+        throwsFormatException,
       );
     });
   });

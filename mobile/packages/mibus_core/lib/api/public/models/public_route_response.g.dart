@@ -10,6 +10,7 @@ PublicRouteResponse _$PublicRouteResponseFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
     requiredKeys: const [
+      'id',
       'direction',
       'version',
       'lengthM',
@@ -19,6 +20,7 @@ PublicRouteResponse _$PublicRouteResponseFromJson(Map<String, dynamic> json) {
       'toName',
     ],
     disallowNullValues: const [
+      'id',
       'direction',
       'version',
       'lengthM',
@@ -27,6 +29,7 @@ PublicRouteResponse _$PublicRouteResponseFromJson(Map<String, dynamic> json) {
     ],
   );
   return PublicRouteResponse(
+    id: json['id'] as String,
     direction: PublicRouteResponse._read_direction(json['direction']),
     version: PublicRouteResponse._read_version(json['version']),
     lengthM: PublicRouteResponse._read_lengthM(json['lengthM']),
@@ -50,6 +53,7 @@ PublicRouteResponse _$PublicRouteResponseFromJson(Map<String, dynamic> json) {
 Map<String, dynamic> _$PublicRouteResponseToJson(
   PublicRouteResponse instance,
 ) => <String, dynamic>{
+  'id': instance.id,
   'direction': ?PublicRouteResponse._write_direction(instance.direction),
   'version': ?PublicRouteResponse._write_version(instance.version),
   'lengthM': ?PublicRouteResponse._write_lengthM(instance.lengthM),

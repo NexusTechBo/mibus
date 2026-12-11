@@ -24,10 +24,10 @@ public sealed class OccupancyTests(PostgresFixture database)
         await using var passenger = await api.StartReceiverAsync(_ct);
         await passenger.JoinLineAsync(driving.Fleet.LineId, Direction.Outbound, _ct);
         await api.SendAsync(driving.Token, Batch(OnRoute(1, api.Clock.Now.AddSeconds(-1), northM: 400)), _ct);
-        await passenger.NextAsync();
+        await passenger.NextLineAsync();
 
         using var reported = await client.PutAsDriverAsync($"/driver/shifts/{driving.Shift.Id}/occupancy", driving.Token, new { level = "Seats" }, _ct);
-        var moved = await passenger.NextAsync();
+        var moved = await passenger.NextLineAsync();
         using var shiftResponse = await client.GetWithAsync($"/driver/shifts/{driving.Shift.Id}", _ct, bearer: driving.Token);
         var shift = await shiftResponse.ExpectAsync<DriverShiftResponse>(HttpStatusCode.OK, _ct);
 

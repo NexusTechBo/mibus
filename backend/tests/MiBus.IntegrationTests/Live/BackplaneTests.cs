@@ -28,7 +28,7 @@ public sealed class BackplaneTests(PostgresFixture database)
 
         await nodeA.SendAsync(driving.Token, Batch(OnRoute(1, nodeA.Clock.Now.AddSeconds(-1), northM: 800)), _ct);
 
-        var moved = await passenger.NextAsync();
+        var moved = await passenger.NextLineAsync();
         Assert.Equal(driving.BusId, moved.BusId);
         Assert.NotNull(moved.ProgressM);
     }

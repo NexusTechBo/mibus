@@ -26,21 +26,21 @@ public sealed class ShiftLiveEventsTests(PostgresFixture database)
         await outbound.JoinLineAsync(driving.Fleet.LineId, Direction.Outbound, _ct);
         await inbound.JoinLineAsync(driving.Fleet.LineId, Direction.Inbound, _ct);
         await api.SendAsync(driving.Token, Batch(OnRoute(1, api.Clock.Now.AddSeconds(-1), northM: 1900)), _ct);
-        await outbound.NextAsync();
+        await outbound.NextLineAsync();
 
         using var switched = await client.PostAsDriverAsync(
             $"/driver/shifts/{driving.Shift.Id}/trips/switch-direction", driving.Token, new { direction = "Inbound" }, _ct);
         var removed = await outbound.NextRemovedAsync();
         api.Clock.Advance(TimeSpan.FromSeconds(5));
         await api.SendAsync(driving.Token, Batch(OnRoute(2, api.Clock.Now.AddSeconds(-1), northM: 1950, eastM: 100)), _ct);
-        var moved = await inbound.NextAsync();
+        var moved = await inbound.NextLineAsync();
 
         Assert.Equal(HttpStatusCode.OK, switched.StatusCode);
         Assert.Equal(new BusRemoved(driving.BusId, driving.Fleet.LineId, Direction.Outbound, BusRemovedReason.DirectionChanged), removed);
-        Assert.Equal((driving.BusId, Direction.Inbound), (moved.BusId, moved.Direction));
+        Assert.Equal(driving.BusId, moved.BusId);
         Assert.InRange(moved.ProgressM!.Value, 0, 200);
         Assert.Empty(await outbound.JoinLineAsync(driving.Fleet.LineId, Direction.Outbound, _ct));
-        Assert.False(outbound.HasPending);
+        Assert.False(outbound.HasPendingLine);
     }
 
     [Fact]
@@ -127,7 +127,7 @@ public sealed class ShiftLiveEventsTests(PostgresFixture database)
         await passenger.JoinLineAsync(driving.Fleet.LineId, Direction.Outbound, _ct);
         await panel.JoinTenantAsync(_ct);
         await api.SendAsync(driving.Token, Batch(OnRoute(1, api.Clock.Now.AddSeconds(-1), northM: 500)), _ct);
-        await passenger.NextAsync();
+        await passenger.NextLineAsync();
 
         await close(api, client, driving);
 

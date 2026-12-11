@@ -15,7 +15,7 @@ public sealed class LiveHubTests(PostgresFixture database)
     private readonly CancellationToken _ct = TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task Passenger_ReceivesBusMovedWithProgressAndBusIdentity()
+    public async Task Passenger_ReceivesLineBusMovedWithProgressAndInternalNumber()
     {
         await using var api = new IdentityApiFactory(database);
         using var client = api.CreateApiClient();
@@ -25,10 +25,9 @@ public sealed class LiveHubTests(PostgresFixture database)
 
         await api.SendAsync(driving.Token, Batch(OnRoute(1, api.Clock.Now.AddSeconds(-1), northM: 1200, eastM: 8)), _ct);
 
-        var moved = await passenger.NextAsync();
+        var moved = await passenger.NextLineAsync();
         Assert.InRange(moved.ProgressM!.Value, 1200 - 15, 1200 + 15);
-        Assert.InRange(moved.RouteLengthM!.Value, 1970, 2010);
-        Assert.Equal((driving.Shift.Bus.InternalNumber, driving.Shift.Bus.Plate), (moved.InternalNumber, moved.Plate));
+        Assert.Equal(driving.Shift.Bus.InternalNumber, moved.InternalNumber);
         Assert.Null(moved.Occupancy);
         Assert.Null(moved.AvgSpeedKmh);
     }

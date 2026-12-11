@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mibus_core/mibus_core.dart';
 
 import 'fake_realtime_connection.dart';
+import 'fixtures.dart';
 
 const _immediate = ReconnectPolicy(
   initialDelays: [],
@@ -11,8 +12,8 @@ const _immediate = ReconnectPolicy(
 );
 
 Map<String, Object?> _busMovedJson({
-  String busId = pocBus1Id,
-  String lineId = pocLine105Id,
+  String busId = testBus1Id,
+  String lineId = testLine105Id,
   String direction = 'Outbound',
   double lat = -17.3935,
   String recordedAt = '2026-12-03T14:05:10.123Z',
@@ -28,8 +29,8 @@ Map<String, Object?> _busMovedJson({
 };
 
 Map<String, Object?> _busRemovedJson({
-  String busId = pocBus1Id,
-  String lineId = pocLine105Id,
+  String busId = testBus1Id,
+  String lineId = testLine105Id,
   String direction = 'Outbound',
   String reason = 'ShiftEnded',
 }) => {
@@ -174,7 +175,7 @@ void main() {
       expect(feed.status, LiveFeedStatus.disconnected);
       expect(() => feed.connect(), throwsStateError);
       expect(
-        () => feed.joinLine(pocLine105Id, Direction.outbound),
+        () => feed.joinLine(testLine105Id, Direction.outbound),
         throwsStateError,
       );
       await feed.dispose();
@@ -185,14 +186,14 @@ void main() {
     test('joins a line requested before connecting once connected', () async {
       createFeed();
 
-      await feed.joinLine(pocLine105Id, Direction.outbound);
+      await feed.joinLine(testLine105Id, Direction.outbound);
       expect(connection.invocations, isEmpty);
 
       await feed.connect();
       await pumpEventQueue();
 
       expect(connection.callsTo('JoinLine'), [
-        [pocLine105Id, 'Outbound'],
+        [testLine105Id, 'Outbound'],
       ]);
       expect(snapshots, hasLength(1));
     });
@@ -200,9 +201,9 @@ void main() {
     test('applies the snapshot returned by JoinLine', () async {
       createFeed();
       connection.onInvoke = (method, args) async => [
-        _busMovedJson(busId: pocBus1Id, direction: 'Inbound'),
+        _busMovedJson(busId: testBus1Id, direction: 'Inbound'),
         _busMovedJson(
-          busId: pocBus2Id,
+          busId: testBus2Id,
           direction: 'Inbound',
           lat: -17.40,
           recordedAt: '2026-12-03T10:05:12.000-04:00',
@@ -210,13 +211,13 @@ void main() {
       ];
       await feed.connect();
 
-      await feed.joinLine(pocLine105Id, Direction.inbound);
+      await feed.joinLine(testLine105Id, Direction.inbound);
       await pumpEventQueue();
 
       final snapshot = snapshots.single;
-      expect(snapshot.lineId, pocLine105Id);
+      expect(snapshot.lineId, testLine105Id);
       expect(snapshot.direction, Direction.inbound);
-      expect(snapshot.buses.map((b) => b.busId), [pocBus1Id, pocBus2Id]);
+      expect(snapshot.buses.map((b) => b.busId), [testBus1Id, testBus2Id]);
       expect(snapshot.buses.last.lat, -17.40);
       expect(
         snapshot.buses.last.recordedAt,
@@ -230,7 +231,7 @@ void main() {
       connection.onInvoke = (_, _) async => const <Object?>[];
       await feed.connect();
 
-      await feed.joinLine(pocLine105Id, Direction.outbound);
+      await feed.joinLine(testLine105Id, Direction.outbound);
       await pumpEventQueue();
 
       expect(snapshots.single.buses, isEmpty);
@@ -240,28 +241,49 @@ void main() {
       'throws a FormatException if JoinLine does not return a list',
       () async {
         createFeed();
-        connection.onInvoke = (_, _) async => {'busId': pocBus1Id};
+        connection.onInvoke = (_, _) async => {'busId': testBus1Id};
         await feed.connect();
 
         await expectLater(
-          feed.joinLine(pocLine105Id, Direction.outbound),
+          feed.joinLine(testLine105Id, Direction.outbound),
           throwsFormatException,
         );
         expect(snapshots, isEmpty);
       },
     );
 
+    test('reports a failed JoinLine on joinFailures', () async {
+      createFeed();
+      final failures = <JoinFailure>[];
+      subscriptions.add(feed.joinFailures.listen(failures.add));
+      connection.onInvoke = (_, _) async => {'busId': testBus1Id};
+      await feed.joinLine(testLine105Id, Direction.outbound);
+      await feed.connect();
+      await pumpEventQueue();
+
+      expect(failures.single.lineId, testLine105Id);
+      expect(failures.single.direction, Direction.outbound);
+      expect(failures.single.error, isFormatException);
+
+      await expectLater(
+        feed.joinLine(testLine105Id, Direction.outbound),
+        throwsFormatException,
+      );
+      await pumpEventQueue();
+      expect(failures, hasLength(2));
+    });
+
     test('leaveLine calls LeaveLine and stops emitting the line', () async {
       createFeed();
       await feed.connect();
-      await feed.joinLine(pocLine105Id, Direction.outbound);
+      await feed.joinLine(testLine105Id, Direction.outbound);
 
-      await feed.leaveLine(pocLine105Id, Direction.outbound);
+      await feed.leaveLine(testLine105Id, Direction.outbound);
       connection.emit('BusMoved', [_busMovedJson()]);
       await pumpEventQueue();
 
       expect(connection.callsTo('LeaveLine'), [
-        [pocLine105Id, 'Outbound'],
+        [testLine105Id, 'Outbound'],
       ]);
       expect(moves, isEmpty);
     });
@@ -270,7 +292,7 @@ void main() {
       createFeed();
       await feed.connect();
 
-      await feed.leaveLine(pocLine105Id, Direction.inbound);
+      await feed.leaveLine(testLine105Id, Direction.inbound);
 
       expect(connection.callsTo('LeaveLine'), isEmpty);
     });
@@ -278,11 +300,11 @@ void main() {
     test('a failed LeaveLine is recorded, not thrown', () async {
       createFeed();
       await feed.connect();
-      await feed.joinLine(pocLine105Id, Direction.outbound);
+      await feed.joinLine(testLine105Id, Direction.outbound);
       const error = RealtimeException('Falló LeaveLine');
       connection.onInvoke = (_, _) => Future.error(error);
 
-      await feed.leaveLine(pocLine105Id, Direction.outbound);
+      await feed.leaveLine(testLine105Id, Direction.outbound);
 
       expect(feed.lastError, error);
     });
@@ -292,15 +314,15 @@ void main() {
     test('emits BusMoved for a joined line and direction', () async {
       createFeed();
       await feed.connect();
-      await feed.joinLine(pocLine105Id, Direction.outbound);
+      await feed.joinLine(testLine105Id, Direction.outbound);
 
       connection.emit('BusMoved', [_busMovedJson()]);
       await pumpEventQueue();
 
       expect(moves, [
         BusMoved(
-          busId: pocBus1Id,
-          lineId: pocLine105Id,
+          busId: testBus1Id,
+          lineId: testLine105Id,
           direction: Direction.outbound,
           lat: -17.3935,
           lng: -66.1570,
@@ -314,7 +336,7 @@ void main() {
     test('emits BusMoved with unknown speed and heading', () async {
       createFeed();
       await feed.connect();
-      await feed.joinLine(pocLine105Id, Direction.outbound);
+      await feed.joinLine(testLine105Id, Direction.outbound);
 
       connection.emit('BusMoved', [
         _busMovedJson()
@@ -330,7 +352,7 @@ void main() {
     test('ignores BusMoved of the other direction or another line', () async {
       createFeed();
       await feed.connect();
-      await feed.joinLine(pocLine105Id, Direction.outbound);
+      await feed.joinLine(testLine105Id, Direction.outbound);
 
       connection
         ..emit('BusMoved', [_busMovedJson(direction: 'Inbound')])
@@ -345,7 +367,7 @@ void main() {
     test('records a malformed BusMoved without emitting it', () async {
       createFeed();
       await feed.connect();
-      await feed.joinLine(pocLine105Id, Direction.outbound);
+      await feed.joinLine(testLine105Id, Direction.outbound);
 
       connection.emit('BusMoved', [_busMovedJson(direction: 'Norte')]);
       connection.emit('BusMoved', ['no es un objeto']);
@@ -358,7 +380,7 @@ void main() {
     test('ignores BusMoved without arguments', () async {
       createFeed();
       await feed.connect();
-      await feed.joinLine(pocLine105Id, Direction.outbound);
+      await feed.joinLine(testLine105Id, Direction.outbound);
 
       connection.emit('BusMoved', const []);
       await pumpEventQueue();
@@ -372,7 +394,7 @@ void main() {
     test('emits the public fields added for the passenger', () async {
       createFeed();
       await feed.connect();
-      await feed.joinLine(pocLine105Id, Direction.outbound);
+      await feed.joinLine(testLine105Id, Direction.outbound);
 
       connection.emit('BusMoved', [
         _busMovedJson()
@@ -397,7 +419,7 @@ void main() {
     test('emits an old payload without the new fields', () async {
       createFeed();
       await feed.connect();
-      await feed.joinLine(pocLine105Id, Direction.outbound);
+      await feed.joinLine(testLine105Id, Direction.outbound);
 
       connection.emit('BusMoved', [_busMovedJson()]);
       await pumpEventQueue();
@@ -415,7 +437,7 @@ void main() {
       connection.onInvoke = (method, args) async => switch (method) {
         'JoinLine' => [
           _busMovedJson(),
-          _busMovedJson(busId: pocBus2Id)
+          _busMovedJson(busId: testBus2Id)
             ..['internalNumber'] = '7'
             ..['occupancy'] = 'Full',
         ],
@@ -423,7 +445,7 @@ void main() {
       };
       createFeed();
       await feed.connect();
-      await feed.joinLine(pocLine105Id, Direction.outbound);
+      await feed.joinLine(testLine105Id, Direction.outbound);
       await pumpEventQueue();
 
       final buses = snapshots.single.buses;
@@ -437,25 +459,25 @@ void main() {
     test('emits BusRemoved for a joined line and direction', () async {
       createFeed();
       await feed.connect();
-      await feed.joinLine(pocLine105Id, Direction.outbound);
+      await feed.joinLine(testLine105Id, Direction.outbound);
 
       connection
         ..emit('BusRemoved', [_busRemovedJson()])
         ..emit('BusRemoved', [
-          _busRemovedJson(busId: pocBus2Id, reason: 'DirectionChanged'),
+          _busRemovedJson(busId: testBus2Id, reason: 'DirectionChanged'),
         ]);
       await pumpEventQueue();
 
       expect(removals, const [
         BusRemoved(
-          busId: pocBus1Id,
-          lineId: pocLine105Id,
+          busId: testBus1Id,
+          lineId: testLine105Id,
           direction: Direction.outbound,
           reason: BusRemovedReason.shiftEnded,
         ),
         BusRemoved(
-          busId: pocBus2Id,
-          lineId: pocLine105Id,
+          busId: testBus2Id,
+          lineId: testLine105Id,
           direction: Direction.outbound,
           reason: BusRemovedReason.directionChanged,
         ),
@@ -466,7 +488,7 @@ void main() {
     test('ignores BusRemoved of the other direction or another line', () async {
       createFeed();
       await feed.connect();
-      await feed.joinLine(pocLine105Id, Direction.outbound);
+      await feed.joinLine(testLine105Id, Direction.outbound);
 
       connection
         ..emit('BusRemoved', [_busRemovedJson(direction: 'Inbound')])
@@ -481,8 +503,8 @@ void main() {
     test('stops emitting BusRemoved after leaving the line', () async {
       createFeed();
       await feed.connect();
-      await feed.joinLine(pocLine105Id, Direction.outbound);
-      await feed.leaveLine(pocLine105Id, Direction.outbound);
+      await feed.joinLine(testLine105Id, Direction.outbound);
+      await feed.leaveLine(testLine105Id, Direction.outbound);
 
       connection.emit('BusRemoved', [_busRemovedJson()]);
       await pumpEventQueue();
@@ -493,15 +515,15 @@ void main() {
     test('emits BusRemoved with an unknown reason', () async {
       createFeed();
       await feed.connect();
-      await feed.joinLine(pocLine105Id, Direction.outbound);
+      await feed.joinLine(testLine105Id, Direction.outbound);
 
       connection.emit('BusRemoved', [_busRemovedJson(reason: 'Breakdown')]);
       await pumpEventQueue();
 
       expect(removals, const [
         BusRemoved(
-          busId: pocBus1Id,
-          lineId: pocLine105Id,
+          busId: testBus1Id,
+          lineId: testLine105Id,
           direction: Direction.outbound,
         ),
       ]);
@@ -511,7 +533,7 @@ void main() {
     test('emits BusMoved with an unknown occupancy as null', () async {
       createFeed();
       await feed.connect();
-      await feed.joinLine(pocLine105Id, Direction.outbound);
+      await feed.joinLine(testLine105Id, Direction.outbound);
 
       connection.emit('BusMoved', [_busMovedJson()..['occupancy'] = 'Medium']);
       await pumpEventQueue();
@@ -523,7 +545,7 @@ void main() {
     test('records a malformed BusRemoved without emitting it', () async {
       createFeed();
       await feed.connect();
-      await feed.joinLine(pocLine105Id, Direction.outbound);
+      await feed.joinLine(testLine105Id, Direction.outbound);
 
       connection
         ..emit('BusRemoved', [_busRemovedJson(direction: 'Norte')])
@@ -537,7 +559,7 @@ void main() {
     test('ignores BusRemoved without arguments', () async {
       createFeed();
       await feed.connect();
-      await feed.joinLine(pocLine105Id, Direction.outbound);
+      await feed.joinLine(testLine105Id, Direction.outbound);
 
       connection.emit('BusRemoved', const []);
       await pumpEventQueue();
@@ -560,8 +582,8 @@ void main() {
   group('SignalRLiveFeed reconnection', () {
     test('reconnects after a drop and calls JoinLine again', () async {
       createFeed();
-      await feed.joinLine(pocLine105Id, Direction.outbound);
-      await feed.joinLine(pocLine105Id, Direction.inbound);
+      await feed.joinLine(testLine105Id, Direction.outbound);
+      await feed.joinLine(testLine105Id, Direction.inbound);
       await feed.connect();
       await pumpEventQueue();
       expect(snapshots, hasLength(2));
@@ -574,10 +596,10 @@ void main() {
       expect(feed.reconnectCount, 1);
       expect(feed.lastError, 'socket cerrado');
       expect(connection.callsTo('JoinLine'), [
-        [pocLine105Id, 'Outbound'],
-        [pocLine105Id, 'Inbound'],
-        [pocLine105Id, 'Outbound'],
-        [pocLine105Id, 'Inbound'],
+        [testLine105Id, 'Outbound'],
+        [testLine105Id, 'Inbound'],
+        [testLine105Id, 'Outbound'],
+        [testLine105Id, 'Inbound'],
       ]);
       expect(snapshots.map((s) => s.direction), [
         Direction.outbound,
@@ -609,7 +631,7 @@ void main() {
 
     test('counts every restored connection', () async {
       createFeed();
-      await feed.joinLine(pocLine105Id, Direction.outbound);
+      await feed.joinLine(testLine105Id, Direction.outbound);
       await feed.connect();
 
       for (var i = 0; i < 3; i++) {
@@ -631,24 +653,24 @@ void main() {
 
     test('does not rejoin a line left before the drop', () async {
       createFeed();
-      await feed.joinLine(pocLine105Id, Direction.outbound);
-      await feed.joinLine(pocLine105Id, Direction.inbound);
+      await feed.joinLine(testLine105Id, Direction.outbound);
+      await feed.joinLine(testLine105Id, Direction.inbound);
       await feed.connect();
-      await feed.leaveLine(pocLine105Id, Direction.inbound);
+      await feed.leaveLine(testLine105Id, Direction.inbound);
       connection.invocations.clear();
 
       connection.drop();
       await pumpEventQueue();
 
       expect(connection.callsTo('JoinLine'), [
-        [pocLine105Id, 'Outbound'],
+        [testLine105Id, 'Outbound'],
       ]);
     });
 
     test('keeps rejoining the other lines if one JoinLine fails', () async {
       createFeed();
-      await feed.joinLine(pocLine105Id, Direction.outbound);
-      await feed.joinLine(pocLine105Id, Direction.inbound);
+      await feed.joinLine(testLine105Id, Direction.outbound);
+      await feed.joinLine(testLine105Id, Direction.inbound);
       await feed.connect();
       await pumpEventQueue();
       snapshots.clear();
@@ -691,7 +713,7 @@ void main() {
         ),
       );
       connection.startErrors.add(const RealtimeException('sin red'));
-      await feed.joinLine(pocLine105Id, Direction.outbound);
+      await feed.joinLine(testLine105Id, Direction.outbound);
       await feed.connect();
       expect(feed.status, LiveFeedStatus.connecting);
 
@@ -706,7 +728,7 @@ void main() {
 
     test('keeps retrying after a drop until a start succeeds', () async {
       createFeed();
-      await feed.joinLine(pocLine105Id, Direction.outbound);
+      await feed.joinLine(testLine105Id, Direction.outbound);
       await feed.connect();
       const error = RealtimeException('sin red');
       connection.startErrors.addAll([error, error]);
@@ -747,7 +769,7 @@ void main() {
 
     test('connect after disconnect joins the lines again', () async {
       createFeed();
-      await feed.joinLine(pocLine105Id, Direction.outbound);
+      await feed.joinLine(testLine105Id, Direction.outbound);
       await feed.connect();
       await feed.disconnect();
 
@@ -824,7 +846,7 @@ void main() {
 
     test('disconnect followed by reconnectNow connects again', () async {
       createFeed();
-      await feed.joinLine(pocLine105Id, Direction.outbound);
+      await feed.joinLine(testLine105Id, Direction.outbound);
       await feed.connect();
       expect(feed.status, LiveFeedStatus.connected);
 
@@ -863,6 +885,176 @@ void main() {
       await pumpEventQueue();
 
       expect(failures, isEmpty);
+    });
+  });
+
+  group('SignalRLiveFeed LineBusMoved', () {
+    const route1 = '00000000-0000-0000-0000-0000000000a1';
+    const route2 = '00000000-0000-0000-0000-0000000000a2';
+    const otherLine = '00000000-0000-0000-0000-000000000230';
+
+    Map<String, Object?> lineMoved({
+      String busId = testBus1Id,
+      String? routeId,
+      String recordedAt = '2026-12-03T14:05:20.000Z',
+    }) => {
+      'busId': busId,
+      'lat': -17.39,
+      'lng': -66.15,
+      'recordedAt': recordedAt,
+      'routeId': ?routeId,
+    };
+
+    late List<LineBusMovedEvent> lineMoves;
+
+    void listenLineMoves() {
+      lineMoves = [];
+      subscriptions.add(feed.lineBusMoved.listen(lineMoves.add));
+    }
+
+    test('assigns the event to the only joined line', () async {
+      createFeed();
+      listenLineMoves();
+      await feed.connect();
+      await feed.joinLine(testLine105Id, Direction.inbound);
+
+      connection.emit('LineBusMoved', [lineMoved(busId: testBus2Id)]);
+      await pumpEventQueue();
+
+      expect(lineMoves.single.lineId, testLine105Id);
+      expect(lineMoves.single.direction, Direction.inbound);
+      expect(lineMoves.single.bus.busId, testBus2Id);
+      expect(moves, isEmpty);
+    });
+
+    test('drops the event when no line is joined', () async {
+      createFeed();
+      listenLineMoves();
+      await feed.connect();
+
+      connection.emit('LineBusMoved', [lineMoved()]);
+      await pumpEventQueue();
+
+      expect(lineMoves, isEmpty);
+    });
+
+    test('routes by route and bus when several lines are joined', () async {
+      connection.onInvoke = (method, args) async => switch (method) {
+        'JoinLine' when args[0] == testLine105Id => [
+          {..._busMovedJson(direction: args[1] as String), 'routeId': route1},
+        ],
+        'JoinLine' => [
+          {
+            ..._busMovedJson(
+              busId: testBus2Id,
+              lineId: otherLine,
+              direction: args[1] as String,
+            ),
+            'routeId': route2,
+          },
+        ],
+        _ => null,
+      };
+      createFeed();
+      listenLineMoves();
+      await feed.connect();
+      await feed.joinLine(testLine105Id, Direction.outbound);
+      await feed.joinLine(otherLine, Direction.outbound);
+
+      connection
+        ..emit('LineBusMoved', [lineMoved(busId: testBus2Id)])
+        ..emit('LineBusMoved', [
+          lineMoved(
+            busId: '00000000-0000-0000-0000-00000000b009',
+            routeId: route1,
+          ),
+        ])
+        ..emit('LineBusMoved', [
+          lineMoved(busId: '00000000-0000-0000-0000-00000000b010'),
+        ]);
+      await pumpEventQueue();
+
+      expect(lineMoves.map((e) => (e.lineId, e.bus.busId)), [
+        (otherLine, testBus2Id),
+        (testLine105Id, '00000000-0000-0000-0000-00000000b009'),
+      ]);
+    });
+
+    test('does not trust the last group of a bus on another route', () async {
+      const route3 = '00000000-0000-0000-0000-0000000000a3';
+      connection.onInvoke = (method, args) async => switch (method) {
+        'JoinLine' when args[0] == otherLine => [
+          {
+            ..._busMovedJson(
+              busId: testBus2Id,
+              lineId: otherLine,
+              direction: args[1] as String,
+            ),
+            'routeId': route2,
+          },
+        ],
+        'JoinLine' => const <Object?>[],
+        _ => null,
+      };
+      createFeed();
+      listenLineMoves();
+      await feed.connect();
+      await feed.joinLine(testLine105Id, Direction.outbound);
+      await feed.joinLine(otherLine, Direction.outbound);
+
+      connection
+        ..emit('LineBusMoved', [lineMoved(busId: testBus2Id, routeId: route3)])
+        ..emit('LineBusMoved', [
+          lineMoved(
+            busId: '00000000-0000-0000-0000-00000000b011',
+            routeId: route3,
+          ),
+        ])
+        ..emit('LineBusMoved', [
+          lineMoved(
+            busId: testBus2Id,
+            routeId: route2,
+            recordedAt: '2026-12-03T14:05:30.000Z',
+          ),
+        ])
+        ..emit('LineBusMoved', [
+          lineMoved(busId: testBus2Id, recordedAt: '2026-12-03T14:05:40.000Z'),
+        ]);
+      await pumpEventQueue();
+
+      expect(lineMoves.map((e) => (e.lineId, e.bus.busId, e.bus.routeId)), [
+        (otherLine, testBus2Id, route2),
+        (otherLine, testBus2Id, null),
+      ]);
+    });
+
+    test('forgets a line once it is left', () async {
+      createFeed();
+      listenLineMoves();
+      await feed.connect();
+      await feed.joinLine(testLine105Id, Direction.outbound);
+      await feed.joinLine(otherLine, Direction.outbound);
+      await feed.leaveLine(testLine105Id, Direction.outbound);
+
+      connection.emit('LineBusMoved', [lineMoved()]);
+      await pumpEventQueue();
+
+      expect(lineMoves.single.lineId, otherLine);
+    });
+
+    test('ignores a malformed event', () async {
+      createFeed();
+      listenLineMoves();
+      await feed.connect();
+      await feed.joinLine(testLine105Id, Direction.outbound);
+
+      connection.emit('LineBusMoved', [
+        {'busId': testBus1Id},
+      ]);
+      await pumpEventQueue();
+
+      expect(lineMoves, isEmpty);
+      expect(feed.lastError, isA<FormatException>());
     });
   });
 }

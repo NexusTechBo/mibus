@@ -37,7 +37,7 @@ public sealed class EtaOptions
         ArgumentNullException.ThrowIfNull(state);
         return state.ProgressM is not null
             && now - state.RecordedAt <= MaxReportAge
-            && !(state.OffRouteM > MaxOffRouteM);
+            && !LiveBusMessages.IsOffRoute(state, MaxOffRouteM);
     }
 
     public static int Minutes(double distanceM, double speedKmh) => CeilingOf(TravelSeconds(distanceM, speedKmh) / 60);

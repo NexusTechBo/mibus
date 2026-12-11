@@ -165,7 +165,7 @@ public sealed class DriverShiftTests(PostgresFixture database)
         Assert.Equal((ShiftStatus.Active, Direction.Inbound), (taken.Status, taken.CurrentTrip!.Direction));
         Assert.Equal(ShiftStatus.Replaced, previous.Status);
         Assert.Equal(new(1, 0, 0, 1, ShiftClosed: true), queued with { Neighbors = null, Progress = null });
-        Assert.False(receiver.HasPending);
+        Assert.False(receiver.HasPendingLine);
         var audit = Assert.Single(await database.AuditAsync(first.Shift.Id, _ct));
         Assert.Equal("shift.taken_over", audit.Action);
         Assert.Equal($"Driver:{relief.Id}", await database.AdminScalarAsync<string>(

@@ -9,35 +9,47 @@ internal sealed partial class SignalRLiveBusNotifier(
     LineBroadcastThrottle lineThrottle,
     ILogger<SignalRLiveBusNotifier> logger) : ILiveBusNotifier
 {
-    public async Task BusMovedAsync(Guid tenantId, BusMoved busMoved)
+    public Task BusMovedAsync(Guid tenantId, BusMoved busMoved)
     {
         ArgumentNullException.ThrowIfNull(busMoved);
-        try
+        var toTenant = BroadcastAsync(
+            nameof(ITrackingClient.BusMoved),
+            busMoved.BusId,
+            () => hubContext.Clients.Group(TrackingGroups.Tenant(tenantId)).BusMoved(busMoved));
+        if (!lineThrottle.ShouldSendToLine(busMoved))
         {
-            var clients = lineThrottle.ShouldSendToLine(busMoved)
-                ? hubContext.Clients.Groups(TrackingGroups.Line(busMoved.LineId, busMoved.Direction), TrackingGroups.Tenant(tenantId))
-                : hubContext.Clients.Group(TrackingGroups.Tenant(tenantId));
-            await clients.BusMoved(busMoved);
+            return toTenant;
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            LogBroadcastFailed(logger, exception, nameof(ITrackingClient.BusMoved), busMoved.BusId);
-        }
+
+        var toLine = BroadcastAsync(
+            nameof(ITrackingClient.LineBusMoved),
+            busMoved.BusId,
+            () => hubContext.Clients.Group(TrackingGroups.Line(busMoved.LineId, busMoved.Direction))
+                .LineBusMoved(LiveBusMessages.ToLineBusMoved(busMoved)));
+        return Task.WhenAll(toLine, toTenant);
     }
 
-    public async Task BusRemovedAsync(Guid tenantId, BusRemoved busRemoved)
+    public Task BusRemovedAsync(Guid tenantId, BusRemoved busRemoved)
     {
         ArgumentNullException.ThrowIfNull(busRemoved);
         lineThrottle.Forget(busRemoved);
+        return BroadcastAsync(
+            nameof(ITrackingClient.BusRemoved),
+            busRemoved.BusId,
+            () => hubContext.Clients
+                .Groups(TrackingGroups.Line(busRemoved.LineId, busRemoved.Direction), TrackingGroups.Tenant(tenantId))
+                .BusRemoved(busRemoved));
+    }
+
+    private async Task BroadcastAsync(string message, Guid busId, Func<Task> send)
+    {
         try
         {
-            await hubContext.Clients
-                .Groups(TrackingGroups.Line(busRemoved.LineId, busRemoved.Direction), TrackingGroups.Tenant(tenantId))
-                .BusRemoved(busRemoved);
+            await send();
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            LogBroadcastFailed(logger, exception, nameof(ITrackingClient.BusRemoved), busRemoved.BusId);
+            LogBroadcastFailed(logger, exception, message, busId);
         }
     }
 

@@ -33,7 +33,7 @@ public sealed class ShiftAutoCloseTests(PostgresFixture database)
         api.Clock.Advance(TimeSpan.FromMinutes(2));
         var lastRecorded = api.Clock.Now.AddSeconds(-1);
         await api.SendAsync(driving.Token, Batch(OnRoute(1, lastRecorded.AddSeconds(-5), northM: 100), OnRoute(2, lastRecorded, northM: 150)), _ct);
-        await passenger.NextAsync();
+        await passenger.NextLineAsync();
         await database.WaitForPositionsAsync("bus_id = @id", driving.BusId, 2, _ct);
         await using var worker = database.CreateWorker(api.Clock, api.KeyPrefix);
 
@@ -241,7 +241,7 @@ public sealed class ShiftAutoCloseTests(PostgresFixture database)
         await using var passenger = await nodeB.StartReceiverAsync(_ct);
         await passenger.JoinLineAsync(driving.Fleet.LineId, Direction.Outbound, _ct);
         await nodeA.SendAsync(driving.Token, Batch(OnRoute(1, nodeA.Clock.Now.AddSeconds(-1), northM: 100)), _ct);
-        await passenger.NextAsync();
+        await passenger.NextLineAsync();
         await using var worker = database.CreateWorker(nodeA.Clock, keyPrefix);
         await WaitForSubscribersAsync(nodeA, nodeB);
 

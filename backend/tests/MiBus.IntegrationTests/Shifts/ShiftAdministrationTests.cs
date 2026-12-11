@@ -70,7 +70,7 @@ public sealed class ShiftAdministrationTests(PostgresFixture database)
         await using var receiver = await api.StartReceiverAsync(_ct);
         await receiver.JoinLineAsync(driving.Fleet.LineId, Direction.Outbound, _ct);
         await api.SendAsync(driving.Token, Batch(Position(1, api.Clock.Now.AddSeconds(-1))), _ct);
-        await receiver.NextAsync();
+        await receiver.NextLineAsync();
         var driver = await GetAsync<MiBus.Application.Fleet.DriverDetailResponse>(client, admin, $"/admin/drivers/{driving.Driver.Id}");
 
         using var suspended = await client.PutAsAsync($"/admin/drivers/{driving.Driver.Id}", admin, _ct, new
@@ -89,7 +89,7 @@ public sealed class ShiftAdministrationTests(PostgresFixture database)
         Assert.Equal(HttpStatusCode.OK, suspended.StatusCode);
         Assert.Equal((ShiftStatus.ForceClosed, "Chofer suspendido por la central."), (shift.Status, shift.CloseNote));
         Assert.Equal(new(1, 0, 0, 2, ShiftClosed: true), after with { Neighbors = null, Progress = null });
-        Assert.False(receiver.HasPending);
+        Assert.False(receiver.HasPendingLine);
         Assert.Contains(await database.AuditAsync(driving.Shift.Id, _ct), row => row.Action == "shift.force_closed");
     }
 

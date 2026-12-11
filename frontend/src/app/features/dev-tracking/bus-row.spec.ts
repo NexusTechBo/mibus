@@ -38,6 +38,13 @@ describe('toBusRow', () => {
     expect(row.heading).toBe('—');
   });
 
+  it('muestra "—" cuando LineBusMoved omite velocidad y rumbo', () => {
+    const { speedKmh: _speed, heading: _heading, ...withoutOptionals } = base;
+    const row = toBusRow(withoutOptionals, now);
+    expect(row.speed).toBe('—');
+    expect(row.heading).toBe('—');
+  });
+
   it('muestra 0 cuando la velocidad y el rumbo son realmente 0', () => {
     const row = toBusRow({ ...base, speedKmh: 0, heading: 0 }, now);
     expect(row.speed).toBe('0 km/h');

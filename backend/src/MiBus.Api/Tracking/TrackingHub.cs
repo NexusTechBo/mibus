@@ -3,6 +3,7 @@ using MiBus.Api.Auth;
 using MiBus.Application.Public;
 using MiBus.Application.Tracking;
 using MiBus.Application.Tracking.Contracts;
+using MiBus.Application.Tracking.Eta;
 using MiBus.Application.Tracking.Live;
 using MiBus.Domain;
 using Microsoft.AspNetCore.Authorization;
@@ -15,6 +16,8 @@ public interface ITrackingClient
 {
     Task BusMoved(BusMoved busMoved);
 
+    Task LineBusMoved(LineBusMoved lineBusMoved);
+
     Task BusRemoved(BusRemoved busRemoved);
 }
 
@@ -23,6 +26,7 @@ public sealed class TrackingHub(
     IPositionIngestionService ingestion,
     IPublicLineDirectory publicLines,
     LiveBusOptions liveOptions,
+    EtaOptions etaOptions,
     TimeProvider timeProvider,
     IOptions<JsonHubProtocolOptions> protocolOptions) : Hub<ITrackingClient>
 {
@@ -130,7 +134,7 @@ public sealed class TrackingHub(
         }
 
         var now = timeProvider.GetUtcNow();
-        return [.. read.Value.Select(state => LiveBusMessages.ToBusMoved(state, now, liveOptions.OccupancyStaleAfter))];
+        return [.. read.Value.Select(state => LiveBusMessages.ToBusMoved(state, now, liveOptions.OccupancyStaleAfter, etaOptions.MaxOffRouteM))];
     }
 
     private HashSet<string> LineGroups()

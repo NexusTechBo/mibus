@@ -1,11 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:mibus_core/mibus_core.dart';
 import 'package:mibus_pasajero/src/fares/fares_screen.dart';
 import 'package:mibus_pasajero/src/lines/lines_screen.dart';
 import 'package:mibus_pasajero/src/map/map_config.dart';
-import 'package:mibus_pasajero/src/map/map_screen.dart';
-import 'package:mibus_pasajero/src/poc/poc_screen.dart';
+import 'package:mibus_pasajero/src/home/home_screen.dart';
 
 import '../fakes.dart';
 
@@ -45,22 +43,18 @@ void main() {
     expect(find.text('Perfil'), findsNothing);
   });
 
-  testWidgets('starts on the map with the buses and the attribution', (
-    tester,
-  ) async {
+  testWidgets('starts on the map with the attribution', (tester) async {
     await harness.pumpApp(tester);
 
-    expect(find.byType(MapScreen), findsOneWidget);
+    expect(find.byType(HomeScreen), findsOneWidget);
     expect(
       tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
       0,
     );
-    expect(find.text('Mapa falso · 2 buses'), findsOneWidget);
-    expect(harness.mapView.lastBuses, fixedBuses);
-    expect(harness.mapView.lastConfig!.center, cochabambaCenter);
-    expect(harness.mapView.lastConfig!.styleUrl, mapStyleUrl);
+    expect(harness.mapView.last.config.center, cochabambaCenter);
+    expect(harness.mapView.last.config.styleUrl, mapStyleUrl);
     expect(find.textContaining(openStreetMapAttribution), findsOneWidget);
-    expect(find.text('Prueba del mapa · 2 buses simulados'), findsOneWidget);
+    await harness.unmount(tester);
   });
 
   testWidgets('switches to Líneas and Tarifas and back to the map', (
@@ -71,7 +65,7 @@ void main() {
     await tester.tap(_tab('Líneas'));
     await tester.pumpAndSettle();
     expect(find.byType(LinesScreen), findsOneWidget);
-    expect(find.byType(MapScreen), findsNothing);
+    expect(find.byType(HomeScreen), findsNothing);
 
     await tester.tap(_tab('Tarifas'));
     await tester.pumpAndSettle();
@@ -80,7 +74,7 @@ void main() {
 
     await tester.tap(_tab('Mapa'));
     await tester.pumpAndSettle();
-    expect(find.byType(MapScreen), findsOneWidget);
+    expect(find.byType(HomeScreen), findsOneWidget);
     expect(
       tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
       0,
@@ -101,36 +95,5 @@ void main() {
         reason: label,
       );
     }
-  });
-
-  testWidgets('opens the real time proof of concept on /dev', (tester) async {
-    await harness.pumpApp(tester);
-    await tester.tap(_tab('Líneas'));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.byKey(const ValueKey('open-dev')));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(PocScreen), findsOneWidget);
-    expect(find.text('Línea 105 · Ida'), findsOneWidget);
-    expect(harness.feeds, hasLength(1));
-
-    await tester.tap(find.byType(BackButton));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(LinesScreen), findsOneWidget);
-    expect(harness.feeds.single.disposed, isTrue);
-    await harness.unmount(tester);
-  });
-
-  testWidgets('hides the developer tools when asked', (tester) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildMiBusTheme(MiBusThemeMetrics.passenger),
-        home: const LinesScreen(showDevTools: false),
-      ),
-    );
-
-    expect(find.byKey(const ValueKey('open-dev')), findsNothing);
   });
 }
