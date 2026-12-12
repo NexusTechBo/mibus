@@ -20,8 +20,6 @@ coverage/
 node_modules/
 
 # Entorno y secretos
-.env
-.env.*
 !.env.example
 *.keystore
 *.jks
@@ -37,3 +35,4 @@ key.properties
 # Sistema operativo
 .DS_Store
 Thumbs.db
+config.bat
