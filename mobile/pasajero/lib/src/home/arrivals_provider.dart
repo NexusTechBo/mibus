@@ -147,7 +147,9 @@ bool shouldMoveArrivalsOrigin(SearchOrigin? current, SearchOrigin? next) {
   if (current == null || next == null) return current != next;
   if (current.source != next.source) return true;
   if (current.approximate != next.approximate) return true;
-  if (next.source == OriginSource.picked) return current.point != next.point;
+  if (next.source == OriginSource.picked) {
+    return current.point != next.point || current.label != next.label;
+  }
   return distanceMeters(current.point, next.point) > arrivalsMoveThresholdM;
 }
 
@@ -222,4 +224,27 @@ final class ArrivalsController extends AsyncNotifier<ArrivalsData> {
       return;
     }
   }
+}
+
+api.PublicArrivalDirectionResponse? bestDirection(
+  api.PublicArrivalLineResponse line,
+) {
+  api.PublicArrivalDirectionResponse? best;
+  for (final direction in line.directions) {
+    if (best == null) {
+      best = direction;
+      continue;
+    }
+    final next = direction.nextBus;
+    final bestNext = best.nextBus;
+    if (next != null &&
+        (bestNext == null || next.etaSeconds < bestNext.etaSeconds)) {
+      best = direction;
+    } else if (next == null &&
+        bestNext == null &&
+        direction.distanceToRouteM < best.distanceToRouteM) {
+      best = direction;
+    }
+  }
+  return best;
 }

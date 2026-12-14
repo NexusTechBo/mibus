@@ -71,6 +71,10 @@ abstract interface class PublicRepository {
     Direction direction,
     GeoPoint origin,
   );
+
+  Future<List<api.PublicLiveBusResponse>> lineBuses(String lineId);
+
+  Future<api.PublicFareQuoteResponse> fareQuote(String lineId, GeoPoint from);
 }
 
 final class ApiPublicRepository implements PublicRepository {
@@ -120,6 +124,22 @@ final class ApiPublicRepository implements PublicRepository {
         dir: api.Direction.fromJson(direction.wireName),
         lat: point.lat,
         lng: point.lng,
+      ),
+    );
+  }
+
+  @override
+  Future<List<api.PublicLiveBusResponse>> lineBuses(String lineId) =>
+      _guard(() => _api.public.listPublicLineBuses(id: lineId));
+
+  @override
+  Future<api.PublicFareQuoteResponse> fareQuote(String lineId, GeoPoint from) {
+    final point = roundPoint(from, searchCoordinateDecimals);
+    return _guard(
+      () => _api.public.quotePublicFare(
+        id: lineId,
+        fromLat: point.lat,
+        fromLng: point.lng,
       ),
     );
   }

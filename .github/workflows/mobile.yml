@@ -67,7 +67,7 @@ jobs:
           java-version: '21'
           cache: gradle
 
-      - name: Sin ubicación en segundo plano en los manifests fusionados
+      - name: Permisos de los manifests fusionados
         run: |
           for app in chofer pasajero; do
             (cd "$app" && flutter build apk --config-only)
@@ -82,6 +82,14 @@ jobs:
             if grep -n '<uses-permission[^>]*ACCESS_BACKGROUND_LOCATION' "$merged"; then
               echo "::error::El manifest fusionado de $app declara ACCESS_BACKGROUND_LOCATION"
               exit 1
+            fi
+            if [ "$app" = pasajero ]; then
+              for permission in SCHEDULE_EXACT_ALARM USE_EXACT_ALARM RECEIVE_BOOT_COMPLETED; do
+                if grep -n "<uses-permission[^>]*android.permission.$permission\"" "$merged"; then
+                  echo "::error::El manifest fusionado del pasajero declara $permission"
+                  exit 1
+                fi
+              done
             fi
           done
 
@@ -113,13 +121,17 @@ jobs:
       - run: flutter pub get
       - run: flutter build apk --debug
 
-      - name: Sin ubicación en segundo plano en el manifest fusionado
+      - name: Permisos del manifest fusionado
         run: |
           aapt2="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)aapt2"
           permissions="$("$aapt2" dump permissions build/app/outputs/flutter-apk/app-debug.apk)"
           echo "$permissions"
           if echo "$permissions" | grep -q ACCESS_BACKGROUND_LOCATION; then
             echo "::error::El APK de ${{ matrix.app }} declara ACCESS_BACKGROUND_LOCATION"
+            exit 1
+          fi
+          if [ "${{ matrix.app }}" = pasajero ] && echo "$permissions" | grep -E 'android\.permission\.(SCHEDULE_EXACT_ALARM|USE_EXACT_ALARM|RECEIVE_BOOT_COMPLETED)'; then
+            echo "::error::El APK del pasajero declara alarmas exactas o arranque al encender"
             exit 1
           fi
 

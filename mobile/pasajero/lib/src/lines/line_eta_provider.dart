@@ -63,8 +63,7 @@ final class LineEtaController extends AsyncNotifier<LineEta> {
       timer?.cancel();
       timer = null;
       final active =
-          ref.read(lineOnScreenProvider(key.lineId)) &&
-          ref.read(appVisibleProvider);
+          ref.read(lineWantedProvider(key)) && ref.read(appVisibleProvider);
       if (active) timer = Timer.periodic(refreshEvery, (_) => refresh());
     }
 
@@ -86,7 +85,7 @@ final class LineEtaController extends AsyncNotifier<LineEta> {
       }
       _refreshOnNewRoute(next);
     });
-    ref.listen(lineOnScreenProvider(key.lineId), (_, _) => restartTimer());
+    ref.listen(lineWantedProvider(key), (_, _) => restartTimer());
     ref.listen(appVisibleProvider, (_, _) => restartTimer());
     ref.onDispose(() => timer?.cancel());
     restartTimer();

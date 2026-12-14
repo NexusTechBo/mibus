@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../about/about_screen.dart';
 import '../fares/fares_screen.dart';
 import '../home/home_screen.dart';
 import '../lines/line_detail_screen.dart';
@@ -37,7 +38,10 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: AppRoutes.fares,
-                builder: (context, state) => const FaresScreen(),
+                builder: (context, state) => FaresScreen(
+                  lineId:
+                      state.uri.queryParameters[AppRoutes.fareLineParameter],
+                ),
               ),
             ],
           ),
@@ -51,6 +55,10 @@ final routerProvider = Provider<GoRouter>((ref) {
             state.uri.queryParameters['dir'],
           ),
         ),
+      ),
+      GoRoute(
+        path: AppRoutes.about,
+        builder: (context, state) => const AboutScreen(),
       ),
       GoRoute(
         path: AppRoutes.lineMapPattern,

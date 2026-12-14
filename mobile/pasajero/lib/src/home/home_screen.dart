@@ -6,10 +6,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mibus_core/api.dart' as api;
 import 'package:mibus_core/mibus_core.dart';
 
+import '../alerts/alert_sheet.dart';
+import '../alerts/arrival_alert_store.dart';
 import '../api/public_api.dart';
 import '../app/format.dart';
 import '../app/routes.dart';
 import '../app/widgets.dart';
+import '../favorites/favorites.dart';
 import '../lines/live_line_provider.dart';
 import '../lines/staleness_policy.dart';
 import '../location/geo.dart';
@@ -33,6 +36,9 @@ class HomeScreen extends ConsumerStatefulWidget {
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   final TextEditingController _searchText = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
+  final ValueNotifier<double> _sheetExtent = ValueNotifier(
+    nearbySheetInitialSize,
+  );
   MapFocus? _focus;
   int _focusRevision = 0;
   bool _centeredOnUser = false;
@@ -51,6 +57,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   void dispose() {
     _searchText.dispose();
     _searchFocus.dispose();
+    _sheetExtent.dispose();
     super.dispose();
   }
 
@@ -71,6 +78,46 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   void _pick(GeoPoint point) {
     ref.read(pickedOriginProvider.notifier).pick(point);
+  }
+
+  void _usePlace(PlaceKind kind, GeoPoint point) {
+    ref.read(pickedOriginProvider.notifier).pick(point, label: kind.label);
+    _focusOn(point);
+  }
+
+  Future<void> _editPlace(PlaceKind kind) async {
+    final location = ref.read(passengerLocationProvider);
+    final picked = ref.read(pickedOriginProvider);
+    final saved = ref.read(favoritesProvider).place(kind);
+    final choice = await showModalBottomSheet<_PlaceChoice>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => _PlaceSheet(
+        kind: kind,
+        saved: saved != null,
+        canUseLocation: location is LocationFix,
+        canUsePicked: picked != null && picked.label != kind.label,
+      ),
+    );
+    if (!mounted || choice == null) return;
+    final favorites = ref.read(favoritesProvider.notifier);
+    switch (choice) {
+      case _PlaceChoice.myLocation:
+        final current = ref.read(passengerLocationProvider);
+        if (current is! LocationFix) return;
+        favorites.setPlace(kind, current.point);
+        _usePlace(kind, current.point);
+      case _PlaceChoice.picked:
+        final current = ref.read(pickedOriginProvider);
+        if (current == null) return;
+        favorites.setPlace(kind, current.point);
+        _usePlace(kind, current.point);
+      case _PlaceChoice.remove:
+        favorites.clearPlace(kind);
+        if (ref.read(pickedOriginProvider)?.label == kind.label) {
+          ref.read(pickedOriginProvider.notifier).useMyLocation();
+        }
+    }
   }
 
   void _useMyLocation() {
@@ -122,22 +169,25 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       body: Stack(
         children: [
           Positioned.fill(
-            child: mapView.build(
-              key: const ValueKey('bus-map'),
-              config: widget.config,
-              buses: [
-                if (origin?.source == OriginSource.picked)
-                  MapBus(
-                    id: 'picked-origin',
-                    position: origin!.point,
-                    color: MiBusColors.primary,
-                  ),
-                ..._markers(data),
-              ],
-              userLocation: userPoint,
-              focus: _focus,
-              onLongPress: _pick,
-              onCameraIdle: (center) => _cameraCenter = center,
+            child: Semantics(
+              label: 'Mapa con las líneas cercanas. La lista «Líneas cerca de ti» muestra lo mismo.',
+              child: mapView.build(
+                key: const ValueKey('bus-map'),
+                config: widget.config,
+                buses: [
+                  if (origin?.source == OriginSource.picked)
+                    MapBus(
+                      id: 'picked-origin',
+                      position: origin!.point,
+                      color: MiBusColors.primary,
+                    ),
+                  ..._markers(data),
+                ],
+                userLocation: userPoint,
+                focus: _focus,
+                onLongPress: _pick,
+                onCameraIdle: (center) => _cameraCenter = center,
+              ),
             ),
           ),
           SafeArea(
@@ -146,6 +196,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  _HomeHeader(
+                    onAlerts: () => unawaited(showArrivalAlertSheet(context)),
+                    onAbout: () => unawaited(context.push(AppRoutes.about)),
+                  ),
+                  const SizedBox(height: 8),
                   _SearchField(
                     controller: _searchText,
                     focusNode: _searchFocus,
@@ -172,6 +227,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       ),
                     )
                   else ...[
+                    _QuickChips(
+                      selectedLabel: origin?.source == OriginSource.picked
+                          ? origin?.label
+                          : null,
+                      onPlace: _usePlace,
+                      onEditPlace: (kind) => unawaited(_editPlace(kind)),
+                      onLine: (line) => _openLine(line.id, line.openDirection),
+                    ),
+                    const SizedBox(height: 8),
                     if (location is LocationFix && location.approximate)
                       const NoticeBanner(
                         key: ValueKey('approximate-notice'),
@@ -189,29 +253,52 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           label: const Text('Buscar en esta zona'),
                         ),
                       ),
-                    const SizedBox(height: 4),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: MapAttribution(text: widget.config.attribution),
-                    ),
                   ],
                 ],
               ),
             ),
           ),
+          Positioned.fill(
+            child: LayoutBuilder(
+              builder: (context, constraints) => ValueListenableBuilder<double>(
+                valueListenable: _sheetExtent,
+                builder: (context, extent, child) => Stack(
+                  children: [
+                    Positioned(
+                      left: 8,
+                      bottom:
+                          (search.active ? 0 : extent * constraints.maxHeight) +
+                          6,
+                      child: child!,
+                    ),
+                  ],
+                ),
+                child: MapAttribution(
+                  text: widget.config.attribution,
+                  onTap: () => unawaited(context.push(AppRoutes.about)),
+                ),
+              ),
+            ),
+          ),
           if (!search.active)
-            _NearbySheet(
-              origin: origin,
-              location: location,
-              arrivals: arrivals,
-              data: data,
-              onOpen: _openLine,
-              onRefresh: arrivalsKey == null
-                  ? null
-                  : () => ref
-                        .read(arrivalsProvider(arrivalsKey).notifier)
-                        .refreshNow(),
-              onUseLocation: _useMyLocation,
+            NotificationListener<DraggableScrollableNotification>(
+              onNotification: (notification) {
+                _sheetExtent.value = notification.extent;
+                return false;
+              },
+              child: _NearbySheet(
+                origin: origin,
+                location: location,
+                arrivals: arrivals,
+                data: data,
+                onOpen: _openLine,
+                onRefresh: arrivalsKey == null
+                    ? null
+                    : () => ref
+                          .read(arrivalsProvider(arrivalsKey).notifier)
+                          .refreshNow(),
+                onUseLocation: _useMyLocation,
+              ),
             ),
         ],
       ),
@@ -237,29 +324,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ),
     ];
   }
-}
-
-api.PublicArrivalDirectionResponse? bestDirection(
-  api.PublicArrivalLineResponse line,
-) {
-  api.PublicArrivalDirectionResponse? best;
-  for (final direction in line.directions) {
-    if (best == null) {
-      best = direction;
-      continue;
-    }
-    final next = direction.nextBus;
-    final bestNext = best.nextBus;
-    if (next != null &&
-        (bestNext == null || next.etaSeconds < bestNext.etaSeconds)) {
-      best = direction;
-    } else if (next == null &&
-        bestNext == null &&
-        direction.distanceToRouteM < best.distanceToRouteM) {
-      best = direction;
-    }
-  }
-  return best;
 }
 
 class _SearchField extends StatelessWidget {
@@ -452,7 +516,7 @@ class _NearbySheet extends ConsumerWidget {
     final now = ref.watch(wallClockProvider)();
     return DraggableScrollableSheet(
       key: const ValueKey('nearby-sheet'),
-      initialChildSize: 0.45,
+      initialChildSize: nearbySheetInitialSize,
       minChildSize: 0.2,
       maxChildSize: 0.9,
       builder: (context, scrollController) {
@@ -484,7 +548,7 @@ class _NearbySheet extends ConsumerWidget {
               if (origin case final origin?)
                 Text(
                   origin.source == OriginSource.picked
-                      ? 'Punto elegido'
+                      ? origin.label ?? 'Punto elegido'
                       : 'Tu ubicación',
                   style: textTheme.bodySmall?.copyWith(
                     color: MiBusColors.muted,
@@ -665,64 +729,396 @@ class NearbyLineTile extends StatelessWidget {
         : next == null
         ? (liveAvailable ? 'Sin buses en camino' : null)
         : formatEta(next.etaSeconds);
-    return Material(
-      color: MiBusColors.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: MiBusColors.border),
-      ),
-      child: InkWell(
-        key: ValueKey('nearby-${line.lineId}'),
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            children: [
-              LineBadge(code: line.code, color: lineColor(line.color)),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      line.name,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 15,
+    final occupancy = next == null
+        ? null
+        : Occupancy.tryFromJson(next.occupancy?.toJson());
+    final semantics = [
+      'Línea ${line.code}',
+      line.name,
+      ?eta,
+      ...parts,
+      if (next != null) 'ocupación ${occupancy?.label ?? 'sin dato'}',
+    ].join(', ');
+    return Semantics(
+      button: true,
+      label: semantics,
+      onTap: onTap,
+      excludeSemantics: true,
+      child: Material(
+        color: MiBusColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: MiBusColors.border),
+        ),
+        child: InkWell(
+          key: ValueKey('nearby-${line.lineId}'),
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                LineBadge(code: line.code, color: lineColor(line.color)),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        line.name,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 15,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text.rich(
-                      TextSpan(
-                        children: [
-                          if (eta != null)
-                            TextSpan(
-                              text: '$eta · ',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
-                                color: MiBusColors.ink,
+                      const SizedBox(height: 4),
+                      Text.rich(
+                        TextSpan(
+                          children: [
+                            if (eta != null)
+                              TextSpan(
+                                text: '$eta · ',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  color: MiBusColors.ink,
+                                ),
                               ),
-                            ),
-                          TextSpan(text: parts.join(' · ')),
-                        ],
+                            TextSpan(text: parts.join(' · ')),
+                          ],
+                        ),
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: MiBusColors.muted,
+                        ),
                       ),
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: MiBusColors.muted,
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
+                ),
+                if (next != null) ...[
+                  const SizedBox(width: 8),
+                  OccupancyPill(occupancy: occupancy),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+const double nearbySheetInitialSize = 0.45;
+
+class _HomeHeader extends ConsumerWidget {
+  const _HomeHeader({required this.onAlerts, required this.onAbout});
+
+  final VoidCallback onAlerts;
+
+  final VoidCallback onAbout;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final alert = ref.watch(arrivalAlertProvider);
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Flexible(
+          child: Material(
+            color: MiBusColors.surface,
+            borderRadius: BorderRadius.circular(12),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: Semantics(
+                header: true,
+                child: Text(
+                  'MiBus',
+                  style: TextStyle(
+                    fontFamily: MiBusTypography.titleFontFamily,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 20,
+                  ),
                 ),
               ),
-              if (next != null) ...[
-                const SizedBox(width: 8),
-                OccupancyPill(
-                  occupancy: Occupancy.tryFromJson(next.occupancy?.toJson()),
-                ),
-              ],
-            ],
+            ),
           ),
+        ),
+        const SizedBox(width: 8),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _SquareButton(
+              key: const ValueKey('alerts-button'),
+              tooltip: alert == null
+                  ? 'Avisos de llegada'
+                  : 'Aviso activo: Línea ${alert.lineCode}',
+              onPressed: onAlerts,
+              child: Badge(
+                isLabelVisible: alert != null,
+                backgroundColor: MiBusColors.primary,
+                smallSize: 10,
+                child: Icon(
+                  alert == null
+                      ? Icons.notifications_none
+                      : Icons.notifications_active,
+                  color: alert == null ? MiBusColors.ink : MiBusColors.primary,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            _SquareButton(
+              key: const ValueKey('about-button'),
+              tooltip: 'Acerca de MiBus',
+              onPressed: onAbout,
+              child: const Icon(Icons.info_outline, color: MiBusColors.ink),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _SquareButton extends StatelessWidget {
+  const _SquareButton({
+    super.key,
+    required this.tooltip,
+    required this.onPressed,
+    required this.child,
+  });
+
+  final String tooltip;
+
+  final VoidCallback onPressed;
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: MiBusColors.surface,
+      borderRadius: BorderRadius.circular(12),
+      child: IconButton(
+        tooltip: tooltip,
+        constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+        onPressed: onPressed,
+        icon: child,
+      ),
+    );
+  }
+}
+
+class _QuickChips extends ConsumerWidget {
+  const _QuickChips({
+    required this.selectedLabel,
+    required this.onPlace,
+    required this.onEditPlace,
+    required this.onLine,
+  });
+
+  final String? selectedLabel;
+
+  final void Function(PlaceKind kind, GeoPoint point) onPlace;
+
+  final ValueChanged<PlaceKind> onEditPlace;
+
+  final ValueChanged<FavoriteLine> onLine;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final favorites = ref.watch(favoritesProvider);
+    return SingleChildScrollView(
+      key: const ValueKey('quick-chips'),
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final kind in PlaceKind.values) ...[
+            _QuickChip(
+              key: ValueKey('place-${kind.wireName}'),
+              label: kind.label,
+              icon: kind == PlaceKind.home
+                  ? Icons.home_outlined
+                  : Icons.work_outline,
+              selected: selectedLabel == kind.label,
+              hint: favorites.place(kind) == null
+                  ? 'Guardar ${kind.label}'
+                  : 'Buscar desde ${kind.label}. Mantén presionado para cambiarla',
+              onTap: () {
+                final point = favorites.place(kind);
+                if (point == null) {
+                  onEditPlace(kind);
+                } else {
+                  onPlace(kind, point);
+                }
+              },
+              onLongPress: () => onEditPlace(kind),
+            ),
+            const SizedBox(width: 8),
+          ],
+          for (final line in favorites.lines) ...[
+            _QuickChip(
+              key: ValueKey('favorite-chip-${line.id}'),
+              label: line.code,
+              icon: Icons.star,
+              iconColor: lineColor(line.color),
+              hint: 'Abrir la línea ${line.code}, ${line.name}',
+              onTap: () => onLine(line),
+            ),
+            const SizedBox(width: 8),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _QuickChip extends StatelessWidget {
+  const _QuickChip({
+    super.key,
+    required this.label,
+    required this.icon,
+    required this.hint,
+    required this.onTap,
+    this.onLongPress,
+    this.selected = false,
+    this.iconColor,
+  });
+
+  final String label;
+
+  final IconData icon;
+
+  final String hint;
+
+  final VoidCallback onTap;
+
+  final VoidCallback? onLongPress;
+
+  final bool selected;
+
+  final Color? iconColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final foreground = selected ? Colors.white : MiBusColors.ink;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      hint: hint,
+      onTap: onTap,
+      onLongPress: onLongPress,
+      excludeSemantics: true,
+      child: Material(
+        color: selected ? MiBusColors.primary : MiBusColors.surface,
+        shape: const StadiumBorder(),
+        elevation: 1,
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: onTap,
+          onLongPress: onLongPress,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    icon,
+                    size: 18,
+                    color: selected
+                        ? Colors.white
+                        : iconColor ?? MiBusColors.primary,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                      color: foreground,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+enum _PlaceChoice { myLocation, picked, remove }
+
+class _PlaceSheet extends StatelessWidget {
+  const _PlaceSheet({
+    required this.kind,
+    required this.saved,
+    required this.canUseLocation,
+    required this.canUsePicked,
+  });
+
+  final PlaceKind kind;
+
+  final bool saved;
+
+  final bool canUseLocation;
+
+  final bool canUsePicked;
+
+  @override
+  Widget build(BuildContext context) {
+    void choose(_PlaceChoice choice) => Navigator.of(context).pop(choice);
+    return SafeArea(
+      child: SingleChildScrollView(
+        key: ValueKey('place-sheet-${kind.wireName}'),
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              saved ? 'Cambiar ${kind.label}' : 'Guardar ${kind.label}',
+              style: TextStyle(
+                fontFamily: MiBusTypography.titleFontFamily,
+                fontWeight: FontWeight.w700,
+                fontSize: 20,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Se guarda solo en este celular. Para elegir otro punto, mantén presionado el mapa y vuelve a tocar «${kind.label}».',
+              style: const TextStyle(fontSize: 14, color: MiBusColors.muted),
+            ),
+            const SizedBox(height: 12),
+            ListTile(
+              key: const ValueKey('place-use-location'),
+              enabled: canUseLocation,
+              leading: const Icon(Icons.my_location),
+              title: const Text('Usar mi ubicación'),
+              subtitle: canUseLocation
+                  ? null
+                  : const Text('Activa tu ubicación para usarla'),
+              onTap: () => choose(_PlaceChoice.myLocation),
+            ),
+            if (canUsePicked)
+              ListTile(
+                key: const ValueKey('place-use-picked'),
+                leading: const Icon(Icons.place_outlined),
+                title: const Text('Usar el punto elegido en el mapa'),
+                onTap: () => choose(_PlaceChoice.picked),
+              ),
+            if (saved)
+              ListTile(
+                key: const ValueKey('place-remove'),
+                leading: const Icon(
+                  Icons.delete_outline,
+                  color: MiBusColors.dangerText,
+                ),
+                title: Text('Borrar ${kind.label}'),
+                onTap: () => choose(_PlaceChoice.remove),
+              ),
+          ],
         ),
       ),
     );
