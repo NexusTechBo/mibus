@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mibus_core/api.dart' as api;
 import 'package:mibus_core/mibus_core.dart';
+import 'package:mibus_pasajero/src/about/about_screen.dart';
+import 'package:mibus_pasajero/src/alerts/notification_gateway.dart';
 import 'package:mibus_pasajero/src/api/public_api.dart';
 import 'package:mibus_pasajero/src/app/pasajero_app.dart';
 import 'package:mibus_pasajero/src/location/location_gateway.dart';
@@ -191,6 +193,10 @@ final class FakePublicRepository implements PublicRepository {
   Object? detailError;
   api.LineEtaResponse? eta = etaFixture();
   Object? etaError;
+  List<api.PublicLiveBusResponse> buses = const [];
+  Object? busesError;
+  api.PublicFareQuoteResponse quote = fareQuoteFixture();
+  Object? quoteError;
   final List<String> calls = [];
 
   @override
@@ -227,7 +233,99 @@ final class FakePublicRepository implements PublicRepository {
     return eta!;
   }
 
+  @override
+  Future<List<api.PublicLiveBusResponse>> lineBuses(String lineId) async {
+    calls.add('buses:$lineId');
+    if (busesError case final error?) throw error;
+    return buses;
+  }
+
+  @override
+  Future<api.PublicFareQuoteResponse> fareQuote(
+    String lineId,
+    GeoPoint from,
+  ) async {
+    calls.add('quote:$lineId:${from.lat},${from.lng}');
+    if (quoteError case final error?) throw error;
+    return quote;
+  }
+
   int count(String prefix) => calls.where((c) => c.startsWith(prefix)).length;
+}
+
+final class FakeNotificationGateway implements NotificationGateway {
+  NotificationAccess access = NotificationAccess.granted;
+  int permissionRequests = 0;
+  int settingsOpened = 0;
+  bool failSchedule = false;
+  final List<({int id, String title, String body})> shown = [];
+  final Map<int, ({DateTime at, String title, String body})> scheduled = {};
+  final List<int> cancelled = [];
+
+  set grant(bool value) =>
+      access = value ? NotificationAccess.granted : NotificationAccess.denied;
+
+  @override
+  Future<NotificationAccess> requestPermission() async {
+    permissionRequests++;
+    return access;
+  }
+
+  @override
+  Future<bool> openSettings() async {
+    settingsOpened++;
+    return true;
+  }
+
+  @override
+  Future<bool> isPending(int id) async => scheduled.containsKey(id);
+
+  void deliver(int id) {
+    final entry = scheduled.remove(id);
+    if (entry != null) {
+      shown.add((id: id, title: entry.title, body: entry.body));
+    }
+  }
+
+  @override
+  Future<void> show({
+    required int id,
+    required String title,
+    required String body,
+  }) async {
+    shown.add((id: id, title: title, body: body));
+  }
+
+  @override
+  Future<void> schedule({
+    required int id,
+    required DateTime at,
+    required String title,
+    required String body,
+  }) async {
+    if (failSchedule) throw const NotificationFailure();
+    scheduled[id] = (at: at, title: title, body: body);
+  }
+
+  @override
+  Future<void> cancel(int id) async {
+    cancelled.add(id);
+    scheduled.remove(id);
+  }
+}
+
+final class NotificationFailure implements Exception {
+  const NotificationFailure();
+}
+
+final class FakeUrlOpener {
+  final List<Uri> opened = [];
+  bool result = true;
+
+  Future<bool> call(Uri uri) async {
+    opened.add(uri);
+    return result;
+  }
 }
 
 final class FakeLocationGateway implements LocationGateway {
@@ -331,6 +429,9 @@ api.PublicArrivalsResponse arrivalsFixture({
 
 api.PublicLineDetailResponse lineDetailFixture({
   String outboundRouteId = routeOut,
+  Map<String, Object?>? fares,
+  Map<String, Object?>? scheduledFares,
+  bool inboundFirst = false,
 }) => api.PublicLineDetailResponse.fromJson({
   'id': line105,
   'code': '105',
@@ -338,10 +439,94 @@ api.PublicLineDetailResponse lineDetailFixture({
   'color': '#0E6B55',
   'centralName': 'Central Cochabamba',
   'routes': [
-    _route(outboundRouteId, 'Outbound', 'Cala Cala', 'La Cancha'),
+    if (!inboundFirst)
+      _route(outboundRouteId, 'Outbound', 'Cala Cala', 'La Cancha'),
     _route(routeIn, 'Inbound', 'La Cancha', 'Cala Cala'),
+    if (inboundFirst)
+      _route(outboundRouteId, 'Outbound', 'Cala Cala', 'La Cancha'),
   ],
-  'fares': {'current': null, 'scheduled': null},
+  'fares': {'current': fares, 'scheduled': scheduledFares},
+});
+
+const String zoneCbba = '00000000-0000-0000-0000-00000000c0b1';
+const String zoneQuilla = '00000000-0000-0000-0000-00000000c0b2';
+
+Map<String, Object?> _zone(String id, String name) => {'id': id, 'name': name};
+
+Map<String, Object?> _segment(
+  String from,
+  String to,
+  int general, {
+  int? student,
+  int? senior,
+}) => {
+  'originZone': from == zoneCbba
+      ? _zone(zoneCbba, 'Cochabamba')
+      : _zone(zoneQuilla, 'Quillacollo'),
+  'destinationZone': to == zoneCbba
+      ? _zone(zoneCbba, 'Cochabamba')
+      : _zone(zoneQuilla, 'Quillacollo'),
+  'amounts': {'general': general, 'student': student, 'senior': senior},
+};
+
+Map<String, Object?> fareTableJson({
+  int version = 3,
+  String effectiveFrom = '2026-12-01T04:00:00Z',
+  int general = 300,
+}) => {
+  'version': version,
+  'effectiveFrom': effectiveFrom,
+  'categories': [
+    {
+      'category': 'General',
+      'calculation': 'FixedAmount',
+      'discountPercent': null,
+    },
+    {
+      'category': 'Student',
+      'calculation': 'DiscountPercent',
+      'discountPercent': 50,
+    },
+  ],
+  'segments': [
+    _segment(zoneCbba, zoneCbba, general, student: general ~/ 2),
+    _segment(zoneCbba, zoneQuilla, 400, student: 200),
+    _segment(zoneQuilla, zoneCbba, 400, student: 200),
+    _segment(zoneQuilla, zoneQuilla, 200, student: 100),
+  ],
+};
+
+api.PublicFareQuoteResponse fareQuoteFixture({bool inZone = true}) =>
+    api.PublicFareQuoteResponse.fromJson({
+      'fareVersion': 3,
+      'originZone': inZone ? _zone(zoneCbba, 'Cochabamba') : null,
+      'destinationZone': null,
+      'segment': null,
+      'segments': <Object?>[],
+    });
+
+api.PublicLiveBusResponse liveBusFixture({
+  required String busId,
+  required int progressM,
+  String direction = 'Outbound',
+  String routeId = routeOut,
+  double avgSpeedKmh = 18,
+}) => api.PublicLiveBusResponse.fromJson({
+  'busId': busId,
+  'lineId': line105,
+  'direction': direction,
+  'lat': -17.39,
+  'lng': -66.15,
+  'speedKmh': avgSpeedKmh,
+  'heading': 90,
+  'recordedAt': '2026-12-10T14:00:00Z',
+  'internalNumber': busId.substring(busId.length - 2),
+  'plate': null,
+  'progressM': progressM,
+  'routeLengthM': 6000,
+  'avgSpeedKmh': avgSpeedKmh,
+  'occupancy': null,
+  'routeId': routeId,
 });
 
 Map<String, Object?> _route(
@@ -450,6 +635,8 @@ final class AppHarness {
   final MemoryLocalStore store = MemoryLocalStore()
     ..values[locationAskedKey] = true;
   final TestClock clock = TestClock();
+  final FakeNotificationGateway notifications = FakeNotificationGateway();
+  final FakeUrlOpener urls = FakeUrlOpener();
   late ProviderContainer container;
 
   List<Override> get overrides => [
@@ -461,9 +648,16 @@ final class AppHarness {
     settingsStoreProvider.overrideWithValue(store),
     monotonicClockProvider.overrideWithValue(() => clock.elapsed),
     wallClockProvider.overrideWithValue(() => clock.wall),
+    notificationGatewayProvider.overrideWithValue(notifications),
+    urlOpenerProvider.overrideWithValue(urls.call),
+    appVersionProvider.overrideWith((ref) async => '0.1.0 (1)'),
   ];
 
-  Future<void> pumpApp(WidgetTester tester) async {
+  Future<void> pumpApp(WidgetTester tester, {double textScale = 1}) async {
+    if (textScale != 1) {
+      tester.platformDispatcher.textScaleFactorTestValue = textScale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    }
     await tester.pumpWidget(
       ProviderScope(overrides: overrides, child: const PasajeroApp()),
     );

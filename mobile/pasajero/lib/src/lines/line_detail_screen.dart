@@ -5,12 +5,18 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mibus_core/mibus_core.dart';
 
+import '../alerts/alert_sheet.dart';
+import '../alerts/arrival_alert_monitor.dart';
+import '../alerts/arrival_alert_store.dart';
+import '../alerts/notification_gateway.dart';
 import '../api/public_api.dart';
 import '../app/format.dart';
 import '../app/routes.dart';
 import '../app/widgets.dart';
+import '../favorites/favorites.dart';
 import '../location/location_providers.dart';
 import 'line_detail_provider.dart';
+import 'line_list_tile.dart';
 import 'line_route_provider.dart';
 import 'line_eta_provider.dart';
 import 'live_line_provider.dart';
@@ -36,6 +42,22 @@ class _LineDetailScreenState extends ConsumerState<LineDetailScreen> {
   late Direction _direction = widget.initialDirection;
 
   LineKey get _key => (lineId: widget.lineId, direction: _direction);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref.read(lastViewedLineProvider.notifier).remember(widget.lineId);
+      ref.listenManual(lineDetailProvider(widget.lineId), (_, next) {
+        final line = next.value?.detail;
+        if (line == null) return;
+        ref
+            .read(favoritesProvider.notifier)
+            .refreshLine(favoriteFromDetail(line));
+      }, fireImmediately: true);
+    });
+  }
 
   Future<void> _refresh() async {
     ref.invalidate(lineDetailProvider(widget.lineId));
@@ -142,20 +164,10 @@ class _LineDetailScreenState extends ConsumerState<LineDetailScreen> {
                     const SizedBox(height: 12),
                     ..._arrivals(arrivals),
                     const SizedBox(height: 4),
-                    Tooltip(
-                      message: 'Disponible pronto',
-                      child: OutlinedButton.icon(
-                        key: const ValueKey('notify-me'),
-                        onPressed: null,
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size.fromHeight(52),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
-                        icon: const Icon(Icons.notifications_none),
-                        label: const Text('Avisarme cuando falten 3 min'),
-                      ),
+                    _AlertControls(
+                      lineKey: _key,
+                      data: data,
+                      arrivals: arrivals,
                     ),
                     const SizedBox(height: 20),
                     const _SectionTitle('Recorrido'),
@@ -244,6 +256,122 @@ class _LineDetailScreenState extends ConsumerState<LineDetailScreen> {
         for (final item in arrivals.items) _Spaced(ArrivalCard(item: item)),
       ],
     };
+  }
+}
+
+class _AlertControls extends ConsumerWidget {
+  const _AlertControls({
+    required this.lineKey,
+    required this.data,
+    required this.arrivals,
+  });
+
+  final LineKey lineKey;
+
+  final LineDetailData? data;
+
+  final NextArrivals arrivals;
+
+  Future<void> _start(BuildContext context, WidgetRef ref) async {
+    final detail = data?.detail;
+    if (detail == null) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final minutes = ref.read(arrivalAlertPolicyProvider).thresholdMinutes;
+    final result = await ref
+        .read(arrivalAlertProvider.notifier)
+        .start(
+          lineId: lineKey.lineId,
+          direction: lineKey.direction,
+          lineCode: detail.code,
+          destination: data?.destinationFor(lineKey.direction),
+          current: arrivalCandidates(arrivals),
+        );
+    final text = switch (result) {
+      AlertStartResult.permissionDenied => notificationsOffText,
+      AlertStartResult.channelDisabled => alertChannelOffText,
+      AlertStartResult.replaced =>
+        'Listo. Reemplazamos tu aviso anterior: solo puede haber uno a la vez.',
+      AlertStartResult.started =>
+        'Listo. Te avisaremos cuando falten $minutes min.',
+    };
+    final blocked =
+        result == AlertStartResult.permissionDenied ||
+        result == AlertStartResult.channelDisabled;
+    final gateway = ref.read(notificationGatewayProvider);
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(text),
+        duration: blocked
+            ? const Duration(seconds: 8)
+            : const Duration(seconds: 4),
+        action: blocked
+            ? SnackBarAction(
+                key: const ValueKey('alert-open-settings'),
+                label: 'Abrir ajustes',
+                onPressed: () => unawaited(gateway.openSettings()),
+              )
+            : null,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final active = ref.watch(
+      arrivalAlertProvider.select((alert) => alert?.key == lineKey),
+    );
+    final hasBus = active && ref.watch(arrivalAlertHasBusProvider);
+    final minutes = ref.watch(arrivalAlertPolicyProvider).thresholdMinutes;
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(14),
+    );
+    if (active) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          NoticeBanner(
+            key: const ValueKey('alert-active'),
+            icon: Icons.notifications_active,
+            text:
+                'Te avisaremos cuando el próximo bus esté a $minutes min. '
+                '${alertTrackingText(hasBus: hasBus)}',
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            key: const ValueKey('notify-cancel'),
+            onPressed: () =>
+                unawaited(ref.read(arrivalAlertProvider.notifier).cancel()),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(52),
+              shape: shape,
+            ),
+            icon: const Icon(Icons.notifications_off_outlined),
+            label: const Text('Cancelar aviso'),
+          ),
+        ],
+      );
+    }
+    final enabled = data != null && arrivals.status == ArrivalsStatus.ready;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        OutlinedButton.icon(
+          key: const ValueKey('notify-me'),
+          onPressed: enabled ? () => unawaited(_start(context, ref)) : null,
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size.fromHeight(52),
+            shape: shape,
+          ),
+          icon: const Icon(Icons.notifications_none),
+          label: Text('Avisarme cuando falten $minutes min'),
+        ),
+        const SizedBox(height: 6),
+        const Text(
+          preciseAlertText,
+          style: TextStyle(fontSize: 12, color: MiBusColors.muted),
+        ),
+      ],
+    );
   }
 }
 
@@ -354,7 +482,14 @@ class _Header extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  if (detail != null) ...[
+                    const SizedBox(width: 4),
+                    FavoriteLineButton(
+                      line: favoriteFromDetail(detail),
+                      color: Colors.white,
+                    ),
+                  ],
+                  const SizedBox(width: 4),
                   _HeaderButton(
                     key: const ValueKey('open-line-map'),
                     tooltip: 'Ver en el mapa',
@@ -503,66 +638,78 @@ class ArrivalCard extends StatelessWidget {
       if (item.approximate) 'aprox.',
     ].join(' · ');
     final ink = item.stale ? MiBusColors.muted : MiBusColors.ink;
-    return Container(
-      key: ValueKey('arrival-${item.busId}'),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: item.stale ? MiBusColors.divider : MiBusColors.surface,
-        border: Border.all(color: MiBusColors.border),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 64,
-            child: Column(
-              children: [
-                Text(
-                  minutes,
-                  style: TextStyle(
-                    fontFamily: MiBusTypography.titleFontFamily,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 26,
-                    height: 1,
-                    color: ink,
+    final semantics = [
+      item.etaSeconds <= arrivingSeconds
+          ? 'Llegando'
+          : '${etaMinutes(item.etaSeconds)} min',
+      item.internalNumber == null ? 'Bus' : 'Interno ${item.internalNumber}',
+      details,
+      'ocupación ${item.occupancy?.label ?? 'sin dato'}',
+    ].join(', ');
+    return Semantics(
+      label: semantics,
+      excludeSemantics: true,
+      child: Container(
+        key: ValueKey('arrival-${item.busId}'),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: item.stale ? MiBusColors.divider : MiBusColors.surface,
+          border: Border.all(color: MiBusColors.border),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 64,
+              child: Column(
+                children: [
+                  Text(
+                    minutes,
+                    style: TextStyle(
+                      fontFamily: MiBusTypography.titleFontFamily,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 26,
+                      height: 1,
+                      color: ink,
+                    ),
                   ),
-                ),
-                const Text(
-                  'min',
-                  style: TextStyle(fontSize: 12, color: MiBusColors.muted),
-                ),
-              ],
+                  const Text(
+                    'min',
+                    style: TextStyle(fontSize: 12, color: MiBusColors.muted),
+                  ),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  item.internalNumber == null
-                      ? 'Bus'
-                      : 'Interno ${item.internalNumber}',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 15,
-                    color: ink,
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.internalNumber == null
+                        ? 'Bus'
+                        : 'Interno ${item.internalNumber}',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 15,
+                      color: ink,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  details,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: MiBusColors.muted,
+                  const SizedBox(height: 4),
+                  Text(
+                    details,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: MiBusColors.muted,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          const SizedBox(width: 8),
-          OccupancyPill(occupancy: item.occupancy, muted: item.stale),
-        ],
+            const SizedBox(width: 8),
+            OccupancyPill(occupancy: item.occupancy, muted: item.stale),
+          ],
+        ),
       ),
     );
   }

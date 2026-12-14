@@ -1,3 +1,5 @@
+import 'package:mibus_core/mibus_core.dart';
+
 String formatDistance(int meters) {
   final rounded = meters < 100 ? meters : (meters / 10).round() * 10;
   if (rounded < 1000) return '$rounded m';
@@ -25,4 +27,24 @@ String formatAgo(Duration age) {
   if (hours < 24) return 'hace $hours h';
   final days = age.inDays;
   return days == 1 ? 'hace 1 día' : 'hace $days días';
+}
+
+const List<String> _spanishMonths = [
+  'enero',
+  'febrero',
+  'marzo',
+  'abril',
+  'mayo',
+  'junio',
+  'julio',
+  'agosto',
+  'septiembre',
+  'octubre',
+  'noviembre',
+  'diciembre',
+];
+
+String formatLaPazDate(DateTime instant) {
+  final local = toLaPazWallClock(instant);
+  return '${local.day} de ${_spanishMonths[local.month - 1]} de ${local.year}';
 }

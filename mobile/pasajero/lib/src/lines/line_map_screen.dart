@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mibus_core/mibus_core.dart';
 
 import '../app/format.dart';
+import '../app/routes.dart';
 import '../app/widgets.dart';
 import '../location/geo.dart';
 import '../location/location_providers.dart';
@@ -130,9 +134,14 @@ class LineMapScreen extends ConsumerWidget {
             ),
           ),
           Positioned(
-            left: 0,
-            bottom: 0,
-            child: SafeArea(child: MapAttribution(text: config.attribution)),
+            left: 8,
+            bottom: 6,
+            child: SafeArea(
+              child: MapAttribution(
+                text: config.attribution,
+                onTap: () => unawaited(context.push(AppRoutes.about)),
+              ),
+            ),
           ),
         ],
       ),

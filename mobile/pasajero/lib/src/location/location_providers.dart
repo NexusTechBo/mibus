@@ -156,6 +156,7 @@ final class SearchOrigin {
     required this.point,
     required this.source,
     this.approximate = false,
+    this.label,
   });
 
   final GeoPoint point;
@@ -164,27 +165,33 @@ final class SearchOrigin {
 
   final bool approximate;
 
+  final String? label;
+
   @override
   bool operator ==(Object other) =>
       other is SearchOrigin &&
       other.point == point &&
       other.source == source &&
-      other.approximate == approximate;
+      other.approximate == approximate &&
+      other.label == label;
 
   @override
-  int get hashCode => Object.hash(point, source, approximate);
+  int get hashCode => Object.hash(point, source, approximate, label);
 }
 
+typedef PickedOrigin = ({GeoPoint point, String? label});
+
 final pickedOriginProvider =
-    NotifierProvider<PickedOriginController, GeoPoint?>(
+    NotifierProvider<PickedOriginController, PickedOrigin?>(
       PickedOriginController.new,
     );
 
-final class PickedOriginController extends Notifier<GeoPoint?> {
+final class PickedOriginController extends Notifier<PickedOrigin?> {
   @override
-  GeoPoint? build() => null;
+  PickedOrigin? build() => null;
 
-  void pick(GeoPoint point) => state = point;
+  void pick(GeoPoint point, {String? label}) =>
+      state = (point: point, label: label);
 
   void useMyLocation() => state = null;
 }
@@ -192,7 +199,11 @@ final class PickedOriginController extends Notifier<GeoPoint?> {
 final searchOriginProvider = Provider<SearchOrigin?>((ref) {
   final picked = ref.watch(pickedOriginProvider);
   if (picked != null) {
-    return SearchOrigin(point: picked, source: OriginSource.picked);
+    return SearchOrigin(
+      point: picked.point,
+      source: OriginSource.picked,
+      label: picked.label,
+    );
   }
   return switch (ref.watch(passengerLocationProvider)) {
     LocationFix(:final point, :final approximate) => SearchOrigin(

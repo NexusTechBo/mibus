@@ -53,6 +53,14 @@ final class SearchRepository implements PublicRepository {
     Direction direction,
     GeoPoint origin,
   ) => throw UnimplementedError();
+
+  @override
+  Future<List<api.PublicLiveBusResponse>> lineBuses(String lineId) =>
+      throw UnimplementedError();
+
+  @override
+  Future<api.PublicFareQuoteResponse> fareQuote(String lineId, GeoPoint from) =>
+      throw UnimplementedError();
 }
 
 void main() {

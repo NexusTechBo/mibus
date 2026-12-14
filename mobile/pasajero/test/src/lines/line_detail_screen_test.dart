@@ -51,7 +51,7 @@ void main() {
     final notify = tester.widget<ButtonStyleButton>(
       find.byKey(const ValueKey('notify-me')),
     );
-    expect(notify.onPressed, isNull);
+    expect(notify.onPressed, isNotNull);
     await harness.unmount(tester);
   });
 

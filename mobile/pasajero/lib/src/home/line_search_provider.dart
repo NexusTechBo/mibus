@@ -26,10 +26,14 @@ final class LineSearchState {
   bool get active => query.trim().isNotEmpty;
 }
 
-final lineSearchProvider =
-    NotifierProvider.autoDispose<LineSearchController, LineSearchState>(
-      LineSearchController.new,
+enum LineSearchScope { home, lines, fares }
+
+final scopedLineSearchProvider = NotifierProvider.autoDispose
+    .family<LineSearchController, LineSearchState, LineSearchScope>(
+      (_) => LineSearchController(),
     );
+
+final lineSearchProvider = scopedLineSearchProvider(LineSearchScope.home);
 
 final class LineSearchController extends Notifier<LineSearchState> {
   static const Duration debounce = Duration(milliseconds: 300);

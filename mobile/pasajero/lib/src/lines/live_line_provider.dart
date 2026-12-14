@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mibus_core/mibus_core.dart';
 
+import '../alerts/arrival_alert_store.dart';
 import '../api/public_api.dart';
 import '../app/activity.dart';
 import '../app/routes.dart';
@@ -66,8 +67,14 @@ final stalenessPolicyProvider = Provider<StalenessPolicy>(
   (ref) => const StalenessPolicy(),
 );
 
-final lineOnScreenProvider = Provider.family<bool, String>(
+final lineOnScreenProvider = Provider.autoDispose.family<bool, String>(
   (ref, lineId) => AppRoutes.showsLine(ref.watch(currentPathProvider), lineId),
+);
+
+final lineWantedProvider = Provider.autoDispose.family<bool, LineKey>(
+  (ref, key) =>
+      ref.watch(lineOnScreenProvider(key.lineId)) ||
+      ref.watch(arrivalAlertProvider.select((alert) => alert?.key == key)),
 );
 
 final liveLineProvider = NotifierProvider.autoDispose
@@ -183,8 +190,8 @@ final class LiveLineController extends Notifier<LiveLineView> {
     }
 
     ref.listen(
-      lineOnScreenProvider(key.lineId),
-      (_, onScreen) => setJoined(onScreen),
+      lineWantedProvider(key),
+      (_, wanted) => setJoined(wanted),
       fireImmediately: true,
     );
     ref.listen(appVisibleProvider, (_, visible) {
