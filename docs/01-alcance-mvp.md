@@ -67,6 +67,7 @@ Reglas decididas (Hito 3):
 | Bus / interno / placa | `Bus` / `InternalNumber` / `Plate` |
 | Propietario | `Owner` |
 | Chofer | `Driver` |
+| Aviso de llegada ("Avisarme cuando falten 3 min") | `ArrivalAlert` |
 | Turno | `Shift` |
 | Vuelta | `Trip` |
 | Ocupación | `Occupancy` (`Empty`, `Seats`, `Full`) |
