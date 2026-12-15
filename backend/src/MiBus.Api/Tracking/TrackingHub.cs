@@ -25,6 +25,7 @@ public sealed class TrackingHub(
     ILiveBusStore liveBusStore,
     IPositionIngestionService ingestion,
     IPublicLineDirectory publicLines,
+    TenantLineSnapshot tenantLines,
     LiveBusOptions liveOptions,
     EtaOptions etaOptions,
     TimeProvider timeProvider,
@@ -51,6 +52,10 @@ public sealed class TrackingHub(
     private const string LineGroupsKey = "mibus.lineGroups";
 
     private const string FailedJoinsKey = "mibus.failedJoins";
+
+    private const string TenantGroupKey = "mibus.tenantGroup";
+
+    private const string TenantLineGroupsKey = "mibus.tenantLineGroups";
 
     public async Task<IReadOnlyList<BusMoved>> JoinLine(Guid lineId, Direction direction)
     {
@@ -93,13 +98,46 @@ public sealed class TrackingHub(
     public async Task<IReadOnlyList<BusMoved>> JoinTenant()
     {
         var tenantId = TenantOfCaller();
+        await LeaveTenantLineGroupsAsync();
         await Groups.AddToGroupAsync(Context.ConnectionId, TrackingGroups.Tenant(tenantId), Context.ConnectionAborted);
+        Context.Items[TenantGroupKey] = true;
         return Snapshot(await liveBusStore.GetTenantAsync(tenantId, Context.ConnectionAborted));
     }
 
     [Authorize(Policy = AuthPolicies.TenantStaff)]
-    public Task LeaveTenant() =>
-        Groups.RemoveFromGroupAsync(Context.ConnectionId, TrackingGroups.Tenant(TenantOfCaller()), Context.ConnectionAborted);
+    public async Task LeaveTenant()
+    {
+        Context.Items.Remove(TenantGroupKey);
+        await Groups.RemoveFromGroupAsync(Context.ConnectionId, TrackingGroups.Tenant(TenantOfCaller()), Context.ConnectionAborted);
+    }
+
+    [Authorize(Policy = AuthPolicies.TenantStaff)]
+    public async Task<IReadOnlyList<BusMoved>> JoinTenantLine(Guid lineId)
+    {
+        var tenantId = TenantOfCaller();
+        if (!await tenantLines.BelongsToTenantAsync(tenantId, lineId, Context.ConnectionAborted))
+        {
+            throw new HubException($"{LineNotFoundPrefix}La línea no existe o no es de su central.");
+        }
+
+        if (Context.Items.Remove(TenantGroupKey))
+        {
+            await Groups.RemoveFromGroupAsync(Context.ConnectionId, TrackingGroups.Tenant(tenantId), Context.ConnectionAborted);
+        }
+
+        var group = TrackingGroups.TenantLine(tenantId, lineId);
+        await Groups.AddToGroupAsync(Context.ConnectionId, group, Context.ConnectionAborted);
+        TenantLineGroups().Add(group);
+        return Snapshot(await tenantLines.ReadAsync(tenantId, lineId, Context.ConnectionAborted));
+    }
+
+    [Authorize(Policy = AuthPolicies.TenantStaff)]
+    public Task LeaveTenantLine(Guid lineId)
+    {
+        var group = TrackingGroups.TenantLine(TenantOfCaller(), lineId);
+        TenantLineGroups().Remove(group);
+        return Groups.RemoveFromGroupAsync(Context.ConnectionId, group, Context.ConnectionAborted);
+    }
 
     [Authorize(Policy = DriverClaims.DriverPolicy)]
     public async Task<PositionBatchResult> SendPositions(JsonElement batch)
@@ -137,16 +175,31 @@ public sealed class TrackingHub(
         return [.. read.Value.Select(state => LiveBusMessages.ToBusMoved(state, now, liveOptions.OccupancyStaleAfter, etaOptions.MaxOffRouteM))];
     }
 
-    private HashSet<string> LineGroups()
+    private HashSet<string> LineGroups() => GroupSet(LineGroupsKey);
+
+    private HashSet<string> TenantLineGroups() => GroupSet(TenantLineGroupsKey);
+
+    private HashSet<string> GroupSet(string key)
     {
-        if (Context.Items.TryGetValue(LineGroupsKey, out var value) && value is HashSet<string> groups)
+        if (Context.Items.TryGetValue(key, out var value) && value is HashSet<string> groups)
         {
             return groups;
         }
 
         var created = new HashSet<string>(StringComparer.Ordinal);
-        Context.Items[LineGroupsKey] = created;
+        Context.Items[key] = created;
         return created;
+    }
+
+    private async Task LeaveTenantLineGroupsAsync()
+    {
+        var groups = TenantLineGroups();
+        foreach (var group in groups)
+        {
+            await Groups.RemoveFromGroupAsync(Context.ConnectionId, group, Context.ConnectionAborted);
+        }
+
+        groups.Clear();
     }
 
     private Guid TenantOfCaller() =>

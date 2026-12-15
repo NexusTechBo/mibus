@@ -15,7 +15,9 @@ internal sealed partial class SignalRLiveBusNotifier(
         var toTenant = BroadcastAsync(
             nameof(ITrackingClient.BusMoved),
             busMoved.BusId,
-            () => hubContext.Clients.Group(TrackingGroups.Tenant(tenantId)).BusMoved(busMoved));
+            () => hubContext.Clients
+                .Groups(TrackingGroups.Tenant(tenantId), TrackingGroups.TenantLine(tenantId, busMoved.LineId))
+                .BusMoved(busMoved));
         if (!lineThrottle.ShouldSendToLine(busMoved))
         {
             return toTenant;
@@ -37,7 +39,10 @@ internal sealed partial class SignalRLiveBusNotifier(
             nameof(ITrackingClient.BusRemoved),
             busRemoved.BusId,
             () => hubContext.Clients
-                .Groups(TrackingGroups.Line(busRemoved.LineId, busRemoved.Direction), TrackingGroups.Tenant(tenantId))
+                .Groups(
+                    TrackingGroups.Line(busRemoved.LineId, busRemoved.Direction),
+                    TrackingGroups.Tenant(tenantId),
+                    TrackingGroups.TenantLine(tenantId, busRemoved.LineId))
                 .BusRemoved(busRemoved));
     }
 

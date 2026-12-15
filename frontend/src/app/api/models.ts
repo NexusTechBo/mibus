@@ -131,6 +131,7 @@ export type { ShiftOccupancyResponse } from './models/shift-occupancy-response';
 export type { ShiftPeriod } from './models/shift-period';
 export type { ShiftStatus } from './models/shift-status';
 export type { ShiftSummaryResponse } from './models/shift-summary-response';
+export type { ShiftTrackResponse } from './models/shift-track-response';
 export type { ShiftTripResponse } from './models/shift-trip-response';
 export type { StartDriverShiftRequest } from './models/start-driver-shift-request';
 export type { StartShiftRequest } from './models/start-shift-request';

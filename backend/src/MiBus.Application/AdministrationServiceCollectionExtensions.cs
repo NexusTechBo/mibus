@@ -1,3 +1,4 @@
+using FluentValidation;
 using MiBus.Application.Fares;
 using MiBus.Application.Fleet;
 using MiBus.Application.Identity.Users;
@@ -29,6 +30,8 @@ public static class AdministrationServiceCollectionExtensions
         services.AddScoped<ShiftStarter>();
         services.AddScoped<ShiftClosures>();
         services.AddScoped<ShiftAdministrationService>();
+        services.TryAddSingleton<IValidator<ShiftTrackQuery>, ShiftTrackQueryValidator>();
+        services.AddScoped<ShiftTrackService>();
         services.AddScoped<DriverShiftService>();
         return services;
     }

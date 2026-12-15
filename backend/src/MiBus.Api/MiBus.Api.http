@@ -1,6 +1,7 @@
 @baseUrl = http://localhost:5080
 @driverToken = salida-de-dev-driver-token--ci-7000001
 @shiftId = 00000000-0000-0000-0000-000000000000
+@tripId = 00000000-0000-0000-0000-000000000000
 
 ### Estado de salud (liveness, sin dependencias)
 GET {{baseUrl}}/health
@@ -158,6 +159,12 @@ GET {{baseUrl}}/admin/shifts?status=Active
 
 ### Panel: detalle de un turno con sus vueltas
 GET {{baseUrl}}/admin/shifts/{{shiftId}}
+
+### Panel: rastro grabado del turno (simplifyM 0-50 m, por defecto 5)
+GET {{baseUrl}}/admin/shifts/{{shiftId}}/track?simplifyM=5
+
+### Panel: rastro de una vuelta desde una fecha (404 si la vuelta no es del turno)
+GET {{baseUrl}}/admin/shifts/{{shiftId}}/track?tripId={{tripId}}&since=2026-12-15T12:00:00Z&simplifyM=0
 
 ### Panel: abrir un turno por un chofer (se audita como shift.created_by_central)
 POST {{baseUrl}}/admin/shifts

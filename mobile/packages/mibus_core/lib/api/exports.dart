@@ -150,6 +150,7 @@ export 'shifts/models/paged_result_of_shift_summary_response.dart';
 export 'shifts/models/shift_detail_response.dart';
 export 'shifts/models/shift_driver_response.dart';
 export 'shifts/models/shift_summary_response.dart';
+export 'shifts/models/shift_track_response.dart';
 export 'shifts/models/shift_trip_response.dart';
 export 'shifts/models/start_shift_request.dart';
 export 'shifts/shifts_client.dart';

@@ -97,8 +97,11 @@ internal static class TrackingServiceCollectionExtensions
         services.AddSingleton<LiveLineCache>();
         services.AddSingleton<ArrivalEstimator>();
         services.AddScoped<AdminLiveService>();
+        services.AddSingleton<ITenantLineReader, TenantLineReader>();
+        services.AddSingleton<TenantLineSnapshot>();
         services.AddPositionHistoryWriter();
         services.AddPositionHistoryStatusPublisher();
+        services.AddPositionHistoryQueries();
         services.AddSingleton<IShiftStatusReader, ShiftStatusReader>();
         services.AddLiveEventSubscriber();
 

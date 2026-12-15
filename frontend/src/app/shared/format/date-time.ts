@@ -23,6 +23,13 @@ const dateFormatter = new Intl.DateTimeFormat(DISPLAY_LOCALE, {
   year: 'numeric',
 });
 
+const longDateFormatter = new Intl.DateTimeFormat(DISPLAY_LOCALE, {
+  timeZone: DISPLAY_TIME_ZONE,
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+});
+
 export type LaPazFormat = 'date' | 'time' | 'datetime';
 
 function toDate(value: string | Date | null | undefined): Date | null {
@@ -54,4 +61,13 @@ export function formatLaPaz(
     case 'datetime':
       return `${dateFormatter.format(date)} ${timeFormatter.format(date)}`;
   }
+}
+
+export function formatLongDateLaPaz(value: string | Date | null | undefined): string {
+  const date = toDate(value);
+  if (!date) {
+    return '—';
+  }
+  const text = longDateFormatter.format(date).replace(',', '');
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }

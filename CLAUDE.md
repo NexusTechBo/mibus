@@ -109,7 +109,6 @@ dotnet run --project backend/tools/MiBus.LoadSim -c Release -- --tokens tokens-c
 # Consumo del pasajero: N conexiones anónimas que siguen una línea (JoinLine) y miden bytes y mensajes del WebSocket; con --tokens además mueve buses (seed-load: la línea C01 es 00000000-0000-0000-00ca-000000000001)
 dotnet run --project backend/tools/MiBus.LoadSim -c Release -- --tokens tokens-carga.txt --buses 15 --offline-every 0 --duration 3m --listen 00000000-0000-0000-00ca-000000000001 --listen-dir Outbound --listeners 5
 # Pruebas de campo: --profile y --dart-define=MIBUS_API_URL=https://<túnel>.trycloudflare.com
-# Panel de prueba del tiempo real: http://localhost:4200/dev/tracking
 
 # Contratos: tras cambiar un endpoint (Git Bash en Windows). backend/openapi/v1.json se genera en cada build y se commitea
 bash scripts/generate-clients.sh                      # regenera v1.json y los clientes de Angular y Dart; la CI usa --require-all
