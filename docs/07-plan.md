@@ -36,7 +36,7 @@ Avanzar un hito por vez. Cada hito termina con pruebas pasando y `docs/` actuali
 > **Pendientes que pasan a otros hitos:** Hito 6: throttling de `BusMoved` por línea, MessagePack y ETA local en la app con `passengerProgressM`. Hito 9: un solo Worker desplegado (si se escala, lock para las tareas de mantenimiento), alarmas sobre `mibus.positions.*` (`dropped`, `rejected`, profundidad del canal) y `positions-writer`, crear `mibus_public` y los demás roles en RDS antes de migrar, y repetir la carga en la infraestructura real. Hito 8: alertas sobre `off_route_m` y la falta de posiciones (los datos ya quedan en `positions`).
 - Turnos y vueltas; recepción de posiciones (incluido envío en lote); proyección sobre la ruta.
 - Estado vivo en Redis; difusión por grupos; historial en lote (en la API) y tareas de mantenimiento en el Worker.
-- Desde la PoC: `ILiveBusStore` en memoria → Redis (con expiración de buses que dejan de reportar); `SendPositions` rechaza sin turno activo; bus y sentido salen del turno, no de los claims; reemplazar `PocDevice` por JWT (Hito 2) y quitar `/poc/*` (`/dev/tracking` sigue como herramienta de desarrollo hasta el Hito 7).
+- Desde la PoC: `ILiveBusStore` en memoria → Redis (con expiración de buses que dejan de reportar); `SendPositions` rechaza sin turno activo; bus y sentido salen del turno, no de los claims; reemplazar `PocDevice` por JWT (Hito 2) y quitar `/poc/*` (`/dev/tracking` siguió como herramienta de desarrollo hasta el Hito 7b, que la reemplazó por Monitoreo).
 - ETA, bus delante/detrás, ocupación.
 
 ## Hito 5 · App del chofer ✅
