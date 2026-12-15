@@ -1,0 +1,100 @@
+<a
+  href="#contenido"
+  class="sr-only z-50 rounded-button bg-surface px-4 py-2 font-semibold text-primary focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
+  >Saltar al contenido</a
+>
+
+<div class="flex min-h-dvh">
+  <header
+    class="fixed inset-x-0 top-0 z-30 flex h-14 items-center gap-3 bg-ink px-3 text-white lg:hidden"
+  >
+    <button
+      #menuButton
+      type="button"
+      class="flex size-11 items-center justify-center rounded-button hover:bg-sidebar-card"
+      aria-controls="menu-lateral"
+      [attr.aria-expanded]="menuOpen()"
+      (click)="toggleMenu()"
+    >
+      <app-icon [name]="menuOpen() ? 'close' : 'menu'" [size]="22" />
+      <span class="sr-only">{{ menuOpen() ? 'Cerrar menú' : 'Abrir menú' }}</span>
+    </button>
+    <span class="font-display text-lg font-bold">
+      MiBus <span class="font-medium text-sidebar-muted">{{ areaLabel() }}</span>
+    </span>
+  </header>
+
+  @if (menuOpen() && !isDesktop()) {
+    <button
+      type="button"
+      class="fixed inset-x-0 top-14 bottom-0 z-30 bg-ink/50 lg:hidden"
+      tabindex="-1"
+      aria-hidden="true"
+      (click)="closeMenu()"
+    ></button>
+  }
+
+  <aside
+    id="menu-lateral"
+    aria-label="Menú principal"
+    class="fixed top-14 bottom-0 left-0 z-40 flex w-64 flex-col gap-5 overflow-y-auto bg-ink px-3.5 py-5 text-sidebar-text transition-transform lg:sticky lg:top-0 lg:bottom-auto lg:h-dvh lg:translate-x-0"
+    [class.-translate-x-full]="sidebarHidden()"
+    [attr.inert]="sidebarHidden() ? '' : null"
+  >
+    <div class="px-2 font-display text-xl font-bold text-white">
+      MiBus <span class="font-medium text-sidebar-muted">{{ areaLabel() }}</span>
+    </div>
+
+    @if (session.isTenantStaff()) {
+      <app-line-selector />
+    }
+
+    <nav aria-label="Secciones">
+      <ul class="flex flex-col gap-0.5">
+        @for (section of sections(); track section.path) {
+          <li>
+            <a
+              [routerLink]="['/', section.path]"
+              routerLinkActive="bg-sidebar-active font-semibold text-white"
+              ariaCurrentWhenActive="page"
+              class="flex h-11 items-center gap-2.5 rounded-control px-3 text-sm text-sidebar-link hover:bg-sidebar-card hover:text-white"
+            >
+              <app-icon [name]="section.icon" />
+              {{ section.label }}
+            </a>
+          </li>
+        }
+      </ul>
+    </nav>
+
+    <div class="grow"></div>
+
+    <app-user-menu (navigated)="closeMenu()" />
+  </aside>
+
+  <main
+    id="contenido"
+    tabindex="-1"
+    class="min-w-0 grow px-4 pt-20 pb-8 outline-none sm:px-7 lg:pt-6"
+  >
+    @switch (session.renewalIssue()) {
+      @case ('retrying') {
+        <div class="alert-warning mb-4" role="status">
+          No se pudo renovar la sesión. Reintentando…
+        </div>
+      }
+      @case ('failed') {
+        <div class="alert-danger mb-4 flex flex-wrap items-center gap-3" role="alert">
+          <span class="grow">
+            No se pudo renovar la sesión. Revise su conexión; si no se renueva, tendrá que volver a
+            iniciar sesión.
+          </span>
+          <button type="button" class="btn btn-secondary" (click)="session.retryRenewal()">
+            Reintentar
+          </button>
+        </div>
+      }
+    }
+    <router-outlet />
+  </main>
+</div>
