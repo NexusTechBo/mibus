@@ -391,11 +391,18 @@
           "Auth"
         ],
         "summary": "Renueva la sesión del panel",
-        "description": "Usa la cookie de renovación, la rota y deja cookies nuevas. Si no es válida, borra las cookies. Si otra solicitud acaba de renovar la misma sesión responde 409 refresh-conflict sin cerrar la sesión: el cliente debe reintentar con las cookies que ya recibió.",
+        "description": "Usa la cookie de renovación, la rota, deja cookies nuevas y devuelve el vencimiento del nuevo token de acceso (sessionExpiresAt) y los segundos que le faltan según el reloj del servidor (sessionExpiresInSeconds). Si no es válida, borra las cookies. Si otra solicitud acaba de renovar la misma sesión responde 409 refresh-conflict sin cerrar la sesión: el cliente debe reintentar con las cookies que ya recibió.",
         "operationId": "RefreshSession",
         "responses": {
-          "204": {
-            "description": "No Content"
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshResponse"
+                }
+              }
+            }
           },
           "401": {
             "description": "Unauthorized",
@@ -7944,7 +7951,9 @@
           "email",
           "fullName",
           "role",
-          "tenant"
+          "tenant",
+          "sessionExpiresAt",
+          "sessionExpiresInSeconds"
         ],
         "type": "object",
         "properties": {
@@ -7972,6 +7981,14 @@
                 ]
               }
             ]
+          },
+          "sessionExpiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sessionExpiresInSeconds": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -9295,6 +9312,23 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "RefreshResponse": {
+        "required": [
+          "sessionExpiresAt",
+          "sessionExpiresInSeconds"
+        ],
+        "type": "object",
+        "properties": {
+          "sessionExpiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sessionExpiresInSeconds": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

@@ -88,6 +88,7 @@ public sealed class TotpTests(PostgresFixture database)
         Assert.Equal(10, body.RecoveryCodes.Count);
         Assert.All(body.RecoveryCodes, code => Assert.Matches("^[A-Z2-7]{10}$", code));
         Assert.Equal(user.Id, body.Me.Id);
+        SessionExpiry.AssertMatchesAccessToken(body.Me.SessionExpiresAt, body.Me.SessionExpiresInSeconds, api.Clock.Now);
         Assert.NotNull(cookies["__Host-mibus_at"]);
         Assert.NotNull(cookies["__Secure-mibus_rt"]);
         Assert.Equal(1, await database.CountAuditAsync(AuthAuditActions.UserMfaEnrolled, user.Id, _ct));

@@ -71,7 +71,7 @@ public sealed class AuthSecurityTests(PostgresFixture database)
         Assert.Equal(HttpStatusCode.Forbidden, refresh.StatusCode);
         Assert.Equal("origin-not-allowed", await refresh.ProblemTypeAsync(_ct));
         Assert.Equal(HttpStatusCode.Forbidden, change.StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, allowed.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
     }
 
     [Fact]

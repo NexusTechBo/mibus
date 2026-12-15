@@ -20,6 +20,18 @@
 | `border-input` | `#CBD3CF` | Bordes de inputs y botones secundarios |
 | `user-location` | `#2563EB` | Punto de ubicación del pasajero |
 
+## Menú lateral del panel (tomado de los diseños `Admin*.dc.html`)
+| Token (Tailwind) | Valor | Uso |
+|---|---|---|
+| `sidebar-text` | `#E6ECE9` | Texto general sobre `ink` |
+| `sidebar-muted` | `#8FA39B` | Texto secundario ("Central", "Línea") |
+| `sidebar-link` | `#C4D0CB` | Enlaces inactivos |
+| `sidebar-card` | `#17241F` | Selector de línea, hover |
+| `sidebar-border` | `#2A3833` | Borde del selector de línea |
+| `sidebar-active` | `#1F3A31` | Sección activa |
+
+En el panel los tokens están en el `@theme` de `frontend/src/styles.css` (`bg-primary`, `text-muted`, `border-border-input`, `rounded-card`…).
+
 ## Ocupación (siempre con texto, nunca solo color)
 | Nivel | Fondo | Texto | Acento |
 |---|---|---|---|

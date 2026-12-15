@@ -25,6 +25,7 @@ import { MeResponse } from '../models/me-response';
 import { MfaConfirmResponse } from '../models/mfa-confirm-response';
 import { MfaSetupResponse } from '../models/mfa-setup-response';
 import { RecoveryCodesResponse } from '../models/recovery-codes-response';
+import { RefreshResponse } from '../models/refresh-response';
 import { refreshSession } from '../fn/auth/refresh-session';
 import { RefreshSession$Params } from '../fn/auth/refresh-session';
 import { regenerateRecoveryCodes } from '../fn/auth/regenerate-recovery-codes';
@@ -223,14 +224,14 @@ export class AuthService extends BaseService {
   /**
    * Renueva la sesión del panel.
    *
-   * Usa la cookie de renovación, la rota y deja cookies nuevas. Si no es válida, borra las cookies. Si otra solicitud acaba de renovar la misma sesión responde 409 refresh-conflict sin cerrar la sesión: el cliente debe reintentar con las cookies que ya recibió.
+   * Usa la cookie de renovación, la rota, deja cookies nuevas y devuelve el vencimiento del nuevo token de acceso (sessionExpiresAt) y los segundos que le faltan según el reloj del servidor (sessionExpiresInSeconds). Si no es válida, borra las cookies. Si otra solicitud acaba de renovar la misma sesión responde 409 refresh-conflict sin cerrar la sesión: el cliente debe reintentar con las cookies que ya recibió.
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
    * To access only the response body, use `refreshSession()` instead.
    *
    * This method doesn't expect any request body.
    */
-  refreshSession$Response(params?: RefreshSession$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+  refreshSession$Response(params?: RefreshSession$Params, context?: HttpContext): Observable<StrictHttpResponse<RefreshResponse>> {
     const obs = refreshSession(this.http, this.rootUrl, params, context);
     return obs;
   }
@@ -238,17 +239,17 @@ export class AuthService extends BaseService {
   /**
    * Renueva la sesión del panel.
    *
-   * Usa la cookie de renovación, la rota y deja cookies nuevas. Si no es válida, borra las cookies. Si otra solicitud acaba de renovar la misma sesión responde 409 refresh-conflict sin cerrar la sesión: el cliente debe reintentar con las cookies que ya recibió.
+   * Usa la cookie de renovación, la rota, deja cookies nuevas y devuelve el vencimiento del nuevo token de acceso (sessionExpiresAt) y los segundos que le faltan según el reloj del servidor (sessionExpiresInSeconds). Si no es válida, borra las cookies. Si otra solicitud acaba de renovar la misma sesión responde 409 refresh-conflict sin cerrar la sesión: el cliente debe reintentar con las cookies que ya recibió.
    *
    * This method provides access only to the response body.
    * To access the full response (for headers, for example), `refreshSession$Response()` instead.
    *
    * This method doesn't expect any request body.
    */
-  refreshSession(params?: RefreshSession$Params, context?: HttpContext): Observable<void> {
+  refreshSession(params?: RefreshSession$Params, context?: HttpContext): Observable<RefreshResponse> {
     const resp = this.refreshSession$Response(params, context);
     return resp.pipe(
-      map((r: StrictHttpResponse<void>): void => r.body)
+      map((r: StrictHttpResponse<RefreshResponse>): RefreshResponse => r.body)
     );
   }
 

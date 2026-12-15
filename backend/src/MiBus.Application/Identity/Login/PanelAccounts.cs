@@ -128,8 +128,11 @@ public sealed partial class PanelAccounts(
         return IssueSession(user, tenant, refreshTokens.StartFamily(TokenSubjectType.User, user.Id, user.TenantId, null, user.SecurityStamp));
     }
 
-    public PanelSession IssueSession(User user, Tenant? tenant, IssuedToken refreshToken) =>
-        new(ToMe(user, tenant), tokenIssuer.IssuePanelAccessToken(user.Id, user.TenantId, user.Role), refreshToken);
+    public PanelSession IssueSession(User user, Tenant? tenant, IssuedToken refreshToken)
+    {
+        var accessToken = tokenIssuer.IssuePanelAccessToken(user.Id, user.TenantId, user.Role);
+        return new PanelSession(ToMe(user, tenant, accessToken.ExpiresAt), accessToken, refreshToken);
+    }
 
     public LoginResponse NextStep(User user)
     {
@@ -185,12 +188,17 @@ public sealed partial class PanelAccounts(
         }
     }
 
-    public static MeResponse ToMe(User user, Tenant? tenant) => new(
+    public MeResponse ToMe(User user, Tenant? tenant, DateTimeOffset sessionExpiresAt) => new(
         user.Id,
         user.Email,
         user.FullName,
         user.Role,
-        tenant is null ? null : new MeTenant(tenant.Id, tenant.Name, tenant.Slug));
+        tenant is null ? null : new MeTenant(tenant.Id, tenant.Name, tenant.Slug),
+        sessionExpiresAt,
+        SecondsUntil(sessionExpiresAt, Now));
+
+    public static int SecondsUntil(DateTimeOffset expiresAt, DateTimeOffset now) =>
+        expiresAt <= now ? 0 : (int)Math.Min(Math.Floor((expiresAt - now).TotalSeconds), int.MaxValue);
 
     [LoggerMessage(
         Level = LogLevel.Error,

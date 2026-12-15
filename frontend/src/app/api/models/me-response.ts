@@ -8,5 +8,7 @@ export interface MeResponse {
   fullName: string;
   id: string;
   role: UserRole;
+  sessionExpiresAt: string;
+  sessionExpiresInSeconds: number;
   tenant: (MeTenant | null);
 }

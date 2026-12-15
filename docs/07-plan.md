@@ -53,6 +53,7 @@ Avanzar un hito por vez. Cada hito termina con pruebas pasando y `docs/` actuali
 - Desde el Hito 4c: la app usa `GET /public/lines/{id}/eta` y puede recalcular el ETA localmente con `passengerProgressM` y los `progressM` de `BusMoved`.
 
 ## Hito 7 · Panel web
+> **En curso.** Seis PRs: **7a** base del panel y sesión (Tailwind con los tokens, layout por rol, guards, selector de línea, login con 2FA, Mi cuenta, renovación con reloj relativo y coordinación entre pestañas) con el contrato C1 (`sessionExpiresAt` y `sessionExpiresInSeconds` en `MeResponse` y `RefreshResponse`); **7b** monitoreo en vivo; **7c** flota y turnos; **7d** configuración y plataforma; **7e** tarifas; **7f** editor de rutas y zonas. Detalle en `04-panel-web.md`.
 - Login con 2FA, monitoreo en vivo, flota, turnos, editor de rutas y zonas, tarifas, configuración, plataforma.
 
 ## Hito 8 · Alertas y reportes

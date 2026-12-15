@@ -35,6 +35,15 @@ public sealed record RegenerateRecoveryCodesRequest(string Code);
 
 public sealed record RecoveryCodesResponse(IReadOnlyList<string> RecoveryCodes);
 
-public sealed record MeResponse(Guid Id, string Email, string FullName, UserRole Role, MeTenant? Tenant);
+public sealed record MeResponse(
+    Guid Id,
+    string Email,
+    string FullName,
+    UserRole Role,
+    MeTenant? Tenant,
+    DateTimeOffset SessionExpiresAt,
+    int SessionExpiresInSeconds);
 
 public sealed record MeTenant(Guid Id, string Name, string Slug);
+
+public sealed record RefreshResponse(DateTimeOffset SessionExpiresAt, int SessionExpiresInSeconds);

@@ -16,6 +16,7 @@ export 'auth/models/mfa_setup_request.dart';
 export 'auth/models/mfa_setup_response.dart';
 export 'auth/models/problem_details.dart';
 export 'auth/models/recovery_codes_response.dart';
+export 'auth/models/refresh_response.dart';
 export 'auth/models/regenerate_recovery_codes_request.dart';
 export 'auth/models/user_role.dart';
 export 'buses/buses_client.dart';

@@ -1,1 +1,120 @@
+@import '@fontsource-variable/inter/wght.css';
+@import '@fontsource/space-grotesk/600.css';
+@import '@fontsource/space-grotesk/700.css';
+@import '@angular/cdk/overlay-prebuilt.css';
 @import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Inter Variable', 'Inter', system-ui, sans-serif;
+  --font-display: 'Space Grotesk', 'Inter Variable', system-ui, sans-serif;
+
+  --color-primary: #0e6b55;
+  --color-primary-dark: #0a4f3f;
+  --color-primary-soft: #e3f1ec;
+  --color-bus: #f2b01e;
+  --color-bus-ink: #3a2a00;
+  --color-ink: #0f1a17;
+  --color-muted: #5a6662;
+  --color-label: #42504b;
+  --color-background: #f4f6f5;
+  --color-surface: #ffffff;
+  --color-border: #dde3e0;
+  --color-border-input: #cbd3cf;
+  --color-divider: #e4e9e6;
+  --color-user-location: #2563eb;
+
+  --color-occupancy-empty-bg: #e2f3e9;
+  --color-occupancy-empty: #17603c;
+  --color-occupancy-empty-accent: #2f9e63;
+  --color-occupancy-seats-bg: #fcefd2;
+  --color-occupancy-seats: #7a4f00;
+  --color-occupancy-seats-accent: #c98a12;
+  --color-occupancy-full-bg: #fde7e5;
+  --color-occupancy-full: #a11a10;
+  --color-occupancy-full-accent: #d9443a;
+
+  --color-danger-bg: #fde7e5;
+  --color-danger: #a11a10;
+  --color-danger-border: #f3b8b2;
+  --color-warning-bg: #fcefd2;
+  --color-warning: #7a4f00;
+  --color-success: #16a34a;
+
+  --color-sidebar-text: #e6ece9;
+  --color-sidebar-muted: #8fa39b;
+  --color-sidebar-link: #c4d0cb;
+  --color-sidebar-card: #17241f;
+  --color-sidebar-border: #2a3833;
+  --color-sidebar-active: #1f3a31;
+
+  --radius-card: 16px;
+  --radius-control: 10px;
+  --radius-button: 12px;
+  --radius-pill: 8px;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-background font-sans text-ink antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply font-display;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-primary;
+  }
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-button px-4 text-[15px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .btn-primary {
+    @apply bg-primary text-white hover:bg-primary-dark;
+  }
+
+  .btn-secondary {
+    @apply border border-border-input bg-surface text-ink hover:bg-background;
+  }
+
+  .btn-link {
+    @apply inline-flex min-h-11 items-center text-sm font-semibold text-primary underline-offset-2 hover:text-primary-dark hover:underline;
+  }
+
+  .card {
+    @apply rounded-card border border-border bg-surface;
+  }
+
+  .field-label {
+    @apply text-[13px] font-semibold text-label;
+  }
+
+  .field-input {
+    @apply h-11 w-full rounded-control border border-border-input bg-surface px-3 text-[15px] text-ink placeholder:text-muted aria-invalid:border-danger;
+  }
+
+  .field-error {
+    @apply text-[13px] text-danger;
+  }
+
+  .alert-danger {
+    @apply rounded-control border border-danger-border bg-danger-bg px-3 py-2.5 text-sm text-danger;
+  }
+
+  .alert-info {
+    @apply rounded-control bg-primary-soft px-3 py-2.5 text-sm text-primary-dark;
+  }
+
+  .alert-warning {
+    @apply rounded-control bg-warning-bg px-3 py-2.5 text-sm text-warning;
+  }
+}

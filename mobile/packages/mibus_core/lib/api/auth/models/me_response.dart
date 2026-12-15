@@ -19,6 +19,8 @@ class MeResponse {
     required this.fullName,
     required this.role,
     required this.tenant,
+    required this.sessionExpiresAt,
+    required this.sessionExpiresInSeconds,
     this.additionalProperties = const {},
   });
 
@@ -45,12 +47,30 @@ class MeResponse {
   @JsonKey(required: true)
   final MeTenant? tenant;
 
+  @JsonKey(
+    required: true,
+    disallowNullValue: true,
+    fromJson: MeResponse._read_sessionExpiresAt,
+    toJson: MeResponse._write_sessionExpiresAt,
+  )
+  final DateTime sessionExpiresAt;
+
+  @JsonKey(
+    required: true,
+    disallowNullValue: true,
+    fromJson: MeResponse._read_sessionExpiresInSeconds,
+    toJson: MeResponse._write_sessionExpiresInSeconds,
+  )
+  final int sessionExpiresInSeconds;
+
   static const _knownKeys = <String>{
     "id",
     "email",
     "fullName",
     "role",
     "tenant",
+    "sessionExpiresAt",
+    "sessionExpiresInSeconds",
   };
 
   @JsonKey(
@@ -63,6 +83,16 @@ class MeResponse {
   static UserRole _read_role(Object? value) => UserRole.fromJson(value);
 
   static Object? _write_role(UserRole value) => value.toJson();
+
+  static DateTime _read_sessionExpiresAt(Object? value) =>
+      DateTime.parse(value as String).toUtc();
+
+  static Object? _write_sessionExpiresAt(DateTime value) =>
+      value.toUtc().toIso8601String();
+
+  static int _read_sessionExpiresInSeconds(Object? value) => value as int;
+
+  static Object? _write_sessionExpiresInSeconds(int value) => value;
 
   static Object? _extras(Map map, String _) => {
     for (final entry in map.entries)

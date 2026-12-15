@@ -62,6 +62,29 @@ public sealed class OpenApiDocumentTests
     }
 
     [Fact]
+    public async Task CommittedDocument_DescribesTheSessionExpiryOnMeAndRefresh()
+    {
+        var committed = await File.ReadAllTextAsync(FindCommittedDocument(), TestContext.Current.CancellationToken);
+        using var document = JsonDocument.Parse(committed);
+        var schemas = document.RootElement.GetProperty("components").GetProperty("schemas");
+        var refreshResponses = document.RootElement.GetProperty("paths").GetProperty("/auth/refresh").GetProperty("post").GetProperty("responses");
+
+        Assert.False(refreshResponses.TryGetProperty("204", out _));
+        Assert.Equal(
+            "#/components/schemas/RefreshResponse",
+            refreshResponses.GetProperty("200").GetProperty("content").GetProperty("application/json").GetProperty("schema").GetProperty("$ref").GetString());
+        foreach (var schema in new[] { "MeResponse", "RefreshResponse" })
+        {
+            var required = schemas.GetProperty(schema).GetProperty("required").EnumerateArray().Select(name => name.GetString()).ToList();
+            var properties = schemas.GetProperty(schema).GetProperty("properties");
+            Assert.Contains("sessionExpiresAt", required);
+            Assert.Contains("sessionExpiresInSeconds", required);
+            Assert.Equal("date-time", properties.GetProperty("sessionExpiresAt").GetProperty("format").GetString());
+            Assert.Equal("int32", properties.GetProperty("sessionExpiresInSeconds").GetProperty("format").GetString());
+        }
+    }
+
+    [Fact]
     public async Task CommittedDocument_DescribesGeoJsonWithConcreteTypesAndNoOneOf()
     {
         var committed = await File.ReadAllTextAsync(FindCommittedDocument(), TestContext.Current.CancellationToken);

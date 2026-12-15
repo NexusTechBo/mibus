@@ -1,15 +1,24 @@
-import { ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/core';
+import { ApplicationConfig, LOCALE_ID, provideBrowserGlobalErrorListeners } from '@angular/core';
+import { registerLocaleData } from '@angular/common';
 import { provideHttpClient, withFetch, withInterceptors } from '@angular/common/http';
-import { provideRouter } from '@angular/router';
+import localeEsBo from '@angular/common/locales/es-BO';
+import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { routes } from './app.routes';
 import { apiCredentialsInterceptor } from './core/api/api-credentials.interceptor';
 import { provideApiClient } from './core/api/provide-api-client';
+import { sessionRefreshInterceptor } from './core/auth/session-refresh.interceptor';
+
+registerLocaleData(localeEsBo, 'es-BO');
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
-    provideRouter(routes),
-    provideHttpClient(withFetch(), withInterceptors([apiCredentialsInterceptor])),
+    { provide: LOCALE_ID, useValue: 'es-BO' },
+    provideRouter(routes, withComponentInputBinding()),
+    provideHttpClient(
+      withFetch(),
+      withInterceptors([apiCredentialsInterceptor, sessionRefreshInterceptor]),
+    ),
     provideApiClient(),
   ],
 };

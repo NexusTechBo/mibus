@@ -247,7 +247,7 @@ class _AuthClient extends AuthClient {
   }
 
   @override
-  Future<void> refreshSession({
+  Future<RefreshResponse> refreshSession({
     Map<String, Object?> extra = const {},
     CancelToken? cancelToken,
     Options? options,
@@ -259,7 +259,7 @@ class _AuthClient extends AuthClient {
     final _headers = <String, dynamic>{r'Accept': 'application/json'};
     _headers.removeWhere((k, v) => v == null);
     const Map<String, dynamic>? _data = null;
-    final _options = _setStreamType<void>(
+    final _options = _setStreamType<RefreshResponse>(
       Options(method: 'POST', headers: _headers, extra: _extra)
           .compose(
             _dio.options,
@@ -270,7 +270,15 @@ class _AuthClient extends AuthClient {
           )
           .copyWith(baseUrl: _combineBaseUrls(_dio.options.baseUrl, baseUrl)),
     );
-    await _dio.fetch<void>(_options);
+    final _result = await _dio.fetch<Map<String, Object?>>(_options);
+    late RefreshResponse _value;
+    try {
+      _value = RefreshResponse.fromJson(_result.data!);
+    } on Object catch (e, s) {
+      errorLogger?.logError(e, s, _options, response: _result);
+      rethrow;
+    }
+    return _value;
   }
 
   @override
