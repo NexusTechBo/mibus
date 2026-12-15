@@ -1,4 +1,4 @@
-import { formatLaPaz, formatTimeLaPaz } from './date-time';
+import { formatLaPaz, formatLongDateLaPaz, formatTimeLaPaz } from './date-time';
 import { BsPipe, LaPazPipe } from './format.pipes';
 import { formatBs } from './money';
 
@@ -58,5 +58,13 @@ describe('fechas en America/La_Paz', () => {
 
   it('se usa como pipe', () => {
     expect(new LaPazPipe().transform('2026-11-28T14:42:00Z', 'date')).toBe('28/11/2026');
+  });
+});
+
+describe('formatLongDateLaPaz', () => {
+  it('muestra el día de la semana y la fecha en La Paz', () => {
+    expect(formatLongDateLaPaz('2026-11-28T14:42:00Z')).toBe('Sábado 28 de noviembre');
+    expect(formatLongDateLaPaz('2026-12-01T02:30:00Z')).toBe('Lunes 30 de noviembre');
+    expect(formatLongDateLaPaz(null)).toBe('—');
   });
 });

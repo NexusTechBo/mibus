@@ -112,6 +112,25 @@ describe('SessionStore', () => {
       expect(store.sessionExpiresAt()?.toISOString()).toBe('2026-12-14T15:15:00.000Z');
     });
 
+    it('estima el desfase entre el reloj del servidor y el del equipo', async () => {
+      const serverNow = NOW.getTime() + 13 * MINUTE;
+      store.start(
+        me({
+          sessionExpiresAt: new Date(serverNow + 900_000).toISOString(),
+          sessionExpiresInSeconds: 900,
+        }),
+      );
+      expect(store.serverClockOffsetMs()).toBe(13 * MINUTE);
+
+      tabs.incoming.next({
+        type: 'renewed',
+        userId: 'u1',
+        sessionExpiresAt: new Date(NOW.getTime() - 2 * MINUTE + 600_000).toISOString(),
+        sessionExpiresInSeconds: 600,
+      });
+      expect(store.serverClockOffsetMs()).toBe(-2 * MINUTE);
+    });
+
     it('carga la sesión desde /auth/me una sola vez aunque la pidan varios', async () => {
       const first = store.ensureLoaded();
       const second = store.ensureLoaded();

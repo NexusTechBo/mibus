@@ -1,0 +1,348 @@
+<div
+  #screen
+  class="flex flex-col gap-4"
+  [class]="tvMode() ? 'fixed inset-0 z-50 overflow-auto bg-background p-4 lg:p-6' : ''"
+>
+  <header class="flex flex-wrap items-end justify-between gap-3">
+    <div class="flex min-w-0 flex-col gap-1">
+      <h1 class="font-bold tracking-tight" [class]="tvMode() ? 'text-4xl' : 'text-[28px]'">
+        Monitoreo en vivo
+      </h1>
+      <p class="text-muted" [class]="tvMode() ? 'text-lg' : 'text-sm'">
+        @if (line(); as current) {
+          Línea {{ current.code }} · {{ current.name }} ·
+        }
+        {{ today() }}
+        @if (updatedText(); as updated) {
+          · {{ updated }}
+        }
+      </p>
+    </div>
+    @if (tvMode()) {
+      <button
+        type="button"
+        class="btn btn-secondary"
+        id="salir-pantalla-completa"
+        (click)="exitTvMode()"
+      >
+        Salir de pantalla completa
+      </button>
+    } @else {
+      <div class="flex flex-wrap items-center gap-2">
+        <div
+          role="group"
+          aria-label="Sentido"
+          class="flex rounded-button border border-border-input bg-surface p-0.5"
+        >
+          <button
+            type="button"
+            class="min-h-10 rounded-control px-3 text-sm font-medium"
+            [class.bg-primary-soft]="directionFilter() === 'all'"
+            [class.text-primary-dark]="directionFilter() === 'all'"
+            [attr.aria-pressed]="directionFilter() === 'all'"
+            (click)="setDirection('all')"
+          >
+            Ida y vuelta
+          </button>
+          <button
+            type="button"
+            class="min-h-10 rounded-control px-3 text-sm font-medium"
+            [class.bg-primary-soft]="directionFilter() === 'Outbound'"
+            [class.text-primary-dark]="directionFilter() === 'Outbound'"
+            [attr.aria-pressed]="directionFilter() === 'Outbound'"
+            (click)="setDirection('Outbound')"
+          >
+            Ida
+          </button>
+          <button
+            type="button"
+            class="min-h-10 rounded-control px-3 text-sm font-medium"
+            [class.bg-primary-soft]="directionFilter() === 'Inbound'"
+            [class.text-primary-dark]="directionFilter() === 'Inbound'"
+            [attr.aria-pressed]="directionFilter() === 'Inbound'"
+            (click)="setDirection('Inbound')"
+          >
+            Vuelta
+          </button>
+        </div>
+        <label class="sr-only" for="filtro-estado">Estado</label>
+        <select
+          id="filtro-estado"
+          class="field-input h-11 w-auto"
+          [value]="statusFilter()"
+          (change)="setStatus($any($event.target).value)"
+        >
+          <option value="all">Todos los estados</option>
+          <option value="onRoute">{{ statusLabels.onRoute }}</option>
+          <option value="offRoute">{{ statusLabels.offRoute }}</option>
+          <option value="stale">{{ statusLabels.stale }}</option>
+        </select>
+        <button
+          type="button"
+          class="btn btn-secondary"
+          id="pantalla-completa"
+          (click)="enterTvMode()"
+        >
+          Pantalla completa
+        </button>
+      </div>
+    }
+  </header>
+
+  @if (lines.hasError()) {
+    <div class="alert-danger flex flex-wrap items-center gap-3" role="alert">
+      <span class="grow">No se pudieron cargar las líneas de la central.</span>
+      <button type="button" class="btn btn-secondary" (click)="lines.reload()">Reintentar</button>
+    </div>
+  } @else if (!lines.isLoading() && lines.lines().length === 0) {
+    <section class="card flex flex-col gap-2 p-5">
+      <h2 class="text-lg font-bold">Aún no hay líneas activas</h2>
+      <p class="text-sm text-muted">
+        Cuando la central tenga una línea activa con buses en turno, aquí los verá moverse en el
+        mapa.
+      </p>
+    </section>
+  } @else if (!lines.isLoading() && !lines.selectedLineId()) {
+    <section class="card flex flex-col gap-2 p-5">
+      <h2 class="text-lg font-bold">Elija una línea</h2>
+      <p class="text-sm text-muted">
+        Elija una línea en el selector de arriba para ver sus buses en el mapa.
+      </p>
+    </section>
+  } @else {
+    <div class="flex flex-col gap-2" aria-live="polite">
+      @if (live.lineUnavailable()) {
+        <div class="alert-danger flex flex-wrap items-center gap-3" role="alert">
+          <span class="grow">
+            La línea elegida ya no está disponible para monitoreo (puede haberse desactivado). Elija
+            otra línea.
+          </span>
+          <button type="button" class="btn btn-secondary" (click)="lines.reload()">
+            Actualizar líneas
+          </button>
+        </div>
+      }
+      @switch (live.snapshotStatus()) {
+        @case ('unavailable') {
+          <div class="alert-warning" role="status">
+            Ubicación en vivo no disponible. Se reintentará en unos segundos.
+          </div>
+        }
+        @case ('error') {
+          <div class="alert-danger" role="status">
+            No se pudo cargar la ubicación de los buses. Reintentando…
+          </div>
+        }
+      }
+      @if (live.hubStatus() === 'reconnecting' || live.hubStatus() === 'disconnected') {
+        <div class="alert-warning" role="status">
+          Reconectando con el servidor… Los buses pueden no estar al día.
+        </div>
+      }
+    </div>
+
+    <section aria-label="Indicadores" class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div class="card flex flex-col gap-1 p-4">
+        <span class="text-muted" [class]="tvMode() ? 'text-base' : 'text-[13px]'"
+          >Buses en ruta</span
+        >
+        <span class="font-display font-bold" [class]="tvMode() ? 'text-5xl' : 'text-3xl'">
+          {{ counts().onRoute }}
+          <span class="text-base font-medium text-muted">de {{ counts().total }}</span>
+        </span>
+      </div>
+      <div class="card flex flex-col gap-1 p-4">
+        <span class="text-muted" [class]="tvMode() ? 'text-base' : 'text-[13px]'"
+          >Frecuencia ahora</span
+        >
+        @for (item of spacing(); track item.direction) {
+          <span class="flex items-baseline gap-2">
+            @if (spacing().length > 1) {
+              <span class="w-12 text-sm text-muted">{{ directionLabels[item.direction] }}</span>
+            }
+            <span class="font-display font-bold" [class]="tvMode() ? 'text-3xl' : 'text-xl'">{{
+              item.headway
+            }}</span>
+          </span>
+        }
+      </div>
+      <div
+        class="card flex flex-col gap-1 p-4"
+        [class.border-danger-border]="counts().offRoute > 0"
+      >
+        <span
+          [class]="tvMode() ? 'text-base' : 'text-[13px]'"
+          [class.text-danger]="counts().offRoute > 0"
+          [class.text-muted]="counts().offRoute === 0"
+          >Fuera de ruta</span
+        >
+        <span
+          class="font-display font-bold"
+          [class]="tvMode() ? 'text-5xl' : 'text-3xl'"
+          [class.text-danger]="counts().offRoute > 0"
+          >{{ counts().offRoute }}</span
+        >
+      </div>
+      <div class="card flex flex-col gap-1 p-4">
+        <span class="text-muted" [class]="tvMode() ? 'text-base' : 'text-[13px]'"
+          >Sin actualizar</span
+        >
+        <span class="font-display font-bold" [class]="tvMode() ? 'text-5xl' : 'text-3xl'">{{
+          counts().stale
+        }}</span>
+      </div>
+    </section>
+
+    <div class="flex flex-wrap items-stretch gap-4">
+      <div class="flex min-w-0 grow-[2] basis-[520px] flex-col gap-2">
+        <div
+          class="relative overflow-hidden rounded-card border border-border"
+          [class]="tvMode() ? 'h-[70dvh]' : 'h-[55dvh] min-h-[360px] lg:h-[600px]'"
+        >
+          <app-map-view
+            class="absolute inset-0"
+            [label]="'Mapa con la ruta y los buses de la línea ' + (line()?.code ?? '')"
+            (ready)="onMapReady($event)"
+          />
+          <ul
+            class="pointer-events-none absolute top-3 left-3 flex max-w-[calc(100%-4.5rem)] flex-wrap gap-x-3 gap-y-1 rounded-control bg-surface/95 px-3 py-2 text-xs text-label shadow-sm"
+            aria-label="Leyenda del mapa"
+          >
+            <li class="flex items-center gap-1.5">
+              <span class="size-3 rounded-full bg-bus" aria-hidden="true"></span>En ruta
+            </li>
+            <li class="flex items-center gap-1.5">
+              <span class="size-3 rounded-full bg-occupancy-full-accent" aria-hidden="true"></span
+              >Fuera de ruta
+            </li>
+            <li class="flex items-center gap-1.5">
+              <span class="size-3 rounded-full bg-[#8A9590]" aria-hidden="true"></span>Sin
+              actualizar
+            </li>
+            <li class="flex items-center gap-1.5">
+              <span class="h-1 w-4 rounded-full bg-primary" aria-hidden="true"></span>Ruta
+            </li>
+            @if (selectedBus()) {
+              <li class="flex items-center gap-1.5">
+                <span class="h-1 w-4 rounded-full bg-user-location" aria-hidden="true"></span>Rastro
+              </li>
+            }
+          </ul>
+          @if (live.snapshotStatus() === 'ready' && counts().total === 0) {
+            <p
+              class="pointer-events-none absolute inset-x-3 bottom-12 mx-auto w-fit rounded-control bg-surface px-3 py-2 text-center text-sm text-muted shadow-sm"
+            >
+              No hay buses de esta línea en servicio ahora.
+            </p>
+          }
+        </div>
+        @if (routesFailed()) {
+          <p class="text-sm text-muted">No se pudo cargar el recorrido de la línea.</p>
+        }
+      </div>
+
+      <div class="flex min-w-0 grow basis-[320px] flex-col gap-4">
+        @if (selectedBus(); as bus) {
+          <app-bus-details
+            class="fixed inset-x-0 bottom-0 z-30 max-h-[50dvh] overflow-y-auto rounded-t-card border-t border-border bg-surface p-4 shadow-[0_-8px_24px_rgba(15,26,23,0.12)] lg:static lg:z-auto lg:max-h-none lg:rounded-card lg:border lg:shadow-none"
+            [bus]="bus"
+            [status]="selectedStatus()"
+            [changingDirection]="selectedParked()"
+            [now]="live.now()"
+            [clockOffsetMs]="live.clockOffsetMs()"
+            [destinations]="destinations()"
+            [trackState]="trackState()"
+            (closed)="closeDetails()"
+          />
+        } @else if (selectedBusId()) {
+          <div class="alert-info flex items-center gap-3" role="status">
+            <span class="grow">El bus seleccionado ya no está en servicio.</span>
+            <button type="button" class="btn-link" (click)="closeDetails()">Cerrar</button>
+          </div>
+        }
+
+        <section class="card flex flex-col gap-3 p-4" aria-labelledby="espaciamiento">
+          <h2 id="espaciamiento" class="text-[15px] font-semibold">Espaciamiento</h2>
+          @for (item of spacing(); track item.direction) {
+            <div class="flex flex-col gap-1.5">
+              <p class="text-sm">
+                <span class="font-semibold">{{ item.label }}</span>
+                <span class="text-muted"> · {{ item.busCount }} en ruta</span>
+              </p>
+              @if (!item.hasHeadway) {
+                <p class="text-sm text-muted">
+                  Se necesitan al menos 3 buses en ruta para estimar la frecuencia.
+                </p>
+              } @else if (item.bunched.length === 0 && item.longGaps.length === 0) {
+                <p class="text-sm text-muted">Sin amontonamientos ni huecos largos.</p>
+              } @else {
+                <ul class="flex flex-col gap-1.5">
+                  @for (text of item.bunched; track $index) {
+                    <li class="rounded-control bg-warning-bg px-3 py-2 text-sm text-warning">
+                      {{ text }}
+                    </li>
+                  }
+                  @for (text of item.longGaps; track $index) {
+                    <li class="rounded-control bg-danger-bg px-3 py-2 text-sm text-danger">
+                      {{ text }}
+                    </li>
+                  }
+                </ul>
+              }
+            </div>
+          }
+        </section>
+
+        @if (!tvMode()) {
+          <section class="card flex grow flex-col p-4" aria-labelledby="lista-buses">
+            <h2 id="lista-buses" class="mb-2 text-[15px] font-semibold">
+              Buses ({{ rows().length }})
+            </h2>
+            @if (rows().length === 0) {
+              <p class="text-sm text-muted">
+                @if (live.snapshotStatus() === 'loading' || live.snapshotStatus() === 'idle') {
+                  Cargando buses…
+                } @else {
+                  No hay buses con este filtro.
+                }
+              </p>
+            }
+            <ul class="flex max-h-[480px] flex-col overflow-y-auto">
+              @for (row of rows(); track row.bus.busId) {
+                <li class="border-t border-divider first:border-t-0">
+                  <button
+                    type="button"
+                    [id]="'bus-' + row.bus.busId"
+                    class="flex w-full items-center gap-3 rounded-control px-1 py-2 text-left hover:bg-background"
+                    [class.bg-primary-soft]="row.bus.busId === selectedBusId()"
+                    [attr.aria-pressed]="row.bus.busId === selectedBusId()"
+                    (click)="select(row.bus.busId)"
+                  >
+                    <span
+                      class="flex size-9 shrink-0 items-center justify-center rounded-control text-[13px] font-bold"
+                      [class]="row.chipClass"
+                      >{{ row.label }}</span
+                    >
+                    <span class="flex min-w-0 grow flex-col">
+                      <span class="truncate text-sm font-medium">{{
+                        row.bus.driverName ?? 'Cargando chofer…'
+                      }}</span>
+                      <span class="truncate text-xs text-muted">{{ row.detail }}</span>
+                    </span>
+                    @if (row.occupancyLabel) {
+                      <span
+                        class="shrink-0 rounded-pill px-2 py-0.5 text-xs font-semibold"
+                        [class]="row.occupancyClass"
+                        >{{ row.occupancyLabel }}</span
+                      >
+                    }
+                  </button>
+                </li>
+              }
+            </ul>
+          </section>
+        }
+      </div>
+    </div>
+  }
+</div>

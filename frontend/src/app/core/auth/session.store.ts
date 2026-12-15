@@ -55,11 +55,13 @@ export class SessionStore {
   private readonly currentUser = signal<SessionUser | null>(null);
   private readonly expiresAt = signal<Date | null>(null);
   private readonly issue = signal<RenewalIssue | null>(null);
+  private readonly clockOffset = signal(0);
   private readonly renewedEvents = new Subject<Date>();
 
   readonly user = this.currentUser.asReadonly();
   readonly sessionExpiresAt = this.expiresAt.asReadonly();
   readonly renewalIssue = this.issue.asReadonly();
+  readonly serverClockOffsetMs = this.clockOffset.asReadonly();
   readonly isAuthenticated = computed(() => this.currentUser() !== null);
   readonly role = computed(() => this.currentUser()?.role ?? null);
   readonly tenant = computed(() => this.currentUser()?.tenant ?? null);
@@ -303,6 +305,10 @@ export class SessionStore {
     }
     const absolute = new Date(expiry.sessionExpiresAt);
     this.expiresAt.set(Number.isNaN(absolute.getTime()) ? null : absolute);
+    if (!Number.isNaN(absolute.getTime())) {
+      const serverNow = absolute.getTime() - Math.max(0, expiry.sessionExpiresInSeconds) * 1000;
+      this.clockOffset.set(serverNow - Date.now());
+    }
     this.renewalGeneration += 1;
     this.issue.set(null);
     this.scheduleRenewal(Math.max(0, expiry.sessionExpiresInSeconds) * 1000);

@@ -3,18 +3,6 @@ import { authenticatedGuard, guestGuard, homeRedirectGuard, roleGuard } from './
 import { PANEL_ROLES } from './core/auth/roles';
 import { sectionRoles } from './core/layout/navigation';
 
-const devRoutes: Routes =
-  typeof ngDevMode === 'undefined' || ngDevMode
-    ? [
-        {
-          path: 'dev/tracking',
-          title: 'Seguimiento (desarrollo) · MiBus',
-          loadComponent: () =>
-            import('./features/dev-tracking/dev-tracking').then((m) => m.DevTracking),
-        },
-      ]
-    : [];
-
 export const routes: Routes = [
   {
     path: 'login',
@@ -22,7 +10,6 @@ export const routes: Routes = [
     canMatch: [guestGuard],
     loadComponent: () => import('./features/auth/login/login-page').then((m) => m.LoginPage),
   },
-  ...devRoutes,
   {
     path: 'sin-conexion',
     title: 'Sin conexión · MiBus',
