@@ -26,6 +26,7 @@ import 'models/mfa_login_request.dart' show MfaLoginRequest;
 import 'models/mfa_setup_request.dart' show MfaSetupRequest;
 import 'models/mfa_setup_response.dart' show MfaSetupResponse;
 import 'models/recovery_codes_response.dart' show RecoveryCodesResponse;
+import 'models/refresh_response.dart' show RefreshResponse;
 import 'models/regenerate_recovery_codes_request.dart'
     show RegenerateRecoveryCodesRequest;
 
@@ -229,7 +230,7 @@ abstract class AuthClient {
     Options? options,
     @Body() required InitialPasswordRequest body,
   });
-  Future<void> _refreshSessionWithOptions({
+  Future<RefreshResponse> _refreshSessionWithOptions({
     Map<String, Object?> extra = const {},
     CancelToken? cancelToken,
     Options? options,
@@ -240,18 +241,19 @@ abstract class AuthClient {
       extra: {...?options?.extra, ...extra},
       headers: {...?options?.headers, 'Accept': "application/json"},
     );
-    await _transport.request<dynamic>(
+    final response = await _transport.request<dynamic>(
       "/auth/refresh",
       options: _options,
       cancelToken: cancelToken,
     );
+    return RefreshResponse.fromJson(response.data as Map<String, Object?>);
   }
 
   /// Renueva la sesión del panel
   ///
-  /// Usa la cookie de renovación, la rota y deja cookies nuevas. Si no es válida, borra las cookies. Si otra solicitud acaba de renovar la misma sesión responde 409 refresh-conflict sin cerrar la sesión: el cliente debe reintentar con las cookies que ya recibió.
+  /// Usa la cookie de renovación, la rota, deja cookies nuevas y devuelve el vencimiento del nuevo token de acceso (sessionExpiresAt) y los segundos que le faltan según el reloj del servidor (sessionExpiresInSeconds). Si no es válida, borra las cookies. Si otra solicitud acaba de renovar la misma sesión responde 409 refresh-conflict sin cerrar la sesión: el cliente debe reintentar con las cookies que ya recibió.
   @POST('/auth/refresh')
-  Future<void> refreshSession({
+  Future<RefreshResponse> refreshSession({
     @Extras() Map<String, Object?> extra = const {},
     @CancelRequest() CancelToken? cancelToken,
     Options? options,
@@ -502,7 +504,7 @@ class _AuthClientWithOptions extends _AuthClient {
   }
 
   @override
-  Future<void> refreshSession({
+  Future<RefreshResponse> refreshSession({
     Map<String, Object?> extra = const {},
     CancelToken? cancelToken,
     Options? options,

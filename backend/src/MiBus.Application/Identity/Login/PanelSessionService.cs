@@ -56,7 +56,7 @@ public sealed class PanelSessionService(
         }
     }
 
-    public async Task<MeResponse?> GetMeAsync(Guid userId, CancellationToken cancellationToken)
+    public async Task<MeResponse?> GetMeAsync(Guid userId, DateTimeOffset sessionExpiresAt, CancellationToken cancellationToken)
     {
         var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == userId, cancellationToken);
         if (user is null || user.Status != UserStatus.Active)
@@ -64,7 +64,7 @@ public sealed class PanelSessionService(
             return null;
         }
 
-        return PanelAccounts.ToMe(user, await accounts.FindTenantAsync(user.TenantId, cancellationToken));
+        return accounts.ToMe(user, await accounts.FindTenantAsync(user.TenantId, cancellationToken), sessionExpiresAt);
     }
 
     public async Task<AuthResult<PanelSession>> ChangePasswordAsync(

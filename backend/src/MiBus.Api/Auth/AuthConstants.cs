@@ -6,6 +6,7 @@ internal static class AuthClaimTypes
     public const string TenantId = "tenant_id";
     public const string Role = "role";
     public const string JwtId = "jti";
+    public const string Expiration = "exp";
     public const string Audience = "aud";
     public const string DriverId = "driver_id";
     public const string DeviceId = "device_id";

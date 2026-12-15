@@ -61,13 +61,15 @@ public sealed class ConcurrencyTests(PostgresFixture database)
         var jars = Enumerable.Range(0, 5).Select(_ => cookies.Clone()).ToList();
 
         var responses = await Task.WhenAll(jars.Select(jar => client.PostJsonAsync("/auth/refresh", null, _ct, jar)));
-        var winner = jars[Array.FindIndex(responses, r => r.StatusCode == HttpStatusCode.NoContent)];
+        var winner = jars[Array.FindIndex(responses, r => r.StatusCode == HttpStatusCode.OK)];
         using var next = await client.PostJsonAsync("/auth/refresh", null, _ct, winner);
 
-        Assert.Equal(1, responses.Count(r => r.StatusCode == HttpStatusCode.NoContent));
-        Assert.All(responses.Where(r => r.StatusCode != HttpStatusCode.NoContent), r => Assert.Equal(HttpStatusCode.Conflict, r.StatusCode));
+        Assert.Equal(1, responses.Count(r => r.StatusCode == HttpStatusCode.OK));
+        Assert.All(responses.Where(r => r.StatusCode != HttpStatusCode.OK), r => Assert.Equal(HttpStatusCode.Conflict, r.StatusCode));
         Assert.Equal("refresh-conflict", await responses.First(r => r.StatusCode == HttpStatusCode.Conflict).ProblemTypeAsync(_ct));
-        Assert.Equal(HttpStatusCode.NoContent, next.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, next.StatusCode);
+        var refreshed = await next.ReadAsync<RefreshResponse>(_ct);
+        SessionExpiry.AssertMatchesAccessToken(refreshed.SessionExpiresAt, refreshed.SessionExpiresInSeconds, api.Clock.Now);
         Assert.Equal(0L, await RevokedTokensAsync(user.Id));
         Dispose(responses);
     }

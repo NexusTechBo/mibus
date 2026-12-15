@@ -110,6 +110,7 @@ export type { PublicZoneResponse } from './models/public-zone-response';
 export type { PublishFareTableResponse } from './models/publish-fare-table-response';
 export type { PublishRouteResponse } from './models/publish-route-response';
 export type { RecoveryCodesResponse } from './models/recovery-codes-response';
+export type { RefreshResponse } from './models/refresh-response';
 export type { RegenerateRecoveryCodesRequest } from './models/regenerate-recovery-codes-request';
 export type { ReportOccupancyRequest } from './models/report-occupancy-request';
 export type { RouteEndResponse } from './models/route-end-response';

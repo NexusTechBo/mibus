@@ -20,14 +20,24 @@ public sealed class PanelSessionTests(PostgresFixture database)
         var user = await api.CreateUserAsync((await database.CreateTenantAsync(_ct)).Id, _ct);
         var cookies = await client.SignInAsync(api, user, _ct);
         var original = cookies[RefreshCookie];
+        using var meBefore = await client.GetWithAsync("/auth/me", _ct, cookies);
+        var before = await meBefore.ReadAsync<MeResponse>(_ct);
 
+        api.Clock.Advance(TimeSpan.FromMinutes(5));
         using var response = await client.PostJsonAsync("/auth/refresh", null, _ct, cookies);
+        var refreshed = await response.ReadAsync<RefreshResponse>(_ct);
         using var me = await client.GetWithAsync("/auth/me", _ct, cookies);
+        var after = await me.ReadAsync<MeResponse>(_ct);
 
-        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.NotEqual(original, cookies[RefreshCookie]);
         Assert.NotNull(cookies[AccessCookie]);
+        SessionExpiry.AssertMatchesAccessToken(refreshed.SessionExpiresAt, refreshed.SessionExpiresInSeconds, api.Clock.Now);
+        Assert.InRange(refreshed.SessionExpiresInSeconds, 899, 900);
+        Assert.True(refreshed.SessionExpiresAt > before.SessionExpiresAt);
         Assert.Equal(HttpStatusCode.OK, me.StatusCode);
+        Assert.Equal(refreshed.SessionExpiresAt, after.SessionExpiresAt);
+        SessionExpiry.AssertRemaining(after.SessionExpiresAt, after.SessionExpiresInSeconds, api.Clock.Now);
     }
 
     [Fact]
@@ -44,7 +54,7 @@ public sealed class PanelSessionTests(PostgresFixture database)
         using var replay = await client.PostJsonAsync("/auth/refresh", null, _ct, stolen);
         using var afterReplay = await client.PostJsonAsync("/auth/refresh", null, _ct, legitimate);
 
-        Assert.Equal(HttpStatusCode.NoContent, rotated.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, rotated.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, replay.StatusCode);
         Assert.Equal("invalid-refresh-token", await replay.ProblemTypeAsync(_ct));
         Assert.Contains(replay.Headers.GetValues("Set-Cookie"), c => c.StartsWith(RefreshCookie + "=;", StringComparison.Ordinal));
@@ -67,7 +77,7 @@ public sealed class PanelSessionTests(PostgresFixture database)
         {
             api.Clock.Advance(TimeSpan.FromHours(11));
             using var slid = await client.PostJsonAsync("/auth/refresh", null, _ct, cookies);
-            Assert.Equal(HttpStatusCode.NoContent, slid.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, slid.StatusCode);
         }
 
         api.Clock.Advance(TimeSpan.FromHours(11));
@@ -126,7 +136,7 @@ public sealed class PanelSessionTests(PostgresFixture database)
         Assert.Equal(HttpStatusCode.Unauthorized, wrongCurrent.StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, changed.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, otherRefresh.StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, currentRefresh.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, currentRefresh.StatusCode);
         Assert.Equal(1, await database.CountAuditAsync(AuthAuditActions.UserPasswordChanged, user.Id, _ct));
 
         var next = await client.StartLoginAsync(user, _ct, password: "clave-nueva-segura");

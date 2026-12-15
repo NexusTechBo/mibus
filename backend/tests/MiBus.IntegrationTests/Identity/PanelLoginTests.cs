@@ -63,6 +63,8 @@ public sealed class PanelLoginTests(PostgresFixture database)
         Assert.Equal(user.Id, body.Me!.Id);
         Assert.Equal(UserRole.TenantAdmin, body.Me.Role);
         Assert.Equal(tenant.Slug, body.Me.Tenant!.Slug);
+        SessionExpiry.AssertMatchesAccessToken(body.Me.SessionExpiresAt, body.Me.SessionExpiresInSeconds, api.Clock.Now);
+        Assert.InRange(body.Me.SessionExpiresInSeconds, 899, 900);
 
         var setCookies = response.Headers.GetValues("Set-Cookie").ToList();
         var access = Assert.Single(setCookies, c => c.StartsWith("__Host-mibus_at=", StringComparison.Ordinal));
@@ -76,9 +78,14 @@ public sealed class PanelLoginTests(PostgresFixture database)
             Assert.Contains("samesite=strict", cookie, StringComparison.OrdinalIgnoreCase);
         }
 
+        api.Clock.Advance(TimeSpan.FromMinutes(4));
         using var me = await client.GetWithAsync("/auth/me", _ct, cookies);
+        var current = await me.ReadAsync<MeResponse>(_ct);
         Assert.Equal(HttpStatusCode.OK, me.StatusCode);
-        Assert.Equal(user.Email, (await me.ReadAsync<MeResponse>(_ct)).Email);
+        Assert.Equal(user.Email, current.Email);
+        Assert.Equal(body.Me.SessionExpiresAt, current.SessionExpiresAt);
+        SessionExpiry.AssertRemaining(current.SessionExpiresAt, current.SessionExpiresInSeconds, api.Clock.Now);
+        Assert.InRange(current.SessionExpiresInSeconds, 659, 660);
     }
 
     [Fact]

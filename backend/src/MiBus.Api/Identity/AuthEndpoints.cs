@@ -65,7 +65,8 @@ internal static class AuthEndpoints
             .WithName("RefreshSession")
             .WithSummary("Renueva la sesión del panel")
             .WithDescription(
-                "Usa la cookie de renovación, la rota y deja cookies nuevas. Si no es válida, borra las cookies. " +
+                "Usa la cookie de renovación, la rota, deja cookies nuevas y devuelve el vencimiento del nuevo token de acceso " +
+                "(sessionExpiresAt) y los segundos que le faltan según el reloj del servidor (sessionExpiresInSeconds). Si no es válida, borra las cookies. " +
                 "Si otra solicitud acaba de renovar la misma sesión responde 409 refresh-conflict sin cerrar la sesión: " +
                 "el cliente debe reintentar con las cookies que ya recibió.")
             .AllowAnonymous()
@@ -181,7 +182,7 @@ internal static class AuthEndpoints
         return result.Error is { } error ? AuthProblems.For(error) : TypedResults.Ok(result.Value!);
     }
 
-    private static async Task<Results<NoContent, ProblemHttpResult>> RefreshAsync(
+    private static async Task<Results<Ok<RefreshResponse>, ProblemHttpResult>> RefreshAsync(
         HttpRequest request,
         HttpResponse response,
         PanelSessionService service,
@@ -199,7 +200,8 @@ internal static class AuthEndpoints
         }
 
         AuthCookies.Write(response, result.Value!);
-        return TypedResults.NoContent();
+        var me = result.Value!.Me;
+        return TypedResults.Ok(new RefreshResponse(me.SessionExpiresAt, me.SessionExpiresInSeconds));
     }
 
     private static async Task<NoContent> LogoutAsync(
@@ -218,7 +220,9 @@ internal static class AuthEndpoints
         PanelSessionService service,
         CancellationToken cancellationToken)
     {
-        var me = TryGetUserId(user, out var userId) ? await service.GetMeAsync(userId, cancellationToken) : null;
+        var me = TryGetUserId(user, out var userId) && TryGetExpiration(user, out var sessionExpiresAt)
+            ? await service.GetMeAsync(userId, sessionExpiresAt, cancellationToken)
+            : null;
         return me is null ? AuthProblems.For(AuthError.InvalidCredentials) : TypedResults.Ok(me);
     }
 
@@ -261,4 +265,11 @@ internal static class AuthEndpoints
 
     private static bool TryGetUserId(ClaimsPrincipal user, out Guid userId) =>
         Guid.TryParse(user.FindFirstValue(AuthClaimTypes.Subject), CultureInfo.InvariantCulture, out userId) && userId != Guid.Empty;
+
+    private static bool TryGetExpiration(ClaimsPrincipal user, out DateTimeOffset expiresAt)
+    {
+        var parsed = long.TryParse(user.FindFirstValue(AuthClaimTypes.Expiration), NumberStyles.None, CultureInfo.InvariantCulture, out var seconds);
+        expiresAt = parsed ? DateTimeOffset.FromUnixTimeSeconds(seconds) : default;
+        return parsed;
+    }
 }
