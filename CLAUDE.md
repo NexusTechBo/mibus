@@ -15,7 +15,7 @@ Es **multi-tenant**: cada central es un tenant con una o más líneas; sus datos
 | Backend | .NET 11 (STS, soporte hasta el 14/11/2028, igual que .NET 10 LTS), ASP.NET Core, SignalR, EF Core + Npgsql + NetTopologySuite |
 | Base de datos | PostgreSQL + PostGIS; Redis (estado vivo, backplane de SignalR) |
 | Tareas en segundo plano | Hosted Services en `MiBus.Worker` |
-| Panel web | Angular (SPA, **sin SSR/SSG**), componentes standalone y signals, MapLibre GL JS |
+| Panel web | Angular (SPA, **sin SSR/SSG**), componentes standalone y signals, Signal Forms, Tailwind v4 + `@angular/cdk` + `@angular/aria` (sin Material ni PrimeNG), MapLibre GL JS |
 | Apps móviles | Flutter: `pasajero` (Android + iOS) y `chofer` (solo Android), paquete común `mibus_core`, Riverpod, go_router, `maplibre_gl` |
 | Mapas | MapLibre + OpenStreetMap (sin Google Maps) |
 | Notificaciones | Firebase Cloud Messaging |
