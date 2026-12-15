@@ -14,10 +14,13 @@ import { forceCloseShift } from '../fn/shifts/force-close-shift';
 import { ForceCloseShift$Params } from '../fn/shifts/force-close-shift';
 import { getShift } from '../fn/shifts/get-shift';
 import { GetShift$Params } from '../fn/shifts/get-shift';
+import { getShiftTrack } from '../fn/shifts/get-shift-track';
+import { GetShiftTrack$Params } from '../fn/shifts/get-shift-track';
 import { listShifts } from '../fn/shifts/list-shifts';
 import { ListShifts$Params } from '../fn/shifts/list-shifts';
 import { PagedResultOfShiftSummaryResponse } from '../models/paged-result-of-shift-summary-response';
 import { ShiftDetailResponse } from '../models/shift-detail-response';
+import { ShiftTrackResponse } from '../models/shift-track-response';
 import { startShift } from '../fn/shifts/start-shift';
 import { StartShift$Params } from '../fn/shifts/start-shift';
 
@@ -129,6 +132,41 @@ export class ShiftsService extends BaseService {
     const resp = this.getShift$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<ShiftDetailResponse>): ShiftDetailResponse => r.body)
+    );
+  }
+
+  /** Path part for operation `getShiftTrack()` */
+  static readonly GetShiftTrackPath = '/admin/shifts/{id}/track';
+
+  /**
+   * Devuelve el rastro grabado de un turno o de una de sus vueltas.
+   *
+   * TenantAdmin y TenantOperator. Lee el historial de posiciones (90 días). tripId opcional (404 si la vuelta no es del turno), since opcional con zona horaria (solo posiciones con recordedAt desde esa fecha; sin offset → 400) y simplifyM opcional entre 0 y 50 m (por defecto 5): tolerancia de simplificación en metros. La línea tiene como máximo 5000 vértices; geometry es null sin al menos dos posiciones distintas.
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getShiftTrack()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getShiftTrack$Response(params: GetShiftTrack$Params, context?: HttpContext): Observable<StrictHttpResponse<ShiftTrackResponse>> {
+    const obs = getShiftTrack(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Devuelve el rastro grabado de un turno o de una de sus vueltas.
+   *
+   * TenantAdmin y TenantOperator. Lee el historial de posiciones (90 días). tripId opcional (404 si la vuelta no es del turno), since opcional con zona horaria (solo posiciones con recordedAt desde esa fecha; sin offset → 400) y simplifyM opcional entre 0 y 50 m (por defecto 5): tolerancia de simplificación en metros. La línea tiene como máximo 5000 vértices; geometry es null sin al menos dos posiciones distintas.
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getShiftTrack$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getShiftTrack(params: GetShiftTrack$Params, context?: HttpContext): Observable<ShiftTrackResponse> {
+    const resp = this.getShiftTrack$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<ShiftTrackResponse>): ShiftTrackResponse => r.body)
     );
   }
 

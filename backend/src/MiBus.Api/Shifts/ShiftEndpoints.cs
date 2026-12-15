@@ -28,6 +28,15 @@ internal static class ShiftEndpoints
             .WithSummary("Devuelve un turno con sus vueltas")
             .ReadEndpoint();
 
+        group.MapGet("/{id:guid}/track", TrackAsync)
+            .WithName("GetShiftTrack")
+            .WithSummary("Devuelve el rastro grabado de un turno o de una de sus vueltas")
+            .WithDescription(
+                "TenantAdmin y TenantOperator. Lee el historial de posiciones (90 días). tripId opcional (404 si la vuelta no es del turno), " +
+                "since opcional con zona horaria (solo posiciones con recordedAt desde esa fecha; sin offset → 400) y simplifyM opcional entre 0 y 50 m (por defecto 5): " +
+                "tolerancia de simplificación en metros. La línea tiene como máximo 5000 vértices; geometry es null sin al menos dos posiciones distintas.")
+            .ReadEndpoint();
+
         group.MapPost(string.Empty, StartAsync)
             .WithName("StartShift")
             .WithSummary("Abre un turno por un chofer")
@@ -68,6 +77,22 @@ internal static class ShiftEndpoints
         ShiftAdministrationService service,
         CancellationToken cancellationToken) =>
         await service.GetAsync(id, cancellationToken) is { } shift ? TypedResults.Ok(shift) : TypedResults.NotFound();
+
+    private static async Task<Results<Ok<ShiftTrackResponse>, NotFound>> TrackAsync(
+        Guid id,
+        ShiftTrackService service,
+        HttpRequest request,
+        HttpResponse response,
+        CancellationToken cancellationToken,
+        Guid? tripId = null,
+        DateTimeOffset? since = null,
+        double? simplifyM = null)
+    {
+        response.Headers.CacheControl = "no-store";
+        return await service.GetAsync(id, new ShiftTrackQuery(tripId, since, simplifyM, request.Query["since"].FirstOrDefault()), cancellationToken) is { } track
+            ? TypedResults.Ok(track)
+            : TypedResults.NotFound();
+    }
 
     private static async Task<Created<ShiftDetailResponse>> StartAsync(
         StartShiftRequest request,

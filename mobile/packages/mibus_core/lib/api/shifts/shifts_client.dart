@@ -14,7 +14,8 @@ import 'package:retrofit/retrofit.dart'
         ParseErrorLogger,
         Body,
         Headers,
-        Path;
+        Path,
+        Query;
 
 import '../driver_shifts/models/shift_status.dart' as models show ShiftStatus;
 import 'models/force_close_shift_request.dart' show ForceCloseShiftRequest;
@@ -22,6 +23,7 @@ import 'models/paged_result_of_shift_summary_response.dart'
     as models
     show PagedResultOfShiftSummaryResponse;
 import 'models/shift_detail_response.dart' show ShiftDetailResponse;
+import 'models/shift_track_response.dart' show ShiftTrackResponse;
 import 'models/start_shift_request.dart' show StartShiftRequest;
 
 part 'shifts_client.g.dart';
@@ -143,6 +145,47 @@ abstract class ShiftsClient {
     Options? options,
     @Path('id') required String id,
   });
+  Future<ShiftTrackResponse> _getShiftTrackWithOptions({
+    Map<String, Object?> extra = const {},
+    CancelToken? cancelToken,
+    Options? options,
+    required String id,
+    String? tripId,
+    String? since,
+    num? simplifyM,
+  }) async {
+    final _options = (options ?? Options()).copyWith(
+      method: "GET",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      headers: {...?options?.headers, 'Accept': "application/json"},
+    );
+    final response = await _transport.request<dynamic>(
+      "/admin/shifts/" + id.toString() + "/track",
+      options: _options,
+      queryParameters: <String, Object?>{
+        if (tripId != null) "tripId": tripId,
+        if (since != null) "since": since,
+        if (simplifyM != null) "simplifyM": simplifyM,
+      },
+      cancelToken: cancelToken,
+    );
+    return ShiftTrackResponse.fromJson(response.data as Map<String, Object?>);
+  }
+
+  /// Devuelve el rastro grabado de un turno o de una de sus vueltas
+  ///
+  /// TenantAdmin y TenantOperator. Lee el historial de posiciones (90 días). tripId opcional (404 si la vuelta no es del turno), since opcional con zona horaria (solo posiciones con recordedAt desde esa fecha; sin offset → 400) y simplifyM opcional entre 0 y 50 m (por defecto 5): tolerancia de simplificación en metros. La línea tiene como máximo 5000 vértices; geometry es null sin al menos dos posiciones distintas.
+  @GET('/admin/shifts/{id}/track')
+  Future<ShiftTrackResponse> getShiftTrack({
+    @Extras() Map<String, Object?> extra = const {},
+    @CancelRequest() CancelToken? cancelToken,
+    Options? options,
+    @Path('id') required String id,
+    @Query('tripId') String? tripId,
+    @Query('since') String? since,
+    @Query('simplifyM') num? simplifyM,
+  });
   Future<ShiftDetailResponse> _forceCloseShiftWithOptions({
     Map<String, Object?> extra = const {},
     CancelToken? cancelToken,
@@ -229,6 +272,37 @@ class _ShiftsClientWithOptions extends _ShiftsClient {
             cancelToken: cancelToken,
             options: options,
             id: id,
+          );
+  }
+
+  @override
+  Future<ShiftTrackResponse> getShiftTrack({
+    Map<String, Object?> extra = const {},
+    CancelToken? cancelToken,
+    Options? options,
+    required String id,
+    String? tripId,
+    String? since,
+    num? simplifyM,
+  }) {
+    return options == null
+        ? super.getShiftTrack(
+            extra: extra,
+            cancelToken: cancelToken,
+            options: options,
+            id: id,
+            tripId: tripId,
+            since: since,
+            simplifyM: simplifyM,
+          )
+        : _getShiftTrackWithOptions(
+            extra: extra,
+            cancelToken: cancelToken,
+            options: options,
+            id: id,
+            tripId: tripId,
+            since: since,
+            simplifyM: simplifyM,
           );
   }
 

@@ -142,13 +142,14 @@ public sealed class LineBroadcastThrottleTests
         var notifier = new SignalRLiveBusNotifier(new RecordingHubContext(clients), Create(), NullLogger<SignalRLiveBusNotifier>.Instance);
         var line = TrackingGroups.Line(LineId, Direction.Outbound);
         var tenant = TrackingGroups.Tenant(TenantId);
+        var tenantLine = TrackingGroups.TenantLine(TenantId, LineId);
 
         foreach (var seconds in new[] { 0, 5, 10 })
         {
             await notifier.BusMovedAsync(TenantId, Moved(seconds));
         }
 
-        var toTenant = clients.Received.Where(r => r.Groups.SequenceEqual([tenant])).ToList();
+        var toTenant = clients.Received.Where(r => r.Groups.SequenceEqual([tenant, tenantLine])).ToList();
         var toLine = clients.Received.Where(r => r.Groups.SequenceEqual([line])).ToList();
         Assert.Equal(5, clients.Received.Count);
         Assert.Equal([Moved(0), Moved(5), Moved(10)], toTenant.Select(r => (BusMoved)r.Payload));
@@ -181,7 +182,8 @@ public sealed class LineBroadcastThrottleTests
         await notifier.BusMovedAsync(TenantId, Moved(0));
 
         var sent = Assert.Single(clients.Received);
-        Assert.Equal(("BusMoved", TrackingGroups.Tenant(TenantId)), (sent.Message, Assert.Single(sent.Groups)));
+        Assert.Equal("BusMoved", sent.Message);
+        Assert.Equal([TrackingGroups.Tenant(TenantId), TrackingGroups.TenantLine(TenantId, LineId)], sent.Groups);
     }
 
     [Fact]
@@ -197,7 +199,7 @@ public sealed class LineBroadcastThrottleTests
         await notifier.BusRemovedAsync(TenantId, new BusRemoved(BusId, LineId, Direction.Outbound, BusRemovedReason.ShiftEnded));
         await notifier.BusMovedAsync(TenantId, Moved(1));
 
-        Assert.Equal(2, clients.Received.Count(r => r.Message == "BusRemoved" && r.Groups.SequenceEqual([line, tenant])));
+        Assert.Equal(2, clients.Received.Count(r => r.Message == "BusRemoved" && r.Groups.SequenceEqual([line, tenant, TrackingGroups.TenantLine(TenantId, LineId)])));
         Assert.Equal(2, clients.Received.Count(r => r.Message == "LineBusMoved" && r.Groups.Contains(line)));
     }
 

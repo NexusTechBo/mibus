@@ -5124,6 +5124,96 @@
         }
       }
     },
+    "/admin/shifts/{id}/track": {
+      "get": {
+        "tags": [
+          "Shifts"
+        ],
+        "summary": "Devuelve el rastro grabado de un turno o de una de sus vueltas",
+        "description": "TenantAdmin y TenantOperator. Lee el historial de posiciones (90 días). tripId opcional (404 si la vuelta no es del turno), since opcional con zona horaria (solo posiciones con recordedAt desde esa fecha; sin offset → 400) y simplifyM opcional entre 0 y 50 m (por defecto 5): tolerancia de simplificación en metros. La línea tiene como máximo 5000 vértices; geometry es null sin al menos dos posiciones distintas.",
+        "operationId": "GetShiftTrack",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "tripId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "simplifyM",
+            "in": "query",
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftTrackResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
     "/admin/shifts/{id}/force-close": {
       "post": {
         "tags": [
@@ -9859,6 +9949,53 @@
             "format": "int32"
           }
         }
+      },
+      "ShiftTrackResponse": {
+        "required": [
+          "shiftId",
+          "tripId",
+          "from",
+          "to",
+          "pointCount",
+          "geometry"
+        ],
+        "type": "object",
+        "properties": {
+          "shiftId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tripId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "pointCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "geometry": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LineStringGeometry"
+              },
+              {
+                "enum": [
+                  null
+                ]
+              }
+            ]
+          }
+        },
+        "description": "Rastro grabado de un turno o de una de sus vueltas, leído del historial de posiciones (90 días). from y to son la ventana consultada: el turno o la vuelta con 1 min de margen, desde since si se envió, hasta el cierre o ahora; si since es posterior al fin de la ventana, from = to = fin de la ventana y no hay posiciones. pointCount cuenta las posiciones crudas; geometry es la línea simplificada (como máximo 5000 vértices, con 6 decimales) y es null si no hay al menos dos posiciones distintas."
       },
       "ShiftTripResponse": {
         "required": [

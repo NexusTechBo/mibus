@@ -75,7 +75,8 @@ if (builder.Environment.IsDevelopment())
         .WithOrigins("http://localhost:4200")
         .AllowAnyHeader()
         .AllowAnyMethod()
-        .AllowCredentials()));
+        .AllowCredentials()
+        .WithExposedHeaders("Retry-After")));
 }
 
 if (CreatePlatformAdminCommand.IsRequested(args))

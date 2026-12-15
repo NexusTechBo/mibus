@@ -263,4 +263,18 @@ public sealed class TrackingHubSendPositionsTests(PostgresFixture database)
         Assert.Equal("http://localhost:4200", Assert.Single(response.Headers.GetValues("Access-Control-Allow-Origin")));
         Assert.Equal("true", Assert.Single(response.Headers.GetValues("Access-Control-Allow-Credentials")));
     }
+
+    [Fact]
+    public async Task ResponsesToTheDevPanelOrigin_ExposeRetryAfter()
+    {
+        await using var api = new IdentityApiFactory(database);
+        using var client = api.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/health");
+        request.Headers.Add("Origin", "http://localhost:4200");
+
+        using var response = await client.SendAsync(request, _ct);
+
+        Assert.Equal("http://localhost:4200", Assert.Single(response.Headers.GetValues("Access-Control-Allow-Origin")));
+        Assert.Equal("Retry-After", Assert.Single(response.Headers.GetValues("Access-Control-Expose-Headers")));
+    }
 }

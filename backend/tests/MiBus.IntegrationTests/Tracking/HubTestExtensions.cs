@@ -82,6 +82,9 @@ internal sealed class BusMovedReceiver : IAsyncDisposable
     public Task<BusMoved[]> JoinTenantAsync(CancellationToken cancellationToken) =>
         Connection.InvokeAsync<BusMoved[]>("JoinTenant", cancellationToken);
 
+    public Task<BusMoved[]> JoinTenantLineAsync(Guid lineId, CancellationToken cancellationToken) =>
+        Connection.InvokeAsync<BusMoved[]>("JoinTenantLine", lineId, cancellationToken);
+
     public async Task<BusMoved> NextAsync()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));

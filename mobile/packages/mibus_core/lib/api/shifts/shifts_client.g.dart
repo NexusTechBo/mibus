@@ -103,6 +103,49 @@ class _ShiftsClient extends ShiftsClient {
   }
 
   @override
+  Future<ShiftTrackResponse> getShiftTrack({
+    Map<String, Object?> extra = const {},
+    CancelToken? cancelToken,
+    Options? options,
+    required String id,
+    String? tripId,
+    String? since,
+    num? simplifyM,
+  }) async {
+    final _extra = <String, dynamic>{};
+    _extra.addAll(extra);
+    final queryParameters = <String, dynamic>{
+      r'tripId': tripId,
+      r'since': since,
+      r'simplifyM': simplifyM,
+    };
+    queryParameters.removeWhere((k, v) => v == null);
+    final _headers = <String, dynamic>{r'Accept': 'application/json'};
+    _headers.removeWhere((k, v) => v == null);
+    const Map<String, dynamic>? _data = null;
+    final _options = _setStreamType<ShiftTrackResponse>(
+      Options(method: 'GET', headers: _headers, extra: _extra)
+          .compose(
+            _dio.options,
+            '/admin/shifts/${id}/track',
+            queryParameters: queryParameters,
+            data: _data,
+            cancelToken: cancelToken,
+          )
+          .copyWith(baseUrl: _combineBaseUrls(_dio.options.baseUrl, baseUrl)),
+    );
+    final _result = await _dio.fetch<Map<String, Object?>>(_options);
+    late ShiftTrackResponse _value;
+    try {
+      _value = ShiftTrackResponse.fromJson(_result.data!);
+    } on Object catch (e, s) {
+      errorLogger?.logError(e, s, _options, response: _result);
+      rethrow;
+    }
+    return _value;
+  }
+
+  @override
   Future<ShiftDetailResponse> forceCloseShift({
     Map<String, Object?> extra = const {},
     CancelToken? cancelToken,
