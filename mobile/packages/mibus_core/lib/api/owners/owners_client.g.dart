@@ -150,7 +150,7 @@ class _OwnersClient extends OwnersClient {
     CancelToken? cancelToken,
     Options? options,
     required String id,
-    required SaveOwnerRequest body,
+    required UpdateOwnerRequest body,
   }) async {
     final _extra = <String, dynamic>{};
     _extra.addAll(extra);

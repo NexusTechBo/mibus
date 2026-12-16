@@ -38,8 +38,9 @@ internal static class BusEndpoints
             .WithSummary("Actualiza un bus")
             .WithDescription(
                 "Solo TenantAdmin. Los buses no se borran: se dan de baja con status = Retired, que es definitivo " +
-                "(un bus retirado ya no se puede modificar y libera su placa y su número interno).")
-            .WriteEndpoint<SaveBusRequest>();
+                "(un bus retirado ya no se puede modificar y libera su placa y su número interno). Exige la version que devolvió el GET; si otro usuario modificó el bus antes, " +
+                "409 concurrency-conflict.")
+            .WriteEndpoint<UpdateBusRequest>();
 
         return admin;
     }
@@ -71,7 +72,7 @@ internal static class BusEndpoints
 
     private static async Task<Results<Ok<BusResponse>, NotFound>> UpdateAsync(
         Guid id,
-        SaveBusRequest request,
+        UpdateBusRequest request,
         BusService service,
         CancellationToken cancellationToken) =>
         await service.UpdateAsync(id, request, cancellationToken) is { } bus ? TypedResults.Ok(bus) : TypedResults.NotFound();

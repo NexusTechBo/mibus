@@ -20,8 +20,8 @@ public sealed class AdminHardeningTests(PostgresFixture database)
         var admin = await api.SignInAsAsync(client, mine.TenantId, "TenantAdmin", _ct);
         var plate = await database.AdminScalarAsync<string>("SELECT plate FROM buses WHERE id = @id", mine.BusId, _ct);
 
-        using var foreignLine = await client.PutAsAsync($"/admin/buses/{mine.BusId}", admin, _ct, Bus(other.LineId, plate!, ownerId: mine.OwnerId));
-        using var foreignOwner = await client.PutAsAsync($"/admin/buses/{mine.BusId}", admin, _ct, Bus(mine.LineId, plate!, ownerId: other.OwnerId));
+        using var foreignLine = await client.PutLatestAsAsync($"/admin/buses/{mine.BusId}", admin, _ct, Bus(other.LineId, plate!, ownerId: mine.OwnerId));
+        using var foreignOwner = await client.PutLatestAsAsync($"/admin/buses/{mine.BusId}", admin, _ct, Bus(mine.LineId, plate!, ownerId: other.OwnerId));
 
         var lineProblem = await foreignLine.ExpectProblemAsync(HttpStatusCode.BadRequest, _ct);
         var ownerProblem = await foreignOwner.ExpectProblemAsync(HttpStatusCode.BadRequest, _ct);
@@ -52,8 +52,8 @@ public sealed class AdminHardeningTests(PostgresFixture database)
         Assert.Equal(HttpStatusCode.OK, deactivate.StatusCode);
 
         using var create = await client.PostAsAsync("/admin/buses", admin, _ct, Bus(closing, "K" + TestData.Unique(6), "9"));
-        using var move = await client.PutAsAsync($"/admin/buses/{moving.Id}", admin, _ct, Bus(closing, movingPlate, "8"));
-        using var keep = await client.PutAsAsync($"/admin/buses/{existing.Id}", admin, _ct, Bus(closing, plate, status: "Workshop"));
+        using var move = await client.PutLatestAsAsync($"/admin/buses/{moving.Id}", admin, _ct, Bus(closing, movingPlate, "8"));
+        using var keep = await client.PutLatestAsAsync($"/admin/buses/{existing.Id}", admin, _ct, Bus(closing, plate, status: "Workshop"));
 
         Assert.Equal("La línea seleccionada está inactiva.", (await create.ExpectProblemAsync(HttpStatusCode.BadRequest, _ct)).GetProperty("errors").GetProperty("lineId")[0].GetString());
         Assert.Equal(HttpStatusCode.BadRequest, move.StatusCode);
@@ -102,9 +102,9 @@ public sealed class AdminHardeningTests(PostgresFixture database)
         using var createdDriver = await client.PostAsAsync("/admin/drivers", admin, _ct, Driver(ci, "Carlos  Mamani", "Active"));
         var driver = (await createdDriver.ExpectAsync<CreateDriverResponse>(HttpStatusCode.Created, _ct)).Driver;
 
-        using var sameDriver = await client.PutAsAsync($"/admin/drivers/{driver.Id}", admin, _ct, Driver(ci.Insert(2, " "), " Carlos Mamani ", "Active"));
-        using var suspendOnly = await client.PutAsAsync($"/admin/drivers/{driver.Id}", admin, _ct, Driver(ci, "Carlos Mamani", "Suspended"));
-        using var renameDriver = await client.PutAsAsync($"/admin/drivers/{driver.Id}", admin, _ct, Driver(ci, "Carlos Mamani Quispe", "Suspended"));
+        using var sameDriver = await client.PutLatestAsAsync($"/admin/drivers/{driver.Id}", admin, _ct, Driver(ci.Insert(2, " "), " Carlos Mamani ", "Active"));
+        using var suspendOnly = await client.PutLatestAsAsync($"/admin/drivers/{driver.Id}", admin, _ct, Driver(ci, "Carlos Mamani", "Suspended"));
+        using var renameDriver = await client.PutLatestAsAsync($"/admin/drivers/{driver.Id}", admin, _ct, Driver(ci, "Carlos Mamani Quispe", "Suspended"));
         using var sameUser = await client.PutAsAsync($"/admin/users/{user.Id}", admin, _ct, new { fullName = " Usuaria  de Prueba ", role = "TenantOperator", status = "Active" });
         using var disableOnly = await client.PutAsAsync($"/admin/users/{user.Id}", admin, _ct, new { fullName = "Usuaria de Prueba", role = "TenantOperator", status = "Disabled" });
 

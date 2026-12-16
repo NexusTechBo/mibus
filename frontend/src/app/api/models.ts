@@ -3,6 +3,7 @@
 
 export type { AdminLiveBusResponse } from './models/admin-live-bus-response';
 export type { AssignedDriverResponse } from './models/assigned-driver-response';
+export type { BusActiveShiftResponse } from './models/bus-active-shift-response';
 export type { BusEtaResponse } from './models/bus-eta-response';
 export type { BusNeighbor } from './models/bus-neighbor';
 export type { BusNeighbors } from './models/bus-neighbors';
@@ -143,9 +144,11 @@ export type { TenantDetailResponse } from './models/tenant-detail-response';
 export type { TenantResponse } from './models/tenant-response';
 export type { TenantSelectionProblem } from './models/tenant-selection-problem';
 export type { TenantStatus } from './models/tenant-status';
+export type { UpdateBusRequest } from './models/update-bus-request';
 export type { UpdateDriverRequest } from './models/update-driver-request';
 export type { UpdateFareTableRequest } from './models/update-fare-table-request';
 export type { UpdateLineRequest } from './models/update-line-request';
+export type { UpdateOwnerRequest } from './models/update-owner-request';
 export type { UpdateRouteRequest } from './models/update-route-request';
 export type { UpdateTenantRequest } from './models/update-tenant-request';
 export type { UpdateUserRequest } from './models/update-user-request';

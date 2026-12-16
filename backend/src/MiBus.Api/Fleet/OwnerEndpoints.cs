@@ -33,8 +33,9 @@ internal static class OwnerEndpoints
         group.MapPut("/{id:guid}", UpdateAsync)
             .WithName("UpdateOwner")
             .WithSummary("Actualiza un propietario")
-            .WithDescription("Solo TenantAdmin.")
-            .WriteEndpoint<SaveOwnerRequest>();
+            .WithDescription(
+                "Solo TenantAdmin. Exige la version que devolvió el GET; si otro usuario lo modificó antes, 409 concurrency-conflict.")
+            .WriteEndpoint<UpdateOwnerRequest>();
 
         group.MapDelete("/{id:guid}", DeleteAsync)
             .WithName("DeleteOwner")
@@ -70,7 +71,7 @@ internal static class OwnerEndpoints
 
     private static async Task<Results<Ok<OwnerDetailResponse>, NotFound>> UpdateAsync(
         Guid id,
-        SaveOwnerRequest request,
+        UpdateOwnerRequest request,
         OwnerService service,
         CancellationToken cancellationToken) =>
         await service.UpdateAsync(id, request, cancellationToken) is { } owner ? TypedResults.Ok(owner) : TypedResults.NotFound();

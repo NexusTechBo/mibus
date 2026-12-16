@@ -6,6 +6,9 @@ namespace MiBus.Application.Common;
 
 public sealed class ConflictException(string message) : Exception(message);
 
+public sealed class ConcurrencyConflictException(Exception? innerException = null)
+    : Exception("Otro usuario modificó este registro. Vuelva a cargarlo e intente de nuevo.", innerException);
+
 public static class RequestErrors
 {
     public const int MaxSearchLength = 100;

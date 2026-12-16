@@ -1,0 +1,247 @@
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { EnvironmentProviders, Provider, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { BusResponse } from '../api/models/bus-response';
+import { DriverDetailResponse } from '../api/models/driver-detail-response';
+import { DriverResponse } from '../api/models/driver-response';
+import { LineResponse } from '../api/models/line-response';
+import { PagedResultOfBusResponse } from '../api/models/paged-result-of-bus-response';
+import { ShiftDetailResponse } from '../api/models/shift-detail-response';
+import { ShiftSummaryResponse } from '../api/models/shift-summary-response';
+import { UserRole } from '../api/models/user-role';
+import { provideApiClient } from '../core/api/provide-api-client';
+import { SessionStore } from '../core/auth/session.store';
+import { API_BASE_URL } from '../core/config/api-base-url';
+import { LineSelectionStore } from '../core/lines/line-selection.store';
+import { MAP_ADAPTER_FACTORY } from '../shared/map/map-adapter';
+import { FakeMapAdapter } from './fake-map-adapter';
+
+export const TEST_API = 'http://api.test';
+
+export const LINE_105 = {
+  id: 'linea-105',
+  code: '105',
+  name: 'Sindicato Central',
+  active: true,
+} as LineResponse;
+
+export const LINE_210 = {
+  id: 'linea-210',
+  code: '210',
+  name: 'Cooperativa Norte',
+  active: true,
+} as LineResponse;
+
+export function providePanelTesting(
+  role: UserRole = 'TenantAdmin',
+  selectedLine: LineResponse | null = LINE_105,
+): (Provider | EnvironmentProviders)[] {
+  const adapter = new FakeMapAdapter();
+  return [
+    provideRouter([]),
+    provideHttpClient(),
+    provideHttpClientTesting(),
+    provideApiClient(),
+    { provide: API_BASE_URL, useValue: TEST_API },
+    { provide: SessionStore, useValue: { role: signal(role) } },
+    { provide: MAP_ADAPTER_FACTORY, useValue: () => Promise.resolve(adapter) },
+    {
+      provide: LineSelectionStore,
+      useValue: {
+        lines: signal([LINE_105, LINE_210]),
+        isLoading: signal(false),
+        hasError: signal(false),
+        selectedLineId: signal(selectedLine?.id ?? null),
+        selectedLine: signal(selectedLine),
+        reload: () => undefined,
+      },
+    },
+  ];
+}
+
+export async function settle(rounds = 4): Promise<void> {
+  for (let i = 0; i < rounds; i++) {
+    await Promise.resolve();
+    TestBed.tick();
+  }
+}
+
+export function bodyText(): string {
+  return document.body.textContent?.replace(/\s+/g, ' ') ?? '';
+}
+
+export function findButton(text: string, root: ParentNode = document.body): HTMLButtonElement {
+  const button = [...root.querySelectorAll('button')].find(
+    (item) => item.textContent?.replace(/\s+/g, ' ').trim() === text,
+  );
+  if (!button) {
+    throw new Error(`No se encontró el botón "${text}"`);
+  }
+  return button;
+}
+
+export function queryButton(text: string, root: ParentNode = document.body) {
+  return (
+    [...root.querySelectorAll('button')].find(
+      (item) => item.textContent?.replace(/\s+/g, ' ').trim() === text,
+    ) ?? null
+  );
+}
+
+export function dialogElement(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('[role="dialog"]');
+}
+
+export function inputByLabel(label: string, root: ParentNode = document.body): HTMLInputElement {
+  const labels = [...root.querySelectorAll('label')].map((item) => ({
+    item,
+    text: item.textContent?.replace(/\s+/g, ' ').trim() ?? '',
+  }));
+  const element = (
+    labels.find(({ text }) => text === label) ?? labels.find(({ text }) => text.startsWith(label))
+  )?.item;
+  const control =
+    (element?.htmlFor ? document.getElementById(element.htmlFor) : null) ??
+    element?.querySelector('input, select, textarea');
+  if (!control) {
+    throw new Error(`No se encontró el campo "${label}"`);
+  }
+  return control as HTMLInputElement;
+}
+
+export function typeInto(control: HTMLInputElement | HTMLSelectElement, value: string): void {
+  control.value = value;
+  control.dispatchEvent(new Event('input', { bubbles: true }));
+  control.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+export function page<T>(items: T[], total = items.length, pageNumber = 1, pageSize = 20) {
+  return { items, total, page: pageNumber, pageSize };
+}
+
+export function busResponse(overrides: Partial<BusResponse> = {}): BusResponse {
+  return {
+    id: 'bus-12',
+    lineId: LINE_105.id,
+    lineCode: '105',
+    ownerId: 'prop-1',
+    ownerName: 'Luis Flores',
+    plate: '1893HKL',
+    internalNumber: '12',
+    vehicleType: 'Micro',
+    capacity: 30,
+    status: 'Active',
+    createdAt: '2026-12-01T14:00:00Z',
+    updatedAt: '2026-12-01T14:00:00Z',
+    activeShift: null,
+    version: 1,
+    ...overrides,
+  };
+}
+
+export function busPage(items: BusResponse[]): PagedResultOfBusResponse {
+  return page(items);
+}
+
+export function driverResponse(overrides: Partial<DriverResponse> = {}): DriverResponse {
+  return {
+    id: 'chofer-1',
+    fullName: 'Carlos Mamani Quispe',
+    ci: '7000001',
+    phone: '70000001',
+    licenseNumber: 'L-1',
+    licenseCategory: 'B',
+    licenseExpiresOn: '2028-01-01',
+    status: 'Active',
+    hasDevice: true,
+    lastLoginAt: null,
+    createdAt: '2026-12-01T14:00:00Z',
+    updatedAt: '2026-12-01T14:00:00Z',
+    version: 1,
+    ...overrides,
+  };
+}
+
+export function driverDetail(overrides: Partial<DriverDetailResponse> = {}): DriverDetailResponse {
+  return {
+    id: 'chofer-1',
+    fullName: 'Carlos Mamani Quispe',
+    ci: '7000001',
+    phone: '70000001',
+    licenseNumber: 'L-1',
+    licenseCategory: 'B',
+    licenseExpiresOn: '2028-01-01',
+    status: 'Active',
+    device: { model: 'Pixel 8', boundAt: '2026-12-02T14:00:00Z' },
+    lastLoginAt: '2026-12-10T14:00:00Z',
+    createdAt: '2026-12-01T14:00:00Z',
+    updatedAt: '2026-12-01T14:00:00Z',
+    version: 1,
+    ...overrides,
+  };
+}
+
+export function shiftSummary(overrides: Partial<ShiftSummaryResponse> = {}): ShiftSummaryResponse {
+  return {
+    id: 'turno-1',
+    bus: { id: 'bus-12', internalNumber: '12', plate: '1893HKL' },
+    driver: { id: 'chofer-1', fullName: 'Carlos Mamani Quispe' },
+    line: { id: LINE_105.id, code: '105', name: 'Sindicato Central' },
+    startedAt: '2026-12-15T12:00:00Z',
+    endedAt: null,
+    status: 'Active',
+    tripCount: 2,
+    currentDirection: 'Inbound',
+    ...overrides,
+  };
+}
+
+export function shiftDetailResponse(
+  overrides: Partial<ShiftDetailResponse> = {},
+): ShiftDetailResponse {
+  return {
+    id: 'turno-1',
+    bus: { id: 'bus-12', internalNumber: '12', plate: '1893HKL' },
+    driver: { id: 'chofer-1', fullName: 'Carlos Mamani Quispe' },
+    line: { id: LINE_105.id, code: '105', name: 'Sindicato Central' },
+    startedAt: '2026-12-15T12:00:00Z',
+    endedAt: null,
+    status: 'Active',
+    startedByUserId: null,
+    closedByUserId: null,
+    closeNote: null,
+    trips: [
+      {
+        id: 'vuelta-1',
+        sequence: 1,
+        direction: 'Outbound',
+        routeId: 'ruta-ida',
+        startedAt: '2026-12-15T12:00:00Z',
+        endedAt: '2026-12-15T13:10:00Z',
+        distanceM: 12345,
+      },
+      {
+        id: 'vuelta-2',
+        sequence: 2,
+        direction: 'Inbound',
+        routeId: 'ruta-vuelta',
+        startedAt: '2026-12-15T13:10:00Z',
+        endedAt: null,
+        distanceM: null,
+      },
+    ],
+    ...overrides,
+  };
+}
+
+export function pressEscape(): void {
+  document.body.dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true, cancelable: true }),
+  );
+}
+
+export function clickBackdrop(): void {
+  (document.querySelector('.cdk-overlay-backdrop') as HTMLElement | null)?.click();
+}

@@ -10,4 +10,9 @@ export interface UpdateDriverRequest {
   licenseNumber: string;
   phone: string;
   status: DriverStatus;
+
+  /**
+   * La version que devolvió el GET del chofer.
+   */
+  version: number;
 }

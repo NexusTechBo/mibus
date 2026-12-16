@@ -38,7 +38,9 @@ internal static class DriverEndpoints
         group.MapPut("/{id:guid}", UpdateAsync)
             .WithName("UpdateDriver")
             .WithSummary("Actualiza un chofer")
-            .WithDescription("Solo TenantAdmin. Suspender (status = Suspended) cierra las sesiones del chofer.")
+            .WithDescription(
+                "Solo TenantAdmin. Suspender (status = Suspended) cierra las sesiones del chofer. Exige la version que devolvió el GET; " +
+                "si otro usuario modificó el chofer antes (también un login o la vinculación del celular), 409 concurrency-conflict.")
             .WriteEndpoint<UpdateDriverRequest>();
 
         group.MapPost("/{id:guid}/pin/reset", ResetPinAsync)

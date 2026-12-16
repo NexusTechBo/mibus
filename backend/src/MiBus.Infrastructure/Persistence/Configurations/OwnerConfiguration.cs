@@ -1,3 +1,4 @@
+using MiBus.Application.Persistence;
 using MiBus.Domain.Fleet;
 using MiBus.Domain.Tenancy;
 using Microsoft.EntityFrameworkCore;
@@ -11,6 +12,7 @@ internal sealed class OwnerConfiguration : IEntityTypeConfiguration<Owner>
     {
         builder.ToTable("owners");
         builder.HasKey(o => o.Id);
+        builder.Property<uint>(ConcurrencyToken.Property).IsRowVersion();
         builder.Property(o => o.Id).ValueGeneratedNever();
         builder.Property(o => o.FullName).HasMaxLength(Owner.FullNameMaxLength);
         builder.Property(o => o.Ci).HasMaxLength(FleetText.CiMaxLength);

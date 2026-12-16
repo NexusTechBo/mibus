@@ -44,10 +44,11 @@ public sealed class PublicFaresTests(PostgresFixture database)
         var privateValues = new List<string>
         {
             seeded.TenantId.ToString(), seeded.UserId.ToString(), fares.CurrentId.ToString(), fares.DraftId.ToString(),
-            "publishedBy", "tenantId", "status", "Borrador oculto", "999", "777", "updatedAt", "createdAt",
+            "publishedBy", "tenantId", "status", "Borrador oculto", "updatedAt", "createdAt",
         };
         privateValues.Add((await database.AdminScalarAsync<string>("SELECT email FROM users WHERE id = @id", seeded.UserId, _ct))!);
         Assert.All(privateValues, value => Assert.DoesNotContain(value, json, StringComparison.OrdinalIgnoreCase));
+        Assert.All(new[] { "999", "777" }, amount => Assert.DoesNotMatch($@"(?<=[:\[,]\s*){amount}(?=\s*[,\]}}])", json));
     }
 
     [Fact]

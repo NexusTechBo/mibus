@@ -72,7 +72,7 @@ public sealed class ShiftLiveEventsTests(PostgresFixture database)
             var admin = await api.SignInAsAsync(client, driving.Fleet.TenantId, "TenantAdmin", _ct);
             using var current = await client.GetAsAsync($"/admin/drivers/{driving.Driver.Id}", admin, _ct);
             var driver = await current.ExpectAsync<DriverDetailResponse>(HttpStatusCode.OK, _ct);
-            using var response = await client.PutAsAsync($"/admin/drivers/{driving.Driver.Id}", admin, _ct, new
+            using var response = await client.PutLatestAsAsync($"/admin/drivers/{driving.Driver.Id}", admin, _ct, new
             {
                 fullName = driver.FullName,
                 ci = driver.Ci,
@@ -94,7 +94,7 @@ public sealed class ShiftLiveEventsTests(PostgresFixture database)
             var admin = await api.SignInAsAsync(client, driving.Fleet.TenantId, "TenantAdmin", _ct);
             using var current = await client.GetAsAsync($"/admin/buses/{driving.BusId}", admin, _ct);
             var bus = await current.ExpectAsync<BusResponse>(HttpStatusCode.OK, _ct);
-            using var response = await client.PutAsAsync($"/admin/buses/{driving.BusId}", admin, _ct, new
+            using var response = await client.PutLatestAsAsync($"/admin/buses/{driving.BusId}", admin, _ct, new
             {
                 lineId = bus.LineId,
                 plate = bus.Plate,

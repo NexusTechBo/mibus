@@ -17,6 +17,7 @@ OwnerDetailResponse _$OwnerDetailResponseFromJson(Map<String, dynamic> json) {
       'buses',
       'createdAt',
       'updatedAt',
+      'version',
     ],
     disallowNullValues: const [
       'id',
@@ -24,6 +25,7 @@ OwnerDetailResponse _$OwnerDetailResponseFromJson(Map<String, dynamic> json) {
       'buses',
       'createdAt',
       'updatedAt',
+      'version',
     ],
   );
   return OwnerDetailResponse(
@@ -36,6 +38,7 @@ OwnerDetailResponse _$OwnerDetailResponseFromJson(Map<String, dynamic> json) {
         .toList(),
     createdAt: OwnerDetailResponse._read_createdAt(json['createdAt']),
     updatedAt: OwnerDetailResponse._read_updatedAt(json['updatedAt']),
+    version: OwnerDetailResponse._read_version(json['version']),
     additionalProperties:
         OwnerDetailResponse._extras(json, 'additionalProperties') == null
         ? const {}
@@ -55,4 +58,5 @@ Map<String, dynamic> _$OwnerDetailResponseToJson(
   'buses': instance.buses.map((e) => e.toJson()).toList(),
   'createdAt': ?OwnerDetailResponse._write_createdAt(instance.createdAt),
   'updatedAt': ?OwnerDetailResponse._write_updatedAt(instance.updatedAt),
+  'version': ?OwnerDetailResponse._write_version(instance.version),
 };

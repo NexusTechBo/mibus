@@ -176,23 +176,11 @@ public sealed class ShiftTrackTests(PostgresFixture database)
             .Replace("@trip_id", $"'{Guid.NewGuid()}'::uuid", StringComparison.Ordinal)
             .Replace("@from", $"'{now.AddHours(-8):O}'::timestamptz", StringComparison.Ordinal)
             .Replace("@to", $"'{now:O}'::timestamptz", StringComparison.Ordinal);
+        await database.AnalyzeAsync(_ct, "positions");
         await using var connection = await database.OpenAppConnectionAsync(tenant, _ct);
-        await using (var noSeqScan = new NpgsqlCommand("SET enable_seqscan = off", connection))
-        {
-            await noSeqScan.ExecuteNonQueryAsync(_ct);
-        }
+        await using var explain = new NpgsqlCommand(sql, connection);
 
-        await using var explain = new NpgsqlCommand("EXPLAIN (COSTS OFF) " + sql, connection);
-        var plan = new List<string>();
-        await using (var reader = await explain.ExecuteReaderAsync(_ct))
-        {
-            while (await reader.ReadAsync(_ct))
-            {
-                plan.Add(reader.GetString(0));
-            }
-        }
-
-        var text = string.Join('\n', plan);
+        var text = await QueryPlans.ExplainAsync(explain, _ct, QueryPlans.NoSeqScan);
         Assert.Contains(index, text, StringComparison.Ordinal);
         Assert.DoesNotContain("Seq Scan", text, StringComparison.Ordinal);
         Assert.All(otherMonths, partition => Assert.DoesNotContain(partition, text, StringComparison.Ordinal));

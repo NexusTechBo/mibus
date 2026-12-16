@@ -18,3 +18,11 @@ export function isTenantStaff(role: UserRole | null | undefined): boolean {
 export function homePathFor(role: UserRole): string {
   return role === 'PlatformAdmin' ? '/plataforma' : '/monitoreo';
 }
+
+export function canManageFleet(role: UserRole | null | undefined): boolean {
+  return role === 'TenantAdmin';
+}
+
+export function canOperateShifts(role: UserRole | null | undefined): boolean {
+  return isTenantStaff(role);
+}

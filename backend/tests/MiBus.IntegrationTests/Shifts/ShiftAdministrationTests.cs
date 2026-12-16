@@ -1,5 +1,6 @@
 using System.Net;
 using MiBus.Application.Common;
+using MiBus.Application.Fleet;
 using MiBus.Application.Shifts;
 using MiBus.Domain;
 using MiBus.Domain.Shifts;
@@ -73,7 +74,7 @@ public sealed class ShiftAdministrationTests(PostgresFixture database)
         await receiver.NextLineAsync();
         var driver = await GetAsync<MiBus.Application.Fleet.DriverDetailResponse>(client, admin, $"/admin/drivers/{driving.Driver.Id}");
 
-        using var suspended = await client.PutAsAsync($"/admin/drivers/{driving.Driver.Id}", admin, _ct, new
+        using var suspended = await client.PutLatestAsAsync($"/admin/drivers/{driving.Driver.Id}", admin, _ct, new
         {
             fullName = driver.FullName,
             ci = driver.Ci,
@@ -104,7 +105,7 @@ public sealed class ShiftAdministrationTests(PostgresFixture database)
         var admin = await api.SignInAsAsync(client, driving.Fleet.TenantId, "TenantAdmin", _ct);
         var bus = await GetAsync<MiBus.Application.Fleet.BusResponse>(client, admin, $"/admin/buses/{driving.BusId}");
 
-        using var updated = await client.PutAsAsync($"/admin/buses/{driving.BusId}", admin, _ct, new
+        using var updated = await client.PutLatestAsAsync($"/admin/buses/{driving.BusId}", admin, _ct, new
         {
             lineId = bus.LineId,
             plate = bus.Plate,
@@ -165,6 +166,60 @@ public sealed class ShiftAdministrationTests(PostgresFixture database)
         Assert.Empty(outOfRange.Items);
     }
 
+    [Fact]
+    public async Task List_FiltersByLine_AndRejectsAnEmptyLineId()
+    {
+        await using var api = new IdentityApiFactory(database);
+        using var client = api.CreateApiClient();
+        var onFirstLine = await api.StartDrivingAsync(client, _ct);
+        var secondLine = await database.CreateFleetAsync(_ct, onFirstLine.Fleet.TenantId);
+        var onSecondLine = await api.StartDrivingAsync(client, _ct, Direction.Inbound, secondLine);
+        var operatorUser = await api.SignInAsAsync(client, secondLine.TenantId, "TenantOperator", _ct);
+
+        var first = await GetAsync<PagedResult<ShiftSummaryResponse>>(client, operatorUser, $"/admin/shifts?lineId={onFirstLine.Fleet.LineId}");
+        var second = await GetAsync<PagedResult<ShiftSummaryResponse>>(
+            client, operatorUser, $"/admin/shifts?lineId={secondLine.LineId}&status=Active&driverId={onSecondLine.Driver.Id}");
+        var unknown = await GetAsync<PagedResult<ShiftSummaryResponse>>(client, operatorUser, $"/admin/shifts?lineId={Guid.CreateVersion7()}");
+        using var empty = await client.GetAsAsync($"/admin/shifts?lineId={Guid.Empty}", operatorUser, _ct);
+
+        Assert.Equal((onFirstLine.Shift.Id, onFirstLine.Fleet.LineId), (Assert.Single(first.Items).Id, first.Items[0].Line.Id));
+        Assert.Equal((onSecondLine.Shift.Id, secondLine.LineId), (Assert.Single(second.Items).Id, second.Items[0].Line.Id));
+        Assert.Empty(unknown.Items);
+        var problem = await empty.ExpectProblemAsync(HttpStatusCode.BadRequest, _ct);
+        Assert.True(problem.GetProperty("errors").TryGetProperty("lineId", out _));
+    }
+
+    [Fact]
+    public async Task Buses_ShowTheirActiveShift_OnlyWhileItIsActive()
+    {
+        await using var api = new IdentityApiFactory(database);
+        using var client = api.CreateApiClient();
+        var driving = await api.StartDrivingAsync(client, _ct);
+        var fleet = driving.Fleet;
+        var idleBusId = await database.AddBusAsync(fleet, _ct);
+        var closedShift = await api.StartDrivingAsync(client, _ct, fleet: fleet);
+        var foreign = await api.StartDrivingAsync(client, _ct);
+        var admin = await api.SignInAsAsync(client, fleet.TenantId, "TenantAdmin", _ct);
+        var switched = await DriverPostAsync<DriverShiftResponse>(
+            client, driving.Token, $"/driver/shifts/{driving.Shift.Id}/trips/switch-direction", new { direction = "Inbound" });
+        await PostAsync<ShiftDetailResponse>(client, admin, $"/admin/shifts/{closedShift.Shift.Id}/force-close", new { });
+
+        var list = await GetAsync<PagedResult<BusResponse>>(client, admin, $"/admin/buses?lineId={fleet.LineId}");
+        var detail = await GetAsync<BusResponse>(client, admin, $"/admin/buses/{driving.BusId}");
+        var all = await GetAsync<PagedResult<BusResponse>>(client, admin, "/admin/buses?pageSize=100");
+        using var foreignBus = await client.GetAsAsync($"/admin/buses/{foreign.BusId}", admin, _ct);
+
+        var expected = new BusActiveShiftResponse(driving.Shift.Id, driving.Driver.Id, "Chofer de Prueba", Direction.Inbound, driving.Shift.StartedAt);
+        Assert.Equal(Direction.Inbound, switched.CurrentTrip?.Direction);
+        Assert.Equal(expected, detail.ActiveShift);
+        Assert.Equal(expected, list.Items.Single(b => b.Id == driving.BusId).ActiveShift);
+        Assert.Null(list.Items.Single(b => b.Id == idleBusId).ActiveShift);
+        Assert.Null(list.Items.Single(b => b.Id == closedShift.BusId).ActiveShift);
+        Assert.Equal(new[] { driving.BusId, idleBusId, closedShift.BusId }.Order(), all.Items.Select(b => b.Id).Order());
+        Assert.Equal([driving.Shift.Id], all.Items.Where(b => b.ActiveShift is not null).Select(b => b.ActiveShift!.Id));
+        Assert.Equal(HttpStatusCode.NotFound, foreignBus.StatusCode);
+    }
+
     private async Task<T> GetAsync<T>(HttpClient client, SignedInUser user, string path)
     {
         using var response = await client.GetAsAsync(path, user, _ct);
@@ -174,6 +229,12 @@ public sealed class ShiftAdministrationTests(PostgresFixture database)
     private async Task<T> PostAsync<T>(HttpClient client, SignedInUser user, string path, object body)
     {
         using var response = await client.PostAsAsync(path, user, _ct, body);
+        return await response.ExpectAsync<T>(HttpStatusCode.OK, _ct);
+    }
+
+    private async Task<T> DriverPostAsync<T>(HttpClient client, string token, string path, object body)
+    {
+        using var response = await client.PostAsDriverAsync(path, token, body, _ct);
         return await response.ExpectAsync<T>(HttpStatusCode.OK, _ct);
     }
 

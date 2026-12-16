@@ -57,6 +57,11 @@ internal sealed partial class ApiExceptionHandler(
             Title = ValidationFilter<object>.Title,
         },
         ShiftRuleException rule => ShiftProblems.For(rule),
+        ConcurrencyConflictException concurrency => Problem(
+            StatusCodes.Status409Conflict,
+            ApiProblems.ConcurrencyConflict,
+            "Registro modificado por otro usuario",
+            concurrency.Message),
         ConflictException conflict => Problem(StatusCodes.Status409Conflict, ApiProblems.Conflict, "No se puede completar la operación", conflict.Message),
         DomainException domain => Problem(StatusCodes.Status422UnprocessableEntity, ApiProblems.BusinessRule, "Datos no aceptados", domain.Message),
         DbUpdateConcurrencyException => Problem(
@@ -125,6 +130,7 @@ internal sealed partial class ApiExceptionHandler(
 internal static class ApiProblems
 {
     public const string Conflict = "conflict";
+    public const string ConcurrencyConflict = "concurrency-conflict";
     public const string Duplicate = "duplicate";
     public const string BusinessRule = "business-rule";
     public const string LiveUnavailable = "live-unavailable";

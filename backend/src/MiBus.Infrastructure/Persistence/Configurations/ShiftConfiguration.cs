@@ -1,3 +1,4 @@
+using MiBus.Application.Persistence;
 using MiBus.Domain.Fleet;
 using MiBus.Domain.Identity;
 using MiBus.Domain.Routes;
@@ -13,7 +14,7 @@ internal sealed class ShiftConfiguration : IEntityTypeConfiguration<Shift>
     public const string Table = "shifts";
     public const string ActiveBusIndex = "ix_shifts_bus_id_active";
     public const string ActiveDriverIndex = "ix_shifts_driver_id_active";
-    public const string RowVersion = "Version";
+    public const string RowVersion = ConcurrencyToken.Property;
 
     private const string IsActive = $"status = '{nameof(ShiftStatus.Active)}'";
 

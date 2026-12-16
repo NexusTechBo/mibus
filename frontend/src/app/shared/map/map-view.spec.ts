@@ -108,4 +108,53 @@ describe('MapView', () => {
     await settle(fixture);
     expect(fixture.componentInstance.adapter).toBe(adapter);
   });
+
+  describe('con ResizeObserver', () => {
+    let observers: { callback: () => void; observed: Element[]; disconnected: boolean }[];
+    const original = globalThis.ResizeObserver;
+
+    beforeEach(() => {
+      observers = [];
+      globalThis.ResizeObserver = class {
+        private readonly entry: {
+          callback: () => void;
+          observed: Element[];
+          disconnected: boolean;
+        };
+        constructor(callback: () => void) {
+          this.entry = { callback, observed: [], disconnected: false };
+          observers.push(this.entry);
+        }
+        observe(target: Element) {
+          this.entry.observed.push(target);
+        }
+        unobserve() {}
+        disconnect() {
+          this.entry.disconnected = true;
+        }
+      } as unknown as typeof ResizeObserver;
+    });
+
+    afterEach(() => {
+      globalThis.ResizeObserver = original;
+    });
+
+    it('ajusta el mapa cuando cambia el tamaño del contenedor y deja de observar al salir', async () => {
+      const fixture = await render();
+      expect(observers).toHaveLength(0);
+      const adapter = new FakeMapAdapter();
+      const resize = vi.spyOn(adapter, 'resize');
+      resolvers[0].resolve(adapter);
+      await settle(fixture);
+
+      expect(observers).toHaveLength(1);
+      expect(observers[0].observed).toEqual([calls[0].container]);
+      observers[0].callback();
+      expect(resize).toHaveBeenCalledTimes(1);
+
+      fixture.componentInstance.show.set(false);
+      await settle(fixture);
+      expect(observers[0].disconnected).toBe(true);
+    });
+  });
 });

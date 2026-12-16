@@ -1,4 +1,3 @@
-using System.Globalization;
 using MiBus.Infrastructure.Persistence;
 using MiBus.IntegrationTests.Database;
 using MiBus.IntegrationTests.Identity;
@@ -82,33 +81,14 @@ public sealed class PublicFareRowLevelSecurityTests(PostgresFixture database)
         var line = await database.CreateLineAsync(_ct);
         var zone = await database.InsertZoneAsync(line.TenantId, "Zona", FareTestData.Square(Longitude, Latitude, 800), _ct);
         await database.InsertFareTableAsync(line, "Published", 1, null, _ct, FareTestData.FullSegment(zone, zone, 300));
-        var query = PublicDbContext.ZonesAtQuery(Latitude + 0.001, Longitude + 0.001, [zone]);
-        var arguments = query.GetArguments();
-        var placeholders = Enumerable.Range(1, arguments.Length).Select(index => (object)$"${index}").ToArray();
+        await database.AnalyzeAsync(_ct, "tenants", "lines", "zones", "fare_tables", "fare_rules");
         await using var connection = await database.OpenPublicConnectionAsync(_ct);
-        await using (var disable = new NpgsqlCommand("SET enable_seqscan = off", connection))
-        {
-            await disable.ExecuteNonQueryAsync(_ct);
-        }
+        await using var explain = QueryPlans.Command(connection, PublicDbContext.ZonesAtQuery(Latitude + 0.001, Longitude + 0.001, [zone]));
 
-        await using var explain = new NpgsqlCommand("EXPLAIN " + string.Format(CultureInfo.InvariantCulture, query.Format, placeholders), connection);
-        foreach (var argument in arguments)
-        {
-            explain.Parameters.Add(new NpgsqlParameter { Value = argument });
-        }
+        var plan = await QueryPlans.ExplainAsync(explain, _ct, QueryPlans.NoSeqScan);
 
-        var plan = new List<string>();
-        await using (var reader = await explain.ExecuteReaderAsync(_ct))
-        {
-            while (await reader.ReadAsync(_ct))
-            {
-                plan.Add(reader.GetString(0));
-            }
-        }
-
-        var text = string.Join('\n', plan);
-        Assert.Contains("pk_zones", text, StringComparison.Ordinal);
-        Assert.DoesNotContain("Seq Scan on zones", text, StringComparison.Ordinal);
+        QueryPlans.AssertIndexAccess(plan, "zones", "pk_zones", "ak_zones_tenant_id_id");
+        Assert.True(plan.Contains("Index Cond: (id = ANY", StringComparison.Ordinal), plan);
     }
 
     private async Task<List<Guid>> IdsAsync(NpgsqlConnection connection, string sql)

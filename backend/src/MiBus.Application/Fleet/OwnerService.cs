@@ -27,17 +27,23 @@ public sealed class OwnerService(IAppDbContext db)
                 o.Phone,
                 db.Buses.Count(b => b.OwnerId == o.Id && b.Status != BusStatus.Retired),
                 o.CreatedAt,
-                o.UpdatedAt))
+                o.UpdatedAt,
+                EF.Property<uint>(o, ConcurrencyToken.Property)))
             .ToPagedResultAsync(page, cancellationToken);
     }
 
     public async Task<OwnerDetailResponse?> GetAsync(Guid id, CancellationToken cancellationToken)
     {
-        var owner = await db.Owners.AsNoTracking().SingleOrDefaultAsync(o => o.Id == id, cancellationToken);
-        if (owner is null)
+        var found = await db.Owners.AsNoTracking()
+            .Where(o => o.Id == id)
+            .Select(o => new { Owner = o, Version = EF.Property<uint>(o, ConcurrencyToken.Property) })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (found is null)
         {
             return null;
         }
+
+        var owner = found.Owner;
 
         var buses = await (
             from bus in db.Buses.AsNoTracking()
@@ -47,7 +53,7 @@ public sealed class OwnerService(IAppDbContext db)
             select new OwnerBusSummary(bus.Id, bus.LineId, line.Code, bus.Plate, bus.InternalNumber, bus.Status))
             .ToListAsync(cancellationToken);
 
-        return new OwnerDetailResponse(owner.Id, owner.FullName, owner.Ci, owner.Phone, buses, owner.CreatedAt, owner.UpdatedAt);
+        return new OwnerDetailResponse(owner.Id, owner.FullName, owner.Ci, owner.Phone, buses, owner.CreatedAt, owner.UpdatedAt, found.Version);
     }
 
     public async Task<OwnerDetailResponse> CreateAsync(SaveOwnerRequest request, CancellationToken cancellationToken)
@@ -55,10 +61,10 @@ public sealed class OwnerService(IAppDbContext db)
         var owner = Owner.Create(request.FullName, request.Ci, request.Phone);
         db.Owners.Add(owner);
         await db.SaveChangesAsync(cancellationToken);
-        return new OwnerDetailResponse(owner.Id, owner.FullName, owner.Ci, owner.Phone, [], owner.CreatedAt, owner.UpdatedAt);
+        return new OwnerDetailResponse(owner.Id, owner.FullName, owner.Ci, owner.Phone, [], owner.CreatedAt, owner.UpdatedAt, db.VersionOf(owner));
     }
 
-    public async Task<OwnerDetailResponse?> UpdateAsync(Guid id, SaveOwnerRequest request, CancellationToken cancellationToken)
+    public async Task<OwnerDetailResponse?> UpdateAsync(Guid id, UpdateOwnerRequest request, CancellationToken cancellationToken)
     {
         var owner = await db.Owners.SingleOrDefaultAsync(o => o.Id == id, cancellationToken);
         if (owner is null)
@@ -66,8 +72,9 @@ public sealed class OwnerService(IAppDbContext db)
             return null;
         }
 
+        db.ExpectVersion(owner, request.Version);
         owner.Update(request.FullName, request.Ci, request.Phone);
-        await db.SaveChangesAsync(cancellationToken);
+        await db.SaveVersionedChangesAsync(cancellationToken);
         return await GetAsync(id, cancellationToken);
     }
 

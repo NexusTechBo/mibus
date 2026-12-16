@@ -56,6 +56,28 @@ internal static class AdminTestKit
     public static Task<HttpResponseMessage> PutAsAsync(this HttpClient client, string path, SignedInUser actor, CancellationToken cancellationToken, object body) =>
         client.SendAsAsync(HttpMethod.Put, path, actor.Cookies, cancellationToken, body);
 
+    public static async Task<HttpResponseMessage> PutLatestAsAsync(
+        this HttpClient client,
+        string path,
+        SignedInUser actor,
+        CancellationToken cancellationToken,
+        object body)
+    {
+        var version = 1u;
+        using (var current = await client.GetAsAsync(path, actor, cancellationToken))
+        {
+            if (current.IsSuccessStatusCode)
+            {
+                using var document = JsonDocument.Parse(await current.Content.ReadAsStringAsync(cancellationToken));
+                version = document.RootElement.GetProperty("version").GetUInt32();
+            }
+        }
+
+        var json = JsonSerializer.SerializeToNode(body, body.GetType())!.AsObject();
+        json["version"] = version;
+        return await client.PutAsAsync(path, actor, cancellationToken, json);
+    }
+
     public static Task<HttpResponseMessage> DeleteAsAsync(this HttpClient client, string path, SignedInUser actor, CancellationToken cancellationToken) =>
         client.SendAsAsync(HttpMethod.Delete, path, actor.Cookies, cancellationToken);
 

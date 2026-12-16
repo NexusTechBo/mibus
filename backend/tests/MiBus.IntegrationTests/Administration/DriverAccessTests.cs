@@ -31,7 +31,7 @@ public sealed class DriverAccessTests(PostgresFixture database)
         {
             "pin" => await client.PostAsAsync($"/admin/drivers/{driverId}/pin/reset", admin, _ct),
             "unlink" => await client.PostAsAsync($"/admin/drivers/{driverId}/device/unlink", admin, _ct),
-            _ => await client.PutAsAsync($"/admin/drivers/{driverId}", admin, _ct, Driver(ci, "Suspended")),
+            _ => await client.PutLatestAsAsync($"/admin/drivers/{driverId}", admin, _ct, Driver(ci, "Suspended")),
         };
 
         Assert.True(response.IsSuccessStatusCode, $"{action} respondió {(int)response.StatusCode}.");
@@ -80,9 +80,9 @@ public sealed class DriverAccessTests(PostgresFixture database)
         using var createdResponse = await client.PostAsAsync("/admin/drivers", admin, _ct, Driver(ci, "Active"));
         var created = await createdResponse.ExpectAsync<CreateDriverResponse>(HttpStatusCode.Created, _ct);
 
-        using var suspend = await client.PutAsAsync($"/admin/drivers/{created.Driver.Id}", admin, _ct, Driver(ci, "Suspended"));
+        using var suspend = await client.PutLatestAsAsync($"/admin/drivers/{created.Driver.Id}", admin, _ct, Driver(ci, "Suspended"));
         using var blocked = await client.PostJsonAsync("/driver/auth/login", new { ci, pin = created.Pin, deviceId = "s-1" }, _ct, origin: null);
-        using var reactivate = await client.PutAsAsync($"/admin/drivers/{created.Driver.Id}", admin, _ct, Driver(ci, "Active"));
+        using var reactivate = await client.PutLatestAsAsync($"/admin/drivers/{created.Driver.Id}", admin, _ct, Driver(ci, "Active"));
         var session = await client.DriverLoginAsync(ci, created.Pin, "s-1", _ct);
 
         Assert.Equal(DriverStatus.Suspended, (await suspend.ExpectAsync<DriverDetailResponse>(HttpStatusCode.OK, _ct)).Status);

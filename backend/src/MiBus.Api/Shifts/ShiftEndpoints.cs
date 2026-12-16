@@ -20,7 +20,7 @@ internal static class ShiftEndpoints
             .WithSummary("Lista los turnos de la central")
             .WithDescription(
                 "TenantAdmin y TenantOperator. Paginado (page, pageSize hasta 100), del más reciente al más antiguo. " +
-                "Filtros: status, busId, driverId, from/to (inicio del turno, from incluido y to excluido) y q (interno, placa o chofer).")
+                "Filtros: status, lineId, busId, driverId, from/to (inicio del turno, from incluido y to excluido) y q (interno, placa o chofer).")
             .ReadEndpoint();
 
         group.MapGet("/{id:guid}", GetAsync)
@@ -65,10 +65,11 @@ internal static class ShiftEndpoints
         DateTimeOffset? from = null,
         DateTimeOffset? to = null,
         string? q = null,
+        Guid? lineId = null,
         int? page = null,
         int? pageSize = null) =>
         TypedResults.Ok(await service.ListAsync(
-            new ShiftListFilter(status, busId, driverId, from, to, q),
+            new ShiftListFilter(status, busId, driverId, from, to, q, lineId),
             PageRequest.Create(page, pageSize),
             cancellationToken));
 

@@ -13,7 +13,8 @@ public sealed record ShiftListFilter(
     Guid? DriverId = null,
     DateTimeOffset? From = null,
     DateTimeOffset? To = null,
-    string? Q = null);
+    string? Q = null,
+    Guid? LineId = null);
 
 public sealed class ShiftAdministrationService(
     IAppDbContext db,
@@ -30,8 +31,18 @@ public sealed class ShiftAdministrationService(
             throw RequestErrors.Invalid("to", "La fecha final debe ser posterior a la inicial.");
         }
 
+        if (filter.LineId == Guid.Empty)
+        {
+            throw RequestErrors.Invalid("lineId", "La línea no es válida.");
+        }
+
         var term = RequestErrors.SearchTerm(filter.Q);
         var shifts = db.Shifts.AsNoTracking();
+        if (filter.LineId is { } lineId)
+        {
+            shifts = shifts.Where(s => s.LineId == lineId);
+        }
+
         if (filter.Status is { } status)
         {
             shifts = shifts.Where(s => s.Status == status);

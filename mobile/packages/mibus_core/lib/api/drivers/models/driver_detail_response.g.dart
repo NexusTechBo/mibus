@@ -22,6 +22,7 @@ DriverDetailResponse _$DriverDetailResponseFromJson(Map<String, dynamic> json) {
       'lastLoginAt',
       'createdAt',
       'updatedAt',
+      'version',
     ],
     disallowNullValues: const [
       'id',
@@ -34,6 +35,7 @@ DriverDetailResponse _$DriverDetailResponseFromJson(Map<String, dynamic> json) {
       'status',
       'createdAt',
       'updatedAt',
+      'version',
     ],
   );
   return DriverDetailResponse(
@@ -51,6 +53,7 @@ DriverDetailResponse _$DriverDetailResponseFromJson(Map<String, dynamic> json) {
     lastLoginAt: DriverDetailResponse._read_lastLoginAt(json['lastLoginAt']),
     createdAt: DriverDetailResponse._read_createdAt(json['createdAt']),
     updatedAt: DriverDetailResponse._read_updatedAt(json['updatedAt']),
+    version: DriverDetailResponse._read_version(json['version']),
     additionalProperties:
         DriverDetailResponse._extras(json, 'additionalProperties') == null
         ? const {}
@@ -75,4 +78,5 @@ Map<String, dynamic> _$DriverDetailResponseToJson(
   'lastLoginAt': DriverDetailResponse._write_lastLoginAt(instance.lastLoginAt),
   'createdAt': ?DriverDetailResponse._write_createdAt(instance.createdAt),
   'updatedAt': ?DriverDetailResponse._write_updatedAt(instance.updatedAt),
+  'version': ?DriverDetailResponse._write_version(instance.version),
 };

@@ -17,6 +17,7 @@ UpdateDriverRequest _$UpdateDriverRequestFromJson(Map<String, dynamic> json) {
       'licenseCategory',
       'licenseExpiresOn',
       'status',
+      'version',
     ],
     disallowNullValues: const [
       'fullName',
@@ -26,6 +27,7 @@ UpdateDriverRequest _$UpdateDriverRequestFromJson(Map<String, dynamic> json) {
       'licenseCategory',
       'licenseExpiresOn',
       'status',
+      'version',
     ],
   );
   return UpdateDriverRequest(
@@ -36,6 +38,7 @@ UpdateDriverRequest _$UpdateDriverRequestFromJson(Map<String, dynamic> json) {
     licenseCategory: json['licenseCategory'] as String,
     licenseExpiresOn: json['licenseExpiresOn'] as String,
     status: UpdateDriverRequest._read_status(json['status']),
+    version: UpdateDriverRequest._read_version(json['version']),
     additionalProperties:
         UpdateDriverRequest._extras(json, 'additionalProperties') == null
         ? const {}
@@ -55,4 +58,5 @@ Map<String, dynamic> _$UpdateDriverRequestToJson(
   'licenseCategory': instance.licenseCategory,
   'licenseExpiresOn': instance.licenseExpiresOn,
   'status': ?UpdateDriverRequest._write_status(instance.status),
+  'version': ?UpdateDriverRequest._write_version(instance.version),
 };

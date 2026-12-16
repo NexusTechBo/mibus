@@ -1954,7 +1954,7 @@
           "Owners"
         ],
         "summary": "Actualiza un propietario",
-        "description": "Solo TenantAdmin.",
+        "description": "Solo TenantAdmin. Exige la version que devolvió el GET; si otro usuario lo modificó antes, 409 concurrency-conflict.",
         "operationId": "UpdateOwner",
         "parameters": [
           {
@@ -1971,7 +1971,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SaveOwnerRequest"
+                "$ref": "#/components/schemas/UpdateOwnerRequest"
               }
             }
           },
@@ -2352,7 +2352,7 @@
           "Buses"
         ],
         "summary": "Actualiza un bus",
-        "description": "Solo TenantAdmin. Los buses no se borran: se dan de baja con status = Retired, que es definitivo (un bus retirado ya no se puede modificar y libera su placa y su número interno).",
+        "description": "Solo TenantAdmin. Los buses no se borran: se dan de baja con status = Retired, que es definitivo (un bus retirado ya no se puede modificar y libera su placa y su número interno). Exige la version que devolvió el GET; si otro usuario modificó el bus antes, 409 concurrency-conflict.",
         "operationId": "UpdateBus",
         "parameters": [
           {
@@ -2369,7 +2369,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SaveBusRequest"
+                "$ref": "#/components/schemas/UpdateBusRequest"
               }
             }
           },
@@ -2683,7 +2683,7 @@
           "Drivers"
         ],
         "summary": "Actualiza un chofer",
-        "description": "Solo TenantAdmin. Suspender (status = Suspended) cierra las sesiones del chofer.",
+        "description": "Solo TenantAdmin. Suspender (status = Suspended) cierra las sesiones del chofer. Exige la version que devolvió el GET; si otro usuario modificó el chofer antes (también un login o la vinculación del celular), 409 concurrency-conflict.",
         "operationId": "UpdateDriver",
         "parameters": [
           {
@@ -4869,7 +4869,7 @@
           "Shifts"
         ],
         "summary": "Lista los turnos de la central",
-        "description": "TenantAdmin y TenantOperator. Paginado (page, pageSize hasta 100), del más reciente al más antiguo. Filtros: status, busId, driverId, from/to (inicio del turno, from incluido y to excluido) y q (interno, placa o chofer).",
+        "description": "TenantAdmin y TenantOperator. Paginado (page, pageSize hasta 100), del más reciente al más antiguo. Filtros: status, lineId, busId, driverId, from/to (inicio del turno, from incluido y to excluido) y q (interno, placa o chofer).",
         "operationId": "ListShifts",
         "parameters": [
           {
@@ -4916,6 +4916,14 @@
             "in": "query",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "lineId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
             }
           },
           {
@@ -6404,6 +6412,36 @@
           }
         }
       },
+      "BusActiveShiftResponse": {
+        "required": [
+          "id",
+          "driverId",
+          "driverName",
+          "direction",
+          "startedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "driverId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "driverName": {
+            "type": "string"
+          },
+          "direction": {
+            "$ref": "#/components/schemas/Direction"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "BusEtaResponse": {
         "required": [
           "busId",
@@ -6581,7 +6619,9 @@
           "capacity",
           "status",
           "createdAt",
-          "updatedAt"
+          "updatedAt",
+          "activeShift",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -6628,6 +6668,23 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "activeShift": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BusActiveShiftResponse"
+              },
+              {
+                "enum": [
+                  null
+                ]
+              }
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "description": "Versión del registro (xmin de Postgres). Se envía tal cual al actualizar; si otro usuario lo modificó antes, la actualización responde 409 concurrency-conflict.",
+            "format": "uint32"
           }
         }
       },
@@ -6988,7 +7045,8 @@
           "device",
           "lastLoginAt",
           "createdAt",
-          "updatedAt"
+          "updatedAt",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -7042,6 +7100,11 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "description": "Versión del registro (xmin de Postgres). Se envía tal cual al actualizar; si otro usuario lo modificó antes, la actualización responde 409 concurrency-conflict.",
+            "format": "uint32"
           }
         }
       },
@@ -7159,7 +7222,8 @@
           "hasDevice",
           "lastLoginAt",
           "createdAt",
-          "updatedAt"
+          "updatedAt",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -7204,6 +7268,11 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "description": "Versión del registro (xmin de Postgres). Se envía tal cual al actualizar; si otro usuario lo modificó antes, la actualización responde 409 concurrency-conflict.",
+            "format": "uint32"
           }
         }
       },
@@ -8284,7 +8353,8 @@
           "phone",
           "buses",
           "createdAt",
-          "updatedAt"
+          "updatedAt",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -8316,6 +8386,11 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "description": "Versión del registro (xmin de Postgres). Se envía tal cual al actualizar; si otro usuario lo modificó antes, la actualización responde 409 concurrency-conflict.",
+            "format": "uint32"
           }
         }
       },
@@ -8327,7 +8402,8 @@
           "phone",
           "busCount",
           "createdAt",
-          "updatedAt"
+          "updatedAt",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -8357,6 +8433,11 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "description": "Versión del registro (xmin de Postgres). Se envía tal cual al actualizar; si otro usuario lo modificó antes, la actualización responde 409 concurrency-conflict.",
+            "format": "uint32"
           }
         }
       },
@@ -10260,6 +10341,50 @@
           "Suspended"
         ]
       },
+      "UpdateBusRequest": {
+        "required": [
+          "lineId",
+          "plate",
+          "internalNumber",
+          "vehicleType",
+          "capacity",
+          "status",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "lineId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "plate": {
+            "type": "string"
+          },
+          "internalNumber": {
+            "type": "string"
+          },
+          "vehicleType": {
+            "$ref": "#/components/schemas/VehicleType"
+          },
+          "capacity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BusStatus"
+          },
+          "version": {
+            "type": "integer",
+            "description": "La version que devolvió el GET del bus.",
+            "format": "uint32"
+          },
+          "ownerId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        }
+      },
       "UpdateDriverRequest": {
         "required": [
           "fullName",
@@ -10268,7 +10393,8 @@
           "licenseNumber",
           "licenseCategory",
           "licenseExpiresOn",
-          "status"
+          "status",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -10293,6 +10419,11 @@
           },
           "status": {
             "$ref": "#/components/schemas/DriverStatus"
+          },
+          "version": {
+            "type": "integer",
+            "description": "La version que devolvió el GET del chofer.",
+            "format": "uint32"
           }
         }
       },
@@ -10342,6 +10473,31 @@
           },
           "active": {
             "type": "boolean"
+          }
+        }
+      },
+      "UpdateOwnerRequest": {
+        "required": [
+          "fullName",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "fullName": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "description": "La version que devolvió el GET del propietario.",
+            "format": "uint32"
+          },
+          "ci": {
+            "type": "string",
+            "nullable": true
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true
           }
         }
       },

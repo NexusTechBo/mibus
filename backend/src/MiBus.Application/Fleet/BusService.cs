@@ -5,6 +5,7 @@ using MiBus.Application.Persistence;
 using MiBus.Application.Shifts;
 using MiBus.Application.Tracking.Live;
 using MiBus.Domain.Fleet;
+using MiBus.Domain.Shifts;
 using Microsoft.EntityFrameworkCore;
 
 namespace MiBus.Application.Fleet;
@@ -67,7 +68,7 @@ public sealed class BusService(
         return (await GetAsync(bus.Id, cancellationToken))!;
     }
 
-    public async Task<BusResponse?> UpdateAsync(Guid id, SaveBusRequest request, CancellationToken cancellationToken)
+    public async Task<BusResponse?> UpdateAsync(Guid id, UpdateBusRequest request, CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await rowLocks.LockBusAsync(id, cancellationToken);
@@ -77,6 +78,7 @@ public sealed class BusService(
             return null;
         }
 
+        db.ExpectVersion(bus, request.Version);
         if (bus.Status == BusStatus.Retired)
         {
             throw new ConflictException("El bus está dado de baja y no se puede modificar.");
@@ -110,7 +112,7 @@ public sealed class BusService(
                 bus.Status == BusStatus.Retired ? ShiftClosures.BusRetiredNote : ShiftClosures.BusInWorkshopNote,
                 cancellationToken)
             : null;
-        await db.SaveChangesAsync(cancellationToken);
+        await db.SaveVersionedChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         if (closedShift is not null)
         {
@@ -140,7 +142,7 @@ public sealed class BusService(
         }
     }
 
-    private async Task EnsureReferencesAsync(SaveBusRequest request, Guid? currentLineId, CancellationToken cancellationToken)
+    private async Task EnsureReferencesAsync(IBusFields request, Guid? currentLineId, CancellationToken cancellationToken)
     {
         var lineActive = await db.Lines
             .Where(l => l.Id == request.LineId)
@@ -162,25 +164,41 @@ public sealed class BusService(
         }
     }
 
-    private IQueryable<BusResponse> Project(IQueryable<Bus> buses) =>
-        from bus in buses
-        join line in db.Lines on bus.LineId equals line.Id
-        join owner in db.Owners on bus.OwnerId equals (Guid?)owner.Id into owners
-        from owner in owners.DefaultIfEmpty()
-        orderby line.Code, bus.InternalNumber, bus.Id
-        select new BusResponse(
-            bus.Id,
-            bus.LineId,
-            line.Code,
-            bus.OwnerId,
-            owner == null ? null : owner.FullName,
-            bus.Plate,
-            bus.InternalNumber,
-            bus.VehicleType,
-            bus.Capacity,
-            bus.Status,
-            bus.CreatedAt,
-            bus.UpdatedAt);
+    private IQueryable<BusResponse> Project(IQueryable<Bus> buses)
+    {
+        var activeShifts =
+            from shift in db.Shifts
+            join driver in db.Drivers on shift.DriverId equals driver.Id
+            join trip in db.Trips on shift.Id equals trip.ShiftId
+            where shift.Status == ShiftStatus.Active && trip.EndedAt == null
+            select new { Id = (Guid?)shift.Id, shift.BusId, DriverId = driver.Id, driver.FullName, trip.Direction, shift.StartedAt };
+
+        return
+            from bus in buses
+            join line in db.Lines on bus.LineId equals line.Id
+            join owner in db.Owners on bus.OwnerId equals (Guid?)owner.Id into owners
+            from owner in owners.DefaultIfEmpty()
+            join active in activeShifts on bus.Id equals active.BusId into actives
+            from active in actives.DefaultIfEmpty()
+            orderby line.Code, bus.InternalNumber, bus.Id
+            select new BusResponse(
+                bus.Id,
+                bus.LineId,
+                line.Code,
+                bus.OwnerId,
+                owner == null ? null : owner.FullName,
+                bus.Plate,
+                bus.InternalNumber,
+                bus.VehicleType,
+                bus.Capacity,
+                bus.Status,
+                bus.CreatedAt,
+                bus.UpdatedAt,
+                active.Id == null
+                    ? null
+                    : new BusActiveShiftResponse(active.Id.Value, active.DriverId, active.FullName, active.Direction, active.StartedAt),
+                EF.Property<uint>(bus, ConcurrencyToken.Property));
+    }
 
     private static object Snapshot(Bus bus) => new
     {

@@ -17,6 +17,7 @@ OwnerResponse _$OwnerResponseFromJson(Map<String, dynamic> json) {
       'busCount',
       'createdAt',
       'updatedAt',
+      'version',
     ],
     disallowNullValues: const [
       'id',
@@ -24,6 +25,7 @@ OwnerResponse _$OwnerResponseFromJson(Map<String, dynamic> json) {
       'busCount',
       'createdAt',
       'updatedAt',
+      'version',
     ],
   );
   return OwnerResponse(
@@ -34,6 +36,7 @@ OwnerResponse _$OwnerResponseFromJson(Map<String, dynamic> json) {
     busCount: OwnerResponse._read_busCount(json['busCount']),
     createdAt: OwnerResponse._read_createdAt(json['createdAt']),
     updatedAt: OwnerResponse._read_updatedAt(json['updatedAt']),
+    version: OwnerResponse._read_version(json['version']),
     additionalProperties:
         OwnerResponse._extras(json, 'additionalProperties') == null
         ? const {}
@@ -52,4 +55,5 @@ Map<String, dynamic> _$OwnerResponseToJson(OwnerResponse instance) =>
       'busCount': ?OwnerResponse._write_busCount(instance.busCount),
       'createdAt': ?OwnerResponse._write_createdAt(instance.createdAt),
       'updatedAt': ?OwnerResponse._write_updatedAt(instance.updatedAt),
+      'version': ?OwnerResponse._write_version(instance.version),
     };

@@ -23,6 +23,7 @@ import 'models/paged_result_of_bus_response.dart'
     as models
     show PagedResultOfBusResponse;
 import 'models/save_bus_request.dart' show SaveBusRequest;
+import 'models/update_bus_request.dart' show UpdateBusRequest;
 
 part 'buses_client.g.dart';
 
@@ -142,7 +143,7 @@ abstract class BusesClient {
     CancelToken? cancelToken,
     Options? options,
     required String id,
-    required SaveBusRequest body,
+    required UpdateBusRequest body,
   }) async {
     final _options = (options ?? Options()).copyWith(
       method: "PUT",
@@ -167,7 +168,7 @@ abstract class BusesClient {
 
   /// Actualiza un bus
   ///
-  /// Solo TenantAdmin. Los buses no se borran: se dan de baja con status = Retired, que es definitivo (un bus retirado ya no se puede modificar y libera su placa y su número interno).
+  /// Solo TenantAdmin. Los buses no se borran: se dan de baja con status = Retired, que es definitivo (un bus retirado ya no se puede modificar y libera su placa y su número interno). Exige la version que devolvió el GET; si otro usuario modificó el bus antes, 409 concurrency-conflict.
   @PUT('/admin/buses/{id}')
   @Headers({'Content-Type': 'application/json'})
   Future<BusResponse> updateBus({
@@ -175,7 +176,7 @@ abstract class BusesClient {
     @CancelRequest() CancelToken? cancelToken,
     Options? options,
     @Path('id') required String id,
-    @Body() required SaveBusRequest body,
+    @Body() required UpdateBusRequest body,
   });
 }
 
@@ -232,7 +233,7 @@ class _BusesClientWithOptions extends _BusesClient {
     CancelToken? cancelToken,
     Options? options,
     required String id,
-    required SaveBusRequest body,
+    required UpdateBusRequest body,
   }) {
     return options == null
         ? super.updateBus(

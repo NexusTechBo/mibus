@@ -71,3 +71,62 @@ export function formatLongDateLaPaz(value: string | Date | null | undefined): st
   const text = longDateFormatter.format(date).replace(',', '');
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
+
+const LA_PAZ_UTC_OFFSET_HOURS = 4;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const DATE_ONLY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+const isoDayFormatter = new Intl.DateTimeFormat('en-CA', {
+  timeZone: DISPLAY_TIME_ZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+function parseDateOnly(value: string): number | null {
+  const match = DATE_ONLY_PATTERN.exec(value);
+  if (!match) {
+    return null;
+  }
+  const utc = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  return Number.isNaN(utc) ? null : utc;
+}
+
+export function laPazToday(nowMs: number = Date.now()): string {
+  return isoDayFormatter.format(new Date(nowMs));
+}
+
+export function addDays(date: string, days: number): string | null {
+  const utc = parseDateOnly(date);
+  return utc === null ? null : new Date(utc + days * DAY_MS).toISOString().slice(0, 10);
+}
+
+export function daysUntil(date: string, today: string): number | null {
+  const target = parseDateOnly(date);
+  const base = parseDateOnly(today);
+  return target === null || base === null ? null : Math.round((target - base) / DAY_MS);
+}
+
+export function laPazDayStartIso(date: string): string | null {
+  const utc = parseDateOnly(date);
+  return utc === null
+    ? null
+    : new Date(utc + LA_PAZ_UTC_OFFSET_HOURS * 60 * 60 * 1000).toISOString();
+}
+
+export function formatDateOnly(value: string | null | undefined): string {
+  const match = value ? DATE_ONLY_PATTERN.exec(value) : null;
+  return match ? `${match[3]}/${match[2]}/${match[1]}` : '—';
+}
+
+export function formatDuration(fromIso: string, toIso: string | null, nowMs = Date.now()): string {
+  const from = toDate(fromIso);
+  const to = toIso ? toDate(toIso) : new Date(nowMs);
+  if (!from || !to) {
+    return '—';
+  }
+  const minutes = Math.max(0, Math.round((to.getTime() - from.getTime()) / 60000));
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return hours > 0 ? `${hours} h ${rest} min` : `${rest} min`;
+}

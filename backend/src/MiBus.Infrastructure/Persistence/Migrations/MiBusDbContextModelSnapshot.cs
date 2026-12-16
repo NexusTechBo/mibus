@@ -17,7 +17,7 @@ partial class MiBusDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261204183440_PositionsHistory";
+    public override string LastMigrationId => "20261215191833_BusDriverOwnerVersions";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -367,6 +367,12 @@ partial class MiBusDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(20)")
                     .HasColumnName("vehicle_type");
 
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
                 b.HasKey("Id")
                     .HasName("pk_buses");
 
@@ -492,6 +498,12 @@ partial class MiBusDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("updated_at");
 
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
                 b.HasKey("Id")
                     .HasName("pk_drivers");
 
@@ -546,6 +558,12 @@ partial class MiBusDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset>("UpdatedAt")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("updated_at");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
 
                 b.HasKey("Id")
                     .HasName("pk_owners");
@@ -1169,14 +1187,14 @@ partial class MiBusDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("TenantId", "ShiftId")
                     .HasDatabaseName("ix_trips_tenant_id_shift_id");
 
+                b.HasIndex(new[] { "TenantId", "EndedAt" }, "ix_trips_pending_distance")
+                    .HasDatabaseName("ix_trips_pending_distance")
+                    .HasFilter("distance_m IS NULL AND ended_at IS NOT NULL");
+
                 b.HasIndex(new[] { "ShiftId" }, "ix_trips_shift_id_open")
                     .IsUnique()
                     .HasDatabaseName("ix_trips_shift_id_open")
                     .HasFilter("ended_at IS NULL");
-
-                b.HasIndex(new[] { "TenantId", "EndedAt" }, "ix_trips_pending_distance")
-                    .HasDatabaseName("ix_trips_pending_distance")
-                    .HasFilter("distance_m IS NULL AND ended_at IS NOT NULL");
 
                 b.ToTable("trips", t =>
                     {
