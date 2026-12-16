@@ -17,7 +17,10 @@ import { of } from 'rxjs';
 import { Direction } from '../../api/models/direction';
 import { PublicService } from '../../api/services/public.service';
 import { ShiftsService } from '../../api/services/shifts.service';
+import { RouterLink } from '@angular/router';
+import { SessionStore } from '../../core/auth/session.store';
 import { LineSelectionStore } from '../../core/lines/line-selection.store';
+import { EmptyState } from '../../shared/ui/empty-state';
 import { formatLongDateLaPaz } from '../../shared/format/date-time';
 import { MapAdapter } from '../../shared/map/map-adapter';
 import { MapView } from '../../shared/map/map-view';
@@ -64,7 +67,7 @@ interface BusRow {
 
 @Component({
   selector: 'app-monitoring-page',
-  imports: [MapView, BusDetails],
+  imports: [MapView, BusDetails, RouterLink, EmptyState],
   providers: [TenantLiveService],
   templateUrl: './monitoring-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -75,6 +78,8 @@ interface BusRow {
 })
 export class MonitoringPage {
   protected readonly lines = inject(LineSelectionStore);
+  private readonly session = inject(SessionStore);
+  protected readonly isTenantAdmin = computed(() => this.session.role() === 'TenantAdmin');
   protected readonly live = inject(TenantLiveService);
   private readonly publicService = inject(PublicService);
   private readonly shifts = inject(ShiftsService);

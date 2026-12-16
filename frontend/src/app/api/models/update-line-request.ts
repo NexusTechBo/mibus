@@ -6,4 +6,9 @@ export interface UpdateLineRequest {
   code: string;
   color: string;
   name: string;
+
+  /**
+   * La version que devolvió el GET de la línea.
+   */
+  version: number;
 }

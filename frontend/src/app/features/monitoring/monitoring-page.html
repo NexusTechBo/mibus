@@ -95,12 +95,24 @@
       <button type="button" class="btn btn-secondary" (click)="lines.reload()">Reintentar</button>
     </div>
   } @else if (!lines.isLoading() && lines.lines().length === 0) {
-    <section class="card flex flex-col gap-2 p-5">
-      <h2 class="text-lg font-bold">Aún no hay líneas activas</h2>
-      <p class="text-sm text-muted">
-        Cuando la central tenga una línea activa con buses en turno, aquí los verá moverse en el
-        mapa.
-      </p>
+    <section class="card">
+      @if (isTenantAdmin()) {
+        <app-empty-state
+          icon="route"
+          heading="La central aún no tiene líneas"
+          description="Registre una línea, publique sus rutas y registre buses y choferes: cuando haya buses en turno, aquí los verá moverse en el mapa."
+        >
+          <a class="btn btn-primary" routerLink="/configuracion/primeros-pasos"
+            >Ir a primeros pasos</a
+          >
+        </app-empty-state>
+      } @else {
+        <app-empty-state
+          icon="route"
+          heading="La central aún no tiene líneas"
+          description="El administrador de la central registra las líneas. Cuando haya buses en turno, aquí los verá moverse en el mapa."
+        />
+      }
     </section>
   } @else if (!lines.isLoading() && !lines.selectedLineId()) {
     <section class="card flex flex-col gap-2 p-5">

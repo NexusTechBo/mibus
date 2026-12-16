@@ -4,8 +4,8 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { OwnerDetailResponse } from '../../../api/models/owner-detail-response';
 import { OwnerResponse } from '../../../api/models/owner-response';
 import { UserRole } from '../../../api/models/user-role';
-import { SEARCH_DEBOUNCE_MS } from '../../../shared/ui/debounced';
 import {
+  afterSearchDebounce,
   bodyText,
   dialogElement,
   findButton,
@@ -81,16 +81,14 @@ describe('OwnerList', () => {
     await settle();
     const search = fixture.nativeElement.querySelector('input[type="search"]') as HTMLInputElement;
     typeInto(search, 'zzz');
-    await new Promise((resolve) => setTimeout(resolve, SEARCH_DEBOUNCE_MS + 50));
-    await settle();
+    await afterSearchDebounce();
     const request = expectList();
     expect(request.request.params.get('q')).toBe('zzz');
     request.flush(page([]));
     await settle();
     expect(bodyText()).toContain('Ningún propietario coincide con la búsqueda');
     findButton('Quitar búsqueda').click();
-    await new Promise((resolve) => setTimeout(resolve, SEARCH_DEBOUNCE_MS + 50));
-    await settle();
+    await afterSearchDebounce();
     expect(expectList().request.params.has('q')).toBe(false);
   });
 

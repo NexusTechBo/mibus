@@ -2,8 +2,8 @@ import { Dialog } from '@angular/cdk/dialog';
 import { HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { ShiftDetailResponse } from '../../api/models/shift-detail-response';
-import { SEARCH_DEBOUNCE_MS } from '../../shared/ui/debounced';
 import {
+  afterSearchDebounce,
   busResponse,
   dialogElement,
   driverResponse,
@@ -70,11 +70,6 @@ describe('StartShiftDialog', () => {
   });
 
   afterEach(() => http.verify());
-
-  async function afterDebounce() {
-    await new Promise((resolve) => setTimeout(resolve, SEARCH_DEBOUNCE_MS + 50));
-    await settle();
-  }
 
   function select(label: string) {
     return inputByLabel(label, dialogElement()!) as unknown as HTMLSelectElement;
@@ -150,7 +145,7 @@ describe('StartShiftDialog', () => {
     );
     typeInto(select('Chofer'), 'chofer-1');
     typeInto(inputByLabel('Buscar chofer', dialogElement()!), 'Rosa');
-    await afterDebounce();
+    await afterSearchDebounce();
     const search = http.expectOne((req) => req.url === `${TEST_API}/admin/drivers`);
     expect(search.request.params.get('q')).toBe('Rosa');
     expect(search.request.params.get('pageSize')).toBe('20');
@@ -164,7 +159,7 @@ describe('StartShiftDialog', () => {
 
   it('busca buses de la línea por interno o placa', async () => {
     typeInto(inputByLabel('Buscar bus', dialogElement()!), '4521');
-    await afterDebounce();
+    await afterSearchDebounce();
     const search = http.expectOne((req) => req.url === `${TEST_API}/admin/buses`);
     expect(search.request.params.get('q')).toBe('4521');
     expect(search.request.params.get('lineId')).toBe(LINE_105.id);

@@ -53,7 +53,7 @@ describe('DriverDetail', () => {
     http.expectOne(`${TEST_API}/admin/drivers/chofer-1`).flush(driverDetail({ version: 2 }));
     await settle();
     expect(dialogElement()!.textContent).toContain('PIN restablecido');
-    expect(document.querySelector('[data-testid="pin"]')?.textContent?.trim()).toBe('908172');
+    expect(document.querySelector('[data-testid="secret"]')?.textContent?.trim()).toBe('908172');
     findButton('Listo, ya lo anoté').click();
     await settle();
     await settle();

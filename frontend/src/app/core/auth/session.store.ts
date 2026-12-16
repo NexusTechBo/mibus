@@ -151,6 +151,17 @@ export class SessionStore {
     await this.router.navigateByUrl('/login');
   }
 
+  async reloadProfile(): Promise<void> {
+    if (!this.currentUser() || this.closing) {
+      return;
+    }
+    try {
+      this.acceptMe(await firstValueFrom(this.auth.getMe()));
+    } catch {
+      return;
+    }
+  }
+
   expire(): void {
     const wasAuthenticated = this.isAuthenticated();
     const returnUrl = this.router.url;

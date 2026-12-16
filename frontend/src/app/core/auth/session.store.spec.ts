@@ -154,6 +154,16 @@ describe('SessionStore', () => {
       expect(router.navigate).not.toHaveBeenCalled();
     });
 
+    it('relee el perfil para mostrar el nombre nuevo sin cambiar de identidad', async () => {
+      store.start(me());
+      const reloading = store.reloadProfile();
+      http.expectOne(`${API}/auth/me`).flush(me({ fullName: 'Ana Rojas Vargas' }));
+      await reloading;
+
+      expect(store.user()?.fullName).toBe('Ana Rojas Vargas');
+      expect(router.navigateByUrl).not.toHaveBeenCalled();
+    });
+
     it('distingue un servidor caído o sin red de una sesión inexistente', async () => {
       const down = store.ensureLoaded();
       http.expectOne(`${API}/auth/me`).flush('', UNAVAILABLE);
