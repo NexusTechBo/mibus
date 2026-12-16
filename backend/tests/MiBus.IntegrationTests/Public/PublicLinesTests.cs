@@ -9,7 +9,6 @@ using MiBus.IntegrationTests.Database;
 using MiBus.IntegrationTests.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Npgsql;
 
 namespace MiBus.IntegrationTests.Public;
 
@@ -292,34 +291,15 @@ public sealed partial class PublicLinesTests(PostgresFixture database)
     {
         var (longitude, latitude) = IsolatedOrigin();
         await PublishedLineAsync(longitude, latitude, eastM: 0);
-        var query = PublicDbContext.NearbyRoutesQuery(latitude, longitude, 800, PublicLineService.MaxResults);
-        var arguments = query.GetArguments();
-        var placeholders = Enumerable.Range(1, arguments.Length).Select(index => (object)$"${index}").ToArray();
+        await database.PrepareRoutePlansAsync(_ct);
         await using var connection = await database.OpenPublicConnectionAsync(_ct);
-        await using (var disable = new NpgsqlCommand("SET enable_seqscan = off", connection))
-        {
-            await disable.ExecuteNonQueryAsync(_ct);
-        }
+        await using var explain = QueryPlans.Command(connection, PublicDbContext.NearbyRoutesQuery(latitude, longitude, 800, PublicLineService.MaxResults));
 
-        await using var explain = new NpgsqlCommand("EXPLAIN " + string.Format(System.Globalization.CultureInfo.InvariantCulture, query.Format, placeholders), connection);
-        foreach (var argument in arguments)
-        {
-            explain.Parameters.Add(new NpgsqlParameter { Value = argument });
-        }
+        var plan = await QueryPlans.ExplainAsync(explain, _ct, QueryPlans.NoSeqScan, QueryPlans.NoSort);
 
-        var plan = new List<string>();
-        await using (var reader = await explain.ExecuteReaderAsync(_ct))
-        {
-            while (await reader.ReadAsync(_ct))
-            {
-                plan.Add(reader.GetString(0));
-            }
-        }
-
-        var text = string.Join('\n', plan);
-        Assert.Contains("Index Scan using ix_routes_display_geog_published on routes", text, StringComparison.Ordinal);
-        Assert.Contains("Order By: ((display_geom)::geography <->", text, StringComparison.Ordinal);
-        Assert.DoesNotContain("Seq Scan on routes", text, StringComparison.Ordinal);
+        Assert.True(plan.Contains("Index Scan using ix_routes_display_geog_published on routes", StringComparison.Ordinal), plan);
+        Assert.True(plan.Contains("Order By: ((display_geom)::geography <->", StringComparison.Ordinal), plan);
+        QueryPlans.AssertNoSeqScanOn(plan, "routes");
     }
 
     [Fact]
@@ -387,6 +367,7 @@ public sealed partial class PublicLinesTests(PostgresFixture database)
     {
         var (longitude, latitude) = IsolatedOrigin();
         var line = await PublishedLineAsync(longitude, latitude, eastM: 0);
+        await database.PrepareRoutePlansAsync(_ct);
         await using var services = database.CreateServices();
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<PublicDbContext>();
@@ -394,11 +375,9 @@ public sealed partial class PublicLinesTests(PostgresFixture database)
         var plan = await ExplainAsync(db, PublicRouteEnds.Query(db, [line.LineId, Guid.NewGuid()]));
 
         Assert.Equal(DatabaseRoles.Public, await CurrentUserAsync(db));
-        Assert.True(Regex.IsMatch(plan, @"Index (Only )?Scan( Backward)? using (ix|ak)_routes_\w+ on routes|Bitmap Index Scan on (ix|ak)_routes_\w+"), plan);
-        Assert.Contains("line_id = ANY", plan, StringComparison.Ordinal);
-        Assert.Contains("ix_route_landmarks_route_id_progress_m", plan, StringComparison.Ordinal);
-        Assert.False(plan.Contains("Seq Scan on routes", StringComparison.Ordinal), plan);
-        Assert.False(plan.Contains("Seq Scan on route_landmarks", StringComparison.Ordinal), plan);
+        QueryPlans.AssertIndexAccess(plan, "routes", "ix_routes_line_id_direction_published", "ix_routes_line_id_direction_version");
+        Assert.True(plan.Contains("line_id = ANY", StringComparison.Ordinal), plan);
+        QueryPlans.AssertIndexAccess(plan, "route_landmarks", "ix_route_landmarks_route_id_progress_m");
     }
 
     [Fact]
@@ -406,16 +385,16 @@ public sealed partial class PublicLinesTests(PostgresFixture database)
     {
         var (longitude, latitude) = IsolatedOrigin();
         await PublishedLineAsync(longitude, latitude, eastM: 0);
+        await database.PrepareRoutePlansAsync(_ct);
         await using var services = database.CreateServices();
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<PublicDbContext>();
 
         var plan = await ExplainAsync(db, PublicLineSearch.Matching(db, "50%_cancha").Select(l => l.Id));
 
-        Assert.True(Regex.IsMatch(plan, @"Index (Only )?Scan( Backward)? using (ix|ak|pk)_routes\w* on routes|Bitmap Index Scan on (ix|ak|pk)_routes\w*"), plan);
-        Assert.True(Regex.IsMatch(plan, @"(Index|Bitmap Index) (Only )?Scan( using| on) ix_route_landmarks_route_id_progress_m"), plan);
-        Assert.False(plan.Contains("Seq Scan on route_landmarks", StringComparison.Ordinal), plan);
-        Assert.False(plan.Contains("Seq Scan on routes", StringComparison.Ordinal), plan);
+        QueryPlans.AssertNoSeqScanOn(plan, "routes");
+        Assert.True(Regex.IsMatch(plan, @"(Index (Only )?Scan( Backward)? using \w+ on routes|Bitmap Heap Scan on routes)"), plan);
+        QueryPlans.AssertIndexAccess(plan, "route_landmarks", "ix_route_landmarks_route_id_progress_m");
     }
 
     private static (double Longitude, double Latitude) IsolatedOrigin() =>
@@ -445,24 +424,8 @@ public sealed partial class PublicLinesTests(PostgresFixture database)
     private async Task<string> ExplainAsync<T>(PublicDbContext db, IQueryable<T> query)
     {
         await db.Database.OpenConnectionAsync(_ct);
-        await using (var disable = db.Database.GetDbConnection().CreateCommand())
-        {
-            disable.CommandText = "SET enable_seqscan = off";
-            await disable.ExecuteNonQueryAsync(_ct);
-        }
-
         await using var command = query.CreateDbCommand();
-        command.CommandText = "EXPLAIN (COSTS OFF) " + command.CommandText;
-        var plan = new List<string>();
-        await using (var reader = await command.ExecuteReaderAsync(_ct))
-        {
-            while (await reader.ReadAsync(_ct))
-            {
-                plan.Add(reader.GetString(0));
-            }
-        }
-
-        return string.Join('\n', plan);
+        return await QueryPlans.ExplainAsync(command, _ct, QueryPlans.NoSeqScan);
     }
 
     private async Task<string?> CurrentUserAsync(PublicDbContext db)

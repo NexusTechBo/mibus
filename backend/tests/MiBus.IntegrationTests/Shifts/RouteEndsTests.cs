@@ -82,35 +82,31 @@ public sealed class RouteEndsTests(PostgresFixture database) : IAsyncDisposable
     [Fact]
     public async Task TheQuery_UnderRls_UsesThePublishedRouteAndLandmarkIndexes()
     {
-        var fleet = await LandmarkedFleetAsync();
+        await database.PrepareRoutePlansAsync(_ct);
+        var fleet = await LandmarkedFleetAsync(QueryPlans.BallastTenantId);
         await using var scope = _services.CreateTenantScope(fleet.TenantId);
         var db = scope.AppDb();
         await db.Database.OpenConnectionAsync(_ct);
-        await db.Database.ExecuteSqlRawAsync("SET enable_seqscan = off", _ct);
         await using var command = RouteEndQueries.PublishedRouteEnds(db, [fleet.LineId, Guid.NewGuid()]).CreateDbCommand();
-        command.CommandText = "EXPLAIN (COSTS OFF) " + command.CommandText;
 
-        var plan = new List<string>();
-        await using (var reader = await command.ExecuteReaderAsync(_ct))
-        {
-            while (await reader.ReadAsync(_ct))
-            {
-                plan.Add(reader.GetString(0));
-            }
-        }
+        var plan = await QueryPlans.ExplainAsync(command, _ct, QueryPlans.NoSeqScan);
 
-        var text = string.Join('\n', plan);
-        Assert.True(Regex.IsMatch(text, @"Bitmap Index Scan on (ix|ak)_routes_\w+|Index (Only )?Scan( Backward)? using (ix|ak)_routes_\w+ on routes"), text);
-        Assert.True(text.Contains("line_id = ANY", StringComparison.Ordinal), text);
-        Assert.True(text.Contains("ix_route_landmarks_route_id_progress_m", StringComparison.Ordinal), text);
-        Assert.False(text.Contains("Seq Scan", StringComparison.Ordinal), text);
+        QueryPlans.AssertIndexAccess(
+            plan,
+            "routes",
+            "ix_routes_line_id_direction_published",
+            "ix_routes_line_id_direction_version",
+            "ix_routes_tenant_id_line_id");
+        QueryPlans.AssertIndexAccess(plan, "route_landmarks", "ix_route_landmarks_route_id_progress_m", "ix_route_landmarks_tenant_id_route_id");
+        Assert.True(Regex.IsMatch(plan, @"Index Cond: .*\bline_id = ANY"), plan);
+        Assert.False(plan.Contains("Seq Scan", StringComparison.Ordinal), plan);
     }
 
     public ValueTask DisposeAsync() => _services.DisposeAsync();
 
-    private async Task<TrackingFleet> LandmarkedFleetAsync()
+    private async Task<TrackingFleet> LandmarkedFleetAsync(Guid? tenantId = null)
     {
-        var line = await database.CreateLineAsync(_ct);
+        var line = await database.CreateLineAsync(_ct, tenantId);
         var path = RouteTestData.NorthwardLine(RouteLongitude, RouteLatitude, 2000);
         var start = RouteTestData.PointWkt(RouteLongitude, RouteLatitude);
         await database.InsertRouteWithLandmarksAsync(

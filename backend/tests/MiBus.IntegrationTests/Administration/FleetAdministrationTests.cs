@@ -69,6 +69,76 @@ public sealed class FleetAdministrationTests(PostgresFixture database)
     }
 
     [Fact]
+    public async Task Buses_UpdateWithAStaleVersion_Is409AndChangesNothing()
+    {
+        await using var api = new IdentityApiFactory(database);
+        using var client = api.CreateApiClient();
+        var admin = await SignInAdminAsync(api, client);
+        var line = await CreateLineAsync(client, admin, "105");
+        var plate = "V" + TestData.Unique(6);
+        var loaded = await CreateBusAsync(client, admin, line, plate, "12");
+
+        using var workshop = await client.PutAsAsync($"/admin/buses/{loaded.Id}", admin, _ct, Versioned(Bus(line, plate, "12", "Workshop"), loaded.Version));
+        var inWorkshop = await workshop.ExpectAsync<BusResponse>(HttpStatusCode.OK, _ct);
+        using var stale = await client.PutAsAsync($"/admin/buses/{loaded.Id}", admin, _ct, Versioned(Bus(line, plate, "12", "Active", capacity: 40), loaded.Version));
+        using var missing = await client.PutAsAsync($"/admin/buses/{loaded.Id}", admin, _ct, Bus(line, plate, "12", "Active"));
+        using var current = await client.GetAsAsync($"/admin/buses/{loaded.Id}", admin, _ct);
+        var after = await current.ExpectAsync<BusResponse>(HttpStatusCode.OK, _ct);
+
+        Assert.NotEqual(loaded.Version, inWorkshop.Version);
+        await AssertConcurrencyConflictAsync(stale);
+        Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
+        Assert.Equal((BusStatus.Workshop, 30, inWorkshop.Version), (after.Status, after.Capacity, after.Version));
+    }
+
+    [Fact]
+    public async Task Drivers_EditingWithAStaleVersion_DoesNotUndoASuspension()
+    {
+        await using var api = new IdentityApiFactory(database);
+        using var client = api.CreateApiClient();
+        var admin = await SignInAdminAsync(api, client);
+        var created = await CreateDriverAsync(client, admin, DateTime.UtcNow.AddYears(2));
+        var loaded = created.Driver;
+        var ci = loaded.Ci;
+
+        using var suspend = await client.PutAsAsync(
+            $"/admin/drivers/{loaded.Id}", admin, _ct, Versioned(DriverUpdate(ci, loaded.Phone, "Suspended", loaded.LicenseExpiresOn), loaded.Version));
+        var suspended = await suspend.ExpectAsync<DriverDetailResponse>(HttpStatusCode.OK, _ct);
+        using var stale = await client.PutAsAsync(
+            $"/admin/drivers/{loaded.Id}", admin, _ct, Versioned(DriverUpdate(ci, "79999999", "Active", loaded.LicenseExpiresOn), loaded.Version));
+        using var current = await client.GetAsAsync($"/admin/drivers/{loaded.Id}", admin, _ct);
+        var after = await current.ExpectAsync<DriverDetailResponse>(HttpStatusCode.OK, _ct);
+        using var list = await client.GetAsAsync($"/admin/drivers?q={ci}", admin, _ct);
+        var listed = Assert.Single((await list.ExpectAsync<PagedResult<DriverResponse>>(HttpStatusCode.OK, _ct)).Items);
+
+        Assert.NotEqual(loaded.Version, suspended.Version);
+        await AssertConcurrencyConflictAsync(stale);
+        Assert.Equal((DriverStatus.Suspended, loaded.Phone, suspended.Version), (after.Status, after.Phone, after.Version));
+        Assert.Equal(suspended.Version, listed.Version);
+        Assert.DoesNotContain(await database.AuditAsync(loaded.Id, _ct), row => row.Action == "driver.reactivated");
+    }
+
+    [Fact]
+    public async Task Owners_UpdateWithAStaleVersion_Is409AndChangesNothing()
+    {
+        await using var api = new IdentityApiFactory(database);
+        using var client = api.CreateApiClient();
+        var admin = await SignInAdminAsync(api, client);
+        using var create = await client.PostAsAsync("/admin/owners", admin, _ct, new { fullName = "Juan Pérez" });
+        var loaded = await create.ExpectAsync<OwnerDetailResponse>(HttpStatusCode.Created, _ct);
+
+        using var renamed = await client.PutAsAsync($"/admin/owners/{loaded.Id}", admin, _ct, new { fullName = "Juan Pérez Rojas", version = loaded.Version });
+        var updated = await renamed.ExpectAsync<OwnerDetailResponse>(HttpStatusCode.OK, _ct);
+        using var stale = await client.PutAsAsync($"/admin/owners/{loaded.Id}", admin, _ct, new { fullName = "Otro nombre", version = loaded.Version });
+        using var current = await client.GetAsAsync($"/admin/owners/{loaded.Id}", admin, _ct);
+        var after = await current.ExpectAsync<OwnerDetailResponse>(HttpStatusCode.OK, _ct);
+
+        Assert.NotEqual(loaded.Version, updated.Version);
+        await AssertConcurrencyConflictAsync(stale);
+        Assert.Equal(("Juan Pérez Rojas", updated.Version), (after.FullName, after.Version));
+    }
+
+    [Fact]
     public async Task Buses_RetiringIsFinal_FreesThePlate_AndIsAudited()
     {
         await using var api = new IdentityApiFactory(database);
@@ -78,9 +148,9 @@ public sealed class FleetAdministrationTests(PostgresFixture database)
         var plate = "R" + TestData.Unique(6);
         var bus = await CreateBusAsync(client, admin, line, plate, "12");
 
-        using var workshop = await client.PutAsAsync($"/admin/buses/{bus.Id}", admin, _ct, Bus(line, plate, "12", "Workshop", capacity: 25));
-        using var retired = await client.PutAsAsync($"/admin/buses/{bus.Id}", admin, _ct, Bus(line, plate, "12", "Retired", capacity: 25));
-        using var afterRetire = await client.PutAsAsync($"/admin/buses/{bus.Id}", admin, _ct, Bus(line, plate, "12", "Active"));
+        using var workshop = await client.PutLatestAsAsync($"/admin/buses/{bus.Id}", admin, _ct, Bus(line, plate, "12", "Workshop", capacity: 25));
+        using var retired = await client.PutLatestAsAsync($"/admin/buses/{bus.Id}", admin, _ct, Bus(line, plate, "12", "Retired", capacity: 25));
+        using var afterRetire = await client.PutLatestAsAsync($"/admin/buses/{bus.Id}", admin, _ct, Bus(line, plate, "12", "Active"));
         using var reused = await client.PostAsAsync("/admin/buses", admin, _ct, Bus(line, plate, "12"));
 
         Assert.Equal(BusStatus.Workshop, (await workshop.ExpectAsync<BusResponse>(HttpStatusCode.OK, _ct)).Status);
@@ -245,6 +315,31 @@ public sealed class FleetAdministrationTests(PostgresFixture database)
             _ct,
             Driver("7" + TestData.Unique(6), DateOnly.FromDateTime(licenseExpiresOn)));
         return await response.ExpectAsync<CreateDriverResponse>(HttpStatusCode.Created, _ct);
+    }
+
+    private static System.Text.Json.Nodes.JsonObject Versioned(object body, uint version)
+    {
+        var json = System.Text.Json.JsonSerializer.SerializeToNode(body, body.GetType())!.AsObject();
+        json["version"] = version;
+        return json;
+    }
+
+    private static object DriverUpdate(string ci, string phone, string status, DateOnly licenseExpiresOn) => new
+    {
+        fullName = "Carlos Mamani",
+        ci,
+        phone,
+        licenseNumber = "LIC-" + ci,
+        licenseCategory = "C",
+        licenseExpiresOn = licenseExpiresOn.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+        status,
+    };
+
+    private async Task AssertConcurrencyConflictAsync(HttpResponseMessage response)
+    {
+        var problem = await response.ExpectProblemAsync(HttpStatusCode.Conflict, _ct);
+        Assert.Equal("concurrency-conflict", problem.GetProperty("type").GetString());
+        Assert.Equal("Otro usuario modificó este registro. Vuelva a cargarlo e intente de nuevo.", problem.GetProperty("detail").GetString());
     }
 
     private static object Bus(Guid lineId, string plate, string internalNumber, string status = "Active", int capacity = 30) =>

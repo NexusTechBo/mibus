@@ -22,6 +22,8 @@ BusResponse _$BusResponseFromJson(Map<String, dynamic> json) {
       'status',
       'createdAt',
       'updatedAt',
+      'activeShift',
+      'version',
     ],
     disallowNullValues: const [
       'id',
@@ -34,6 +36,7 @@ BusResponse _$BusResponseFromJson(Map<String, dynamic> json) {
       'status',
       'createdAt',
       'updatedAt',
+      'version',
     ],
   );
   return BusResponse(
@@ -49,6 +52,12 @@ BusResponse _$BusResponseFromJson(Map<String, dynamic> json) {
     status: BusResponse._read_status(json['status']),
     createdAt: BusResponse._read_createdAt(json['createdAt']),
     updatedAt: BusResponse._read_updatedAt(json['updatedAt']),
+    activeShift: json['activeShift'] == null
+        ? null
+        : BusActiveShiftResponse.fromJson(
+            json['activeShift'] as Map<String, dynamic>,
+          ),
+    version: BusResponse._read_version(json['version']),
     additionalProperties:
         BusResponse._extras(json, 'additionalProperties') == null
         ? const {}
@@ -72,4 +81,6 @@ Map<String, dynamic> _$BusResponseToJson(BusResponse instance) =>
       'status': ?BusResponse._write_status(instance.status),
       'createdAt': ?BusResponse._write_createdAt(instance.createdAt),
       'updatedAt': ?BusResponse._write_updatedAt(instance.updatedAt),
+      'activeShift': instance.activeShift?.toJson(),
+      'version': ?BusResponse._write_version(instance.version),
     };

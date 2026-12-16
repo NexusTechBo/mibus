@@ -1,3 +1,4 @@
+using MiBus.Application.Persistence;
 using MiBus.Domain.Common;
 using MiBus.Domain.Fleet;
 using MiBus.Domain.Tenancy;
@@ -12,6 +13,7 @@ internal sealed class DriverConfiguration : IEntityTypeConfiguration<Driver>
     {
         builder.ToTable("drivers", t => t.HasCheckConstraint("ck_drivers_failed_login_count", "failed_login_count >= 0"));
         builder.HasKey(d => d.Id);
+        builder.Property<uint>(ConcurrencyToken.Property).IsRowVersion();
         builder.Property(d => d.Id).ValueGeneratedNever();
         builder.Property(d => d.FullName).HasMaxLength(Driver.FullNameMaxLength);
         builder.Property(d => d.Ci).HasMaxLength(FleetText.CiMaxLength);

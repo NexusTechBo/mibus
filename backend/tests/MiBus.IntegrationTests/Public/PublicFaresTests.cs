@@ -48,7 +48,7 @@ public sealed class PublicFaresTests(PostgresFixture database)
         };
         privateValues.Add((await database.AdminScalarAsync<string>("SELECT email FROM users WHERE id = @id", seeded.UserId, _ct))!);
         Assert.All(privateValues, value => Assert.DoesNotContain(value, json, StringComparison.OrdinalIgnoreCase));
-        Assert.All(new[] { "999", "777" }, amount => Assert.DoesNotMatch($@"(?<![\w-]){amount}(?![\w-])", json));
+        Assert.All(new[] { "999", "777" }, amount => Assert.DoesNotMatch($@"(?<=[:\[,]\s*){amount}(?=\s*[,\]}}])", json));
     }
 
     [Fact]

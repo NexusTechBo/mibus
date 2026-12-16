@@ -108,7 +108,7 @@ class _BusesClient extends BusesClient {
     CancelToken? cancelToken,
     Options? options,
     required String id,
-    required SaveBusRequest body,
+    required UpdateBusRequest body,
   }) async {
     final _extra = <String, dynamic>{};
     _extra.addAll(extra);

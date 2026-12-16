@@ -23,6 +23,7 @@ import 'models/owner_detail_response.dart' show OwnerDetailResponse;
 import 'models/paged_result_of_owner_response.dart'
     show PagedResultOfOwnerResponse;
 import 'models/save_owner_request.dart' show SaveOwnerRequest;
+import 'models/update_owner_request.dart' show UpdateOwnerRequest;
 
 part 'owners_client.g.dart';
 
@@ -146,7 +147,7 @@ abstract class OwnersClient {
     CancelToken? cancelToken,
     Options? options,
     required String id,
-    required SaveOwnerRequest body,
+    required UpdateOwnerRequest body,
   }) async {
     final _options = (options ?? Options()).copyWith(
       method: "PUT",
@@ -171,7 +172,7 @@ abstract class OwnersClient {
 
   /// Actualiza un propietario
   ///
-  /// Solo TenantAdmin.
+  /// Solo TenantAdmin. Exige la version que devolvió el GET; si otro usuario lo modificó antes, 409 concurrency-conflict.
   @PUT('/admin/owners/{id}')
   @Headers({'Content-Type': 'application/json'})
   Future<OwnerDetailResponse> updateOwner({
@@ -179,7 +180,7 @@ abstract class OwnersClient {
     @CancelRequest() CancelToken? cancelToken,
     Options? options,
     @Path('id') required String id,
-    @Body() required SaveOwnerRequest body,
+    @Body() required UpdateOwnerRequest body,
   });
   Future<void> _deleteOwnerWithOptions({
     Map<String, Object?> extra = const {},
@@ -293,7 +294,7 @@ class _OwnersClientWithOptions extends _OwnersClient {
     CancelToken? cancelToken,
     Options? options,
     required String id,
-    required SaveOwnerRequest body,
+    required UpdateOwnerRequest body,
   }) {
     return options == null
         ? super.updateOwner(

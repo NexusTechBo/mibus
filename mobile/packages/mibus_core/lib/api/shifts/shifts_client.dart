@@ -38,7 +38,7 @@ abstract class ShiftsClient {
 
   /// Lista los turnos de la central
   ///
-  /// TenantAdmin y TenantOperator. Paginado (page, pageSize hasta 100), del más reciente al más antiguo. Filtros: status, busId, driverId, from/to (inicio del turno, from incluido y to excluido) y q (interno, placa o chofer).
+  /// TenantAdmin y TenantOperator. Paginado (page, pageSize hasta 100), del más reciente al más antiguo. Filtros: status, lineId, busId, driverId, from/to (inicio del turno, from incluido y to excluido) y q (interno, placa o chofer).
   Future<models.PagedResultOfShiftSummaryResponse> listShifts({
     Map<String, Object?> extra = const {},
     CancelToken? cancelToken,
@@ -49,6 +49,7 @@ abstract class ShiftsClient {
     String? from,
     String? to,
     String? q,
+    String? lineId,
     int? page,
     int? pageSize,
   }) async {
@@ -69,6 +70,7 @@ abstract class ShiftsClient {
         if (from != null) "from": from,
         if (to != null) "to": to,
         if (q != null) "q": q,
+        if (lineId != null) "lineId": lineId,
         if (page != null) "page": page,
         if (pageSize != null) "pageSize": pageSize,
       },

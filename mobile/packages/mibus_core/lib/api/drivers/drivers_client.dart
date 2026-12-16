@@ -171,7 +171,7 @@ abstract class DriversClient {
 
   /// Actualiza un chofer
   ///
-  /// Solo TenantAdmin. Suspender (status = Suspended) cierra las sesiones del chofer.
+  /// Solo TenantAdmin. Suspender (status = Suspended) cierra las sesiones del chofer. Exige la version que devolvió el GET; si otro usuario modificó el chofer antes (también un login o la vinculación del celular), 409 concurrency-conflict.
   @PUT('/admin/drivers/{id}')
   @Headers({'Content-Type': 'application/json'})
   Future<DriverDetailResponse> updateDriver({

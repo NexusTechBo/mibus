@@ -1,3 +1,4 @@
+using MiBus.Application.Persistence;
 using MiBus.Domain.Fleet;
 using MiBus.Domain.Tenancy;
 using Microsoft.EntityFrameworkCore;
@@ -15,6 +16,7 @@ internal sealed class BusConfiguration : IEntityTypeConfiguration<Bus>
             "ck_buses_capacity",
             $"capacity BETWEEN {Bus.MinCapacity} AND {Bus.MaxCapacity}"));
         builder.HasKey(b => b.Id);
+        builder.Property<uint>(ConcurrencyToken.Property).IsRowVersion();
         builder.Property(b => b.Id).ValueGeneratedNever();
         builder.Property(b => b.Plate).HasMaxLength(FleetText.PlateMaxLength);
         builder.Property(b => b.InternalNumber).HasMaxLength(FleetText.InternalNumberMaxLength);

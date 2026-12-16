@@ -71,14 +71,18 @@ public sealed class DriverService(
                 d.DeviceId != null,
                 d.LastLoginAt,
                 d.CreatedAt,
-                d.UpdatedAt))
+                d.UpdatedAt,
+                EF.Property<uint>(d, ConcurrencyToken.Property)))
             .ToPagedResultAsync(page, cancellationToken);
     }
 
     public async Task<DriverDetailResponse?> GetAsync(Guid id, CancellationToken cancellationToken)
     {
-        var driver = await db.Drivers.AsNoTracking().SingleOrDefaultAsync(d => d.Id == id, cancellationToken);
-        return driver is null ? null : ToDetail(driver);
+        var found = await db.Drivers.AsNoTracking()
+            .Where(d => d.Id == id)
+            .Select(d => new { Driver = d, Version = EF.Property<uint>(d, ConcurrencyToken.Property) })
+            .SingleOrDefaultAsync(cancellationToken);
+        return found is null ? null : ToDetail(found.Driver, found.Version);
     }
 
     public async Task<CreateDriverResponse> CreateAsync(CreateDriverRequest request, CancellationToken cancellationToken)
@@ -95,7 +99,7 @@ public sealed class DriverService(
         db.Drivers.Add(driver);
         Audit(AuditActions.DriverCreated, driver, Snapshot(driver));
         await db.SaveChangesAsync(cancellationToken);
-        return new CreateDriverResponse(ToDetail(driver), pin);
+        return new CreateDriverResponse(ToDetail(driver, db.VersionOf(driver)), pin);
     }
 
     public async Task<DriverDetailResponse?> UpdateAsync(Guid id, UpdateDriverRequest request, CancellationToken cancellationToken)
@@ -108,6 +112,7 @@ public sealed class DriverService(
             return null;
         }
 
+        db.ExpectVersion(driver, request.Version);
         var before = Details.Of(driver);
         driver.Update(
             request.FullName,
@@ -137,14 +142,14 @@ public sealed class DriverService(
             }
         }
 
-        await db.SaveChangesAsync(cancellationToken);
+        await db.SaveVersionedChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         if (closedShift is not null)
         {
             await liveEvents.ShiftClosedAsync(closedShift);
         }
 
-        return ToDetail(driver);
+        return ToDetail(driver, db.VersionOf(driver));
     }
 
     public async Task<DriverPinResponse?> ResetPinAsync(Guid id, CancellationToken cancellationToken)
@@ -206,7 +211,7 @@ public sealed class DriverService(
             driver.LicenseExpiresOn);
     }
 
-    private static DriverDetailResponse ToDetail(Driver driver) => new(
+    private static DriverDetailResponse ToDetail(Driver driver, uint version) => new(
         driver.Id,
         driver.FullName,
         driver.Ci,
@@ -218,5 +223,6 @@ public sealed class DriverService(
         driver.DeviceId is not null && driver.DeviceBoundAt is { } boundAt ? new DriverDevice(driver.DeviceModel, boundAt) : null,
         driver.LastLoginAt,
         driver.CreatedAt,
-        driver.UpdatedAt);
+        driver.UpdatedAt,
+        version);
 }

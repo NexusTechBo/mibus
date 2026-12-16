@@ -130,7 +130,7 @@ public sealed class ShiftConcurrencyTests(PostgresFixture database)
             await command.ExecuteNonQueryAsync(_ct);
         }
 
-        var suspend = client.PutAsAsync($"/admin/drivers/{driver.Id}", admin, _ct, new
+        var suspend = client.PutLatestAsAsync($"/admin/drivers/{driver.Id}", admin, _ct, new
         {
             fullName = detail.FullName,
             ci = detail.Ci,
@@ -214,7 +214,7 @@ public sealed class ShiftConcurrencyTests(PostgresFixture database)
         var line = await database.AdminScalarAsync<string>("SELECT code || '|' || name || '|' || color FROM lines WHERE id = @id", driving.Fleet.LineId, _ct);
         var (code, name, color) = (line!.Split('|')[0], line.Split('|')[1], line.Split('|')[2]);
 
-        using var moved = await client.PutAsAsync($"/admin/buses/{driving.BusId}", admin, _ct, new
+        using var moved = await client.PutLatestAsAsync($"/admin/buses/{driving.BusId}", admin, _ct, new
         {
             lineId = otherLine.LineId,
             plate = bus.Plate,

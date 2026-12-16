@@ -1,4 +1,6 @@
+using System.ComponentModel;
 using FluentValidation;
+using MiBus.Application.Persistence;
 using MiBus.Domain.Fleet;
 
 namespace MiBus.Application.Fleet;
@@ -15,7 +17,8 @@ public sealed record DriverResponse(
     bool HasDevice,
     DateTimeOffset? LastLoginAt,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    [property: Description(ConcurrencyToken.Description)] uint Version);
 
 public sealed record DriverDevice(string? Model, DateTimeOffset BoundAt);
 
@@ -31,7 +34,8 @@ public sealed record DriverDetailResponse(
     DriverDevice? Device,
     DateTimeOffset? LastLoginAt,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    [property: Description(ConcurrencyToken.Description)] uint Version);
 
 public sealed record CreateDriverResponse(DriverDetailResponse Driver, string Pin);
 
@@ -52,7 +56,8 @@ public sealed record UpdateDriverRequest(
     string LicenseNumber,
     string LicenseCategory,
     DateOnly LicenseExpiresOn,
-    DriverStatus Status);
+    DriverStatus Status,
+    [property: Description("La version que devolvió el GET del chofer.")] uint Version);
 
 public sealed class CreateDriverRequestValidator : AbstractValidator<CreateDriverRequest>
 {
@@ -78,5 +83,6 @@ public sealed class UpdateDriverRequestValidator : AbstractValidator<UpdateDrive
         RuleFor(r => r.LicenseCategory).LicenseCategory();
         RuleFor(r => r.LicenseExpiresOn).NotEmpty().WithMessage("Ingrese la fecha de vencimiento de la licencia.");
         RuleFor(r => r.Status).IsInEnum().WithMessage("El estado del chofer no es válido.");
+        RuleFor(r => r.Version).VersionRequired();
     }
 }
