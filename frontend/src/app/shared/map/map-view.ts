@@ -49,6 +49,7 @@ export class MapView {
   private readonly createAdapter = inject(MAP_ADAPTER_FACTORY);
   private readonly container = viewChild.required<ElementRef<HTMLElement>>('container');
   private adapter: MapAdapter | null = null;
+  private resizeObserver: ResizeObserver | null = null;
   private destroyed = false;
   private attempt = 0;
 
@@ -60,6 +61,7 @@ export class MapView {
     afterNextRender(() => this.load());
     inject(DestroyRef).onDestroy(() => {
       this.destroyed = true;
+      this.resizeObserver?.disconnect();
       this.adapter?.destroy();
       this.adapter = null;
     });
@@ -67,6 +69,14 @@ export class MapView {
 
   protected retry(): void {
     this.load();
+  }
+
+  private observeSize(): void {
+    if (this.resizeObserver || typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    this.resizeObserver = new ResizeObserver(() => this.adapter?.resize());
+    this.resizeObserver.observe(this.container().nativeElement);
   }
 
   private load(): void {
@@ -82,6 +92,7 @@ export class MapView {
           return;
         }
         this.adapter = adapter;
+        this.observeSize();
         this.state.set('ready');
         this.ready.emit(adapter);
       },

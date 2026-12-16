@@ -8,11 +8,11 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { BusResponse } from '../../models/bus-response';
-import { SaveBusRequest } from '../../models/save-bus-request';
+import { UpdateBusRequest } from '../../models/update-bus-request';
 
 export interface UpdateBus$Params {
   id: string;
-      body: SaveBusRequest
+      body: UpdateBusRequest
 }
 
 export function updateBus(http: HttpClient, rootUrl: string, params: UpdateBus$Params, context?: HttpContext): Observable<StrictHttpResponse<BusResponse>> {

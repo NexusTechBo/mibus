@@ -7,6 +7,7 @@ export interface ProblemInfo {
   title: string | null;
   detail: string | null;
   errors: Record<string, string[]>;
+  field: string | null;
   retryAfterSeconds: number | null;
 }
 
@@ -16,6 +17,8 @@ const CONNECTION_MESSAGE =
   'No se pudo conectar con el servidor. Revise su conexión e intente de nuevo.';
 const TOO_MANY_REQUESTS_MESSAGE = 'Demasiados intentos. Espere un momento e intente de nuevo.';
 const GENERIC_MESSAGE = 'Ocurrió un error inesperado. Intente de nuevo.';
+const FORBIDDEN_MESSAGE = 'Su rol no permite realizar esta acción.';
+const NOT_FOUND_MESSAGE = 'El registro ya no existe. Vuelva a cargar la lista.';
 
 function asString(value: unknown): string | null {
   return typeof value === 'string' && value.trim() !== '' ? value : null;
@@ -63,6 +66,7 @@ export function readProblem(error: unknown): ProblemInfo | null {
     title: asString(body['title']),
     detail: asString(body['detail']),
     errors: readErrors(body['errors']),
+    field: asString(body['field']),
     retryAfterSeconds: Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : null,
   };
 }
@@ -87,6 +91,12 @@ export function problemMessage(error: unknown): string {
   }
   if (Object.keys(problem.errors).length > 0) {
     return problem.title ?? GENERIC_MESSAGE;
+  }
+  if (problem.status === 403 && problem.detail === null) {
+    return FORBIDDEN_MESSAGE;
+  }
+  if (problem.status === 404 && problem.detail === null) {
+    return NOT_FOUND_MESSAGE;
   }
   return problem.detail ?? problem.title ?? GENERIC_MESSAGE;
 }
@@ -147,7 +157,13 @@ export function problemToFormErrors(
   }
   const fieldErrors = Object.entries(problem?.errors ?? {});
   if (fieldErrors.length === 0) {
-    return [{ kind: SERVER_ERROR_KIND, message: problemMessage(error) }];
+    const message = problemMessage(error);
+    const field = problem?.field ? resolveField(form, problemFieldPath(problem.field)) : null;
+    return [
+      field
+        ? { kind: SERVER_ERROR_KIND, message, fieldTree: field }
+        : { kind: SERVER_ERROR_KIND, message },
+    ];
   }
 
   const result: ValidationError.WithOptionalFieldTree[] = [];
@@ -166,4 +182,10 @@ export function problemToFormErrors(
     result.push({ kind: SERVER_ERROR_KIND, message });
   }
   return result;
+}
+
+export const CONCURRENCY_CONFLICT_TYPE = 'concurrency-conflict';
+
+export function isConcurrencyConflict(error: unknown): boolean {
+  return isProblem(error, 409, CONCURRENCY_CONFLICT_TYPE);
 }

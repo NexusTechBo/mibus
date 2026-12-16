@@ -140,7 +140,7 @@ export class OwnersService extends BaseService {
   /**
    * Actualiza un propietario.
    *
-   * Solo TenantAdmin.
+   * Solo TenantAdmin. Exige la version que devolvió el GET; si otro usuario lo modificó antes, 409 concurrency-conflict.
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
    * To access only the response body, use `updateOwner()` instead.
@@ -155,7 +155,7 @@ export class OwnersService extends BaseService {
   /**
    * Actualiza un propietario.
    *
-   * Solo TenantAdmin.
+   * Solo TenantAdmin. Exige la version que devolvió el GET; si otro usuario lo modificó antes, 409 concurrency-conflict.
    *
    * This method provides access only to the response body.
    * To access the full response (for headers, for example), `updateOwner$Response()` instead.

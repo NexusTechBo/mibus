@@ -1,4 +1,15 @@
-import { formatLaPaz, formatLongDateLaPaz, formatTimeLaPaz } from './date-time';
+import {
+  addDays,
+  daysUntil,
+  formatDateOnly,
+  formatDuration,
+  formatLaPaz,
+  formatLongDateLaPaz,
+  formatTimeLaPaz,
+  laPazDayStartIso,
+  laPazToday,
+} from './date-time';
+import { formatKm } from './distance';
 import { BsPipe, LaPazPipe } from './format.pipes';
 import { formatBs } from './money';
 
@@ -66,5 +77,40 @@ describe('formatLongDateLaPaz', () => {
     expect(formatLongDateLaPaz('2026-11-28T14:42:00Z')).toBe('Sábado 28 de noviembre');
     expect(formatLongDateLaPaz('2026-12-01T02:30:00Z')).toBe('Lunes 30 de noviembre');
     expect(formatLongDateLaPaz(null)).toBe('—');
+  });
+});
+
+describe('días de La Paz', () => {
+  it('toma el día de hoy en La Paz y no en UTC', () => {
+    expect(laPazToday(Date.parse('2026-12-16T02:30:00Z'))).toBe('2026-12-15');
+    expect(laPazToday(Date.parse('2026-12-16T04:30:00Z'))).toBe('2026-12-16');
+  });
+
+  it('convierte el inicio de un día de La Paz a UTC', () => {
+    expect(laPazDayStartIso('2026-12-15')).toBe('2026-12-15T04:00:00.000Z');
+    expect(laPazDayStartIso('15/12/2026')).toBeNull();
+  });
+
+  it('suma días y cuenta los que faltan', () => {
+    expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
+    expect(daysUntil('2027-01-14', '2026-12-15')).toBe(30);
+    expect(daysUntil('2026-12-14', '2026-12-15')).toBe(-1);
+  });
+
+  it('muestra una fecha sin hora tal cual, sin pasarla por la zona horaria', () => {
+    expect(formatDateOnly('2027-03-01')).toBe('01/03/2027');
+    expect(formatDateOnly(null)).toBe('—');
+  });
+
+  it('muestra la duración en horas y minutos', () => {
+    expect(formatDuration('2026-12-15T12:00:00Z', '2026-12-15T14:15:00Z')).toBe('2 h 15 min');
+    expect(formatDuration('2026-12-15T12:00:00Z', '2026-12-15T12:40:00Z')).toBe('40 min');
+  });
+});
+
+describe('formatKm', () => {
+  it('muestra metros como kilómetros con un decimal', () => {
+    expect(formatKm(12345)).toBe('12,3 km');
+    expect(formatKm(null)).toBe('—');
   });
 });

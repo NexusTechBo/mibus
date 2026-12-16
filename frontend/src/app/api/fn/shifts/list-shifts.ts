@@ -17,6 +17,7 @@ export interface ListShifts$Params {
   from?: string;
   to?: string;
   q?: string;
+  lineId?: string;
   page?: number;
   pageSize?: number;
 }
@@ -30,6 +31,7 @@ export function listShifts(http: HttpClient, rootUrl: string, params?: ListShift
     rb.query('from', params.from, {});
     rb.query('to', params.to, {});
     rb.query('q', params.q, {});
+    rb.query('lineId', params.lineId, {});
     rb.query('page', params.page, {});
     rb.query('pageSize', params.pageSize, {});
   }

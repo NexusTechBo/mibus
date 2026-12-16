@@ -36,7 +36,7 @@ export class ShiftsService extends BaseService {
   /**
    * Lista los turnos de la central.
    *
-   * TenantAdmin y TenantOperator. Paginado (page, pageSize hasta 100), del más reciente al más antiguo. Filtros: status, busId, driverId, from/to (inicio del turno, from incluido y to excluido) y q (interno, placa o chofer).
+   * TenantAdmin y TenantOperator. Paginado (page, pageSize hasta 100), del más reciente al más antiguo. Filtros: status, lineId, busId, driverId, from/to (inicio del turno, from incluido y to excluido) y q (interno, placa o chofer).
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
    * To access only the response body, use `listShifts()` instead.
@@ -51,7 +51,7 @@ export class ShiftsService extends BaseService {
   /**
    * Lista los turnos de la central.
    *
-   * TenantAdmin y TenantOperator. Paginado (page, pageSize hasta 100), del más reciente al más antiguo. Filtros: status, busId, driverId, from/to (inicio del turno, from incluido y to excluido) y q (interno, placa o chofer).
+   * TenantAdmin y TenantOperator. Paginado (page, pageSize hasta 100), del más reciente al más antiguo. Filtros: status, lineId, busId, driverId, from/to (inicio del turno, from incluido y to excluido) y q (interno, placa o chofer).
    *
    * This method provides access only to the response body.
    * To access the full response (for headers, for example), `listShifts$Response()` instead.

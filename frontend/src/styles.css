@@ -86,6 +86,14 @@
     @apply border border-border-input bg-surface text-ink hover:bg-background;
   }
 
+  .btn-danger {
+    @apply bg-danger text-white hover:bg-[#7f140c];
+  }
+
+  .btn-sm {
+    @apply min-h-9 rounded-control px-3 text-sm;
+  }
+
   .btn-link {
     @apply inline-flex min-h-11 items-center text-sm font-semibold text-primary underline-offset-2 hover:text-primary-dark hover:underline;
   }
@@ -116,5 +124,31 @@
 
   .alert-warning {
     @apply rounded-control bg-warning-bg px-3 py-2.5 text-sm text-warning;
+  }
+
+  .app-dialog-panel .cdk-dialog-container {
+    @apply overflow-auto rounded-card bg-surface shadow-xl outline-none;
+  }
+
+  .data-table {
+    @apply w-full border-collapse text-left text-sm;
+  }
+
+  .data-table th {
+    @apply border-b border-divider px-3 py-2.5 text-[13px] font-semibold whitespace-nowrap text-label;
+  }
+
+  .data-table td,
+  .data-table tbody th {
+    @apply border-b border-divider px-3 py-3 align-middle;
+  }
+
+  .data-table tbody tr:last-child td,
+  .data-table tbody tr:last-child th {
+    @apply border-b-0;
+  }
+
+  .chip {
+    @apply inline-flex items-center rounded-pill px-2 py-0.5 text-xs font-semibold whitespace-nowrap;
   }
 }

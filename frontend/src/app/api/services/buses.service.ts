@@ -138,7 +138,7 @@ export class BusesService extends BaseService {
   /**
    * Actualiza un bus.
    *
-   * Solo TenantAdmin. Los buses no se borran: se dan de baja con status = Retired, que es definitivo (un bus retirado ya no se puede modificar y libera su placa y su número interno).
+   * Solo TenantAdmin. Los buses no se borran: se dan de baja con status = Retired, que es definitivo (un bus retirado ya no se puede modificar y libera su placa y su número interno). Exige la version que devolvió el GET; si otro usuario modificó el bus antes, 409 concurrency-conflict.
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
    * To access only the response body, use `updateBus()` instead.
@@ -153,7 +153,7 @@ export class BusesService extends BaseService {
   /**
    * Actualiza un bus.
    *
-   * Solo TenantAdmin. Los buses no se borran: se dan de baja con status = Retired, que es definitivo (un bus retirado ya no se puede modificar y libera su placa y su número interno).
+   * Solo TenantAdmin. Los buses no se borran: se dan de baja con status = Retired, que es definitivo (un bus retirado ya no se puede modificar y libera su placa y su número interno). Exige la version que devolvió el GET; si otro usuario modificó el bus antes, 409 concurrency-conflict.
    *
    * This method provides access only to the response body.
    * To access the full response (for headers, for example), `updateBus$Response()` instead.

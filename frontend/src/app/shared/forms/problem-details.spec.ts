@@ -59,6 +59,8 @@ describe('ProblemDetails', () => {
       problemMessage(httpError(403, { title: 'Central suspendida', detail: 'Comuníquese.' })),
     ).toBe('Comuníquese.');
     expect(problemMessage(httpError(500, null))).toContain('error inesperado');
+    expect(problemMessage(httpError(403, null))).toBe('Su rol no permite realizar esta acción.');
+    expect(problemMessage(httpError(404, null))).toContain('ya no existe');
   });
 
   it('convierte claves camelCase anidadas en rutas de campos', () => {
@@ -125,5 +127,29 @@ describe('problemToFormErrors', () => {
       'invalid-credentials': { fieldTree: tree.name, message: 'No es correcto.' },
     });
     expect(errors).toEqual([{ kind: 'server', message: 'No es correcto.', fieldTree: tree.name }]);
+  });
+
+  it('ubica un dato duplicado en el campo que indica la extensión field', () => {
+    const tree = buildForm();
+    const errors = problemToFormErrors(
+      httpError(409, {
+        type: 'duplicate',
+        title: 'Dato duplicado',
+        detail: 'Esta placa ya está registrada.',
+        field: 'name',
+      }),
+      tree,
+    );
+    expect(errors).toEqual([
+      { kind: 'server', message: 'Esta placa ya está registrada.', fieldTree: tree.name },
+    ]);
+  });
+
+  it('deja en el formulario un duplicado cuyo campo no existe', () => {
+    const errors = problemToFormErrors(
+      httpError(409, { type: 'duplicate', detail: 'Ya existe.', field: 'email' }),
+      buildForm(),
+    );
+    expect(errors).toEqual([{ kind: 'server', message: 'Ya existe.' }]);
   });
 });

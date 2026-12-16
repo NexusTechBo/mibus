@@ -8,11 +8,11 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { OwnerDetailResponse } from '../../models/owner-detail-response';
-import { SaveOwnerRequest } from '../../models/save-owner-request';
+import { UpdateOwnerRequest } from '../../models/update-owner-request';
 
 export interface UpdateOwner$Params {
   id: string;
-      body: SaveOwnerRequest
+      body: UpdateOwnerRequest
 }
 
 export function updateOwner(http: HttpClient, rootUrl: string, params: UpdateOwner$Params, context?: HttpContext): Observable<StrictHttpResponse<OwnerDetailResponse>> {

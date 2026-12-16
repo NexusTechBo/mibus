@@ -1,14 +1,42 @@
 import { Routes } from '@angular/router';
-import { SectionPlaceholder } from '../../core/layout/section-placeholder';
+import { FleetPage } from './fleet-page';
 
 export const fleetRoutes: Routes = [
   {
     path: '',
-    title: 'Flota · MiBus',
-    component: SectionPlaceholder,
-    data: {
-      heading: 'Flota',
-      description: 'Buses, choferes y propietarios de la central: registro, fichas y estados.',
-    },
+    component: FleetPage,
+    children: [
+      { path: '', pathMatch: 'full', redirectTo: 'buses' },
+      {
+        path: 'buses',
+        title: 'Buses · MiBus',
+        loadComponent: () => import('./buses/bus-list').then((m) => m.BusList),
+      },
+      {
+        path: 'buses/:id',
+        title: 'Bus · MiBus',
+        loadComponent: () => import('./buses/bus-detail').then((m) => m.BusDetail),
+      },
+      {
+        path: 'choferes',
+        title: 'Choferes · MiBus',
+        loadComponent: () => import('./drivers/driver-list').then((m) => m.DriverList),
+      },
+      {
+        path: 'choferes/:id',
+        title: 'Chofer · MiBus',
+        loadComponent: () => import('./drivers/driver-detail').then((m) => m.DriverDetail),
+      },
+      {
+        path: 'propietarios',
+        title: 'Propietarios · MiBus',
+        loadComponent: () => import('./owners/owner-list').then((m) => m.OwnerList),
+      },
+      {
+        path: 'propietarios/:id',
+        title: 'Propietario · MiBus',
+        loadComponent: () => import('./owners/owner-detail').then((m) => m.OwnerDetail),
+      },
+    ],
   },
 ];
