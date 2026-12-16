@@ -1638,7 +1638,7 @@
           "Lines"
         ],
         "summary": "Actualiza una línea",
-        "description": "Solo TenantAdmin. Las líneas no se borran: se desactivan con active = false.",
+        "description": "Solo TenantAdmin. Las líneas no se borran: se desactivan con active = false (409 line-has-active-shifts si tiene turnos activos). Exige la version que devolvió el GET; si otro usuario modificó la línea antes, 409 concurrency-conflict.",
         "operationId": "UpdateLine",
         "parameters": [
           {
@@ -3145,7 +3145,7 @@
           "Users"
         ],
         "summary": "Actualiza el nombre, el rol o el estado de un usuario",
-        "description": "Solo TenantAdmin. Responde 409 si deja a la central sin un TenantAdmin activo o si el usuario intenta cambiar su propio rol o deshabilitarse. Cambiar el rol o deshabilitar cierra las sesiones del usuario.",
+        "description": "Solo TenantAdmin. Responde 409 si deja a la central sin un TenantAdmin activo o si el usuario intenta cambiar su propio rol o deshabilitarse. Cambiar el rol o deshabilitar cierra las sesiones del usuario. Exige la version que devolvió el GET; si el usuario cambió antes (también por un ingreso suyo), 409 concurrency-conflict.",
         "operationId": "UpdateUser",
         "parameters": [
           {
@@ -5627,7 +5627,7 @@
           "PlatformTenants"
         ],
         "summary": "Renombra, suspende o reactiva una central",
-        "description": "Solo PlatformAdmin. Suspender bloquea el ingreso de sus usuarios y choferes y cierra todas sus sesiones.",
+        "description": "Solo PlatformAdmin. Suspender bloquea el ingreso de sus usuarios y choferes y cierra todas sus sesiones. Exige la version que devolvió el GET; si otro usuario modificó la central antes, 409 concurrency-conflict.",
         "operationId": "UpdateTenant",
         "parameters": [
           {
@@ -5763,6 +5763,91 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/platform/tenants/{tenantId}/admins/{userId}/reset-access": {
+      "post": {
+        "tags": [
+          "PlatformTenants"
+        ],
+        "summary": "Restablece el acceso de un administrador de una central",
+        "description": "Solo PlatformAdmin. Genera una contraseña temporal nueva (se muestra una sola vez), borra la verificación en dos pasos y los códigos de recuperación y cierra las sesiones del administrador. Responde 404 si el usuario no es TenantAdmin de esa central.",
+        "operationId": "ResetTenantAdminAccess",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemporaryPasswordResponse"
                 }
               }
             }
@@ -7964,7 +8049,8 @@
           "color",
           "active",
           "createdAt",
-          "updatedAt"
+          "updatedAt",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -7991,6 +8077,11 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "description": "Versión del registro (xmin de Postgres). Se envía tal cual al actualizar; si otro usuario lo modificó antes, la actualización responde 409 concurrency-conflict.",
+            "format": "uint32"
           }
         }
       },
@@ -10236,7 +10327,8 @@
           "status",
           "admins",
           "createdAt",
-          "updatedAt"
+          "updatedAt",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -10266,6 +10358,11 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "description": "Versión del registro (xmin de Postgres). Se envía tal cual al actualizar; si otro usuario lo modificó antes, la actualización responde 409 concurrency-conflict.",
+            "format": "uint32"
           }
         }
       },
@@ -10276,7 +10373,8 @@
           "slug",
           "status",
           "createdAt",
-          "updatedAt"
+          "updatedAt",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -10300,6 +10398,11 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "description": "Versión del registro (xmin de Postgres). Se envía tal cual al actualizar; si otro usuario lo modificó antes, la actualización responde 409 concurrency-conflict.",
+            "format": "uint32"
           }
         }
       },
@@ -10458,7 +10561,8 @@
           "code",
           "name",
           "color",
-          "active"
+          "active",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -10473,6 +10577,11 @@
           },
           "active": {
             "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "description": "La version que devolvió el GET de la línea.",
+            "format": "uint32"
           }
         }
       },
@@ -10522,7 +10631,8 @@
       "UpdateTenantRequest": {
         "required": [
           "name",
-          "status"
+          "status",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -10531,6 +10641,11 @@
           },
           "status": {
             "$ref": "#/components/schemas/TenantStatus"
+          },
+          "version": {
+            "type": "integer",
+            "description": "La version que devolvió el GET de la central.",
+            "format": "uint32"
           }
         }
       },
@@ -10538,7 +10653,8 @@
         "required": [
           "fullName",
           "role",
-          "status"
+          "status",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -10550,6 +10666,11 @@
           },
           "status": {
             "$ref": "#/components/schemas/UserStatus"
+          },
+          "version": {
+            "type": "integer",
+            "description": "La version que devolvió el GET del usuario.",
+            "format": "uint32"
           }
         }
       },
@@ -10564,7 +10685,8 @@
           "mustChangePassword",
           "lastLoginAt",
           "createdAt",
-          "updatedAt"
+          "updatedAt",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -10602,6 +10724,11 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "description": "Versión del registro (xmin de Postgres). Se envía tal cual al actualizar; si otro usuario lo modificó antes, la actualización responde 409 concurrency-conflict.",
+            "format": "uint32"
           }
         }
       },

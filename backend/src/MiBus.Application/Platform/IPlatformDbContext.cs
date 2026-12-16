@@ -1,14 +1,14 @@
+using MiBus.Application.Persistence;
 using MiBus.Domain.Auditing;
 using MiBus.Domain.Fleet;
 using MiBus.Domain.Identity;
 using MiBus.Domain.Tenancy;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 
 namespace MiBus.Application.Platform;
 
-public interface IPlatformDbContext
+public interface IPlatformDbContext : IVersionedDbContext
 {
     DbSet<Tenant> Tenants { get; }
 
@@ -23,9 +23,4 @@ public interface IPlatformDbContext
     DbSet<UserRecoveryCode> UserRecoveryCodes { get; }
 
     DatabaseFacade Database { get; }
-
-    EntityEntry<TEntity> Entry<TEntity>(TEntity entity)
-        where TEntity : class;
-
-    Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

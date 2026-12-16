@@ -104,7 +104,7 @@ describe('DriverList', () => {
     await settle();
 
     expect(dialogElement()!.textContent).toContain('Chofer registrado');
-    expect(document.querySelector('[data-testid="pin"]')?.textContent?.trim()).toBe('482913');
+    expect(document.querySelector('[data-testid="secret"]')?.textContent?.trim()).toBe('482913');
     expect(bodyText()).toContain('no se volverá a mostrar');
 
     findButton('Listo, ya lo anoté').click();
@@ -143,7 +143,7 @@ describe('DriverList', () => {
     pressEscape();
     clickBackdrop();
     await settle();
-    expect(document.querySelector('[data-testid="pin"]')?.textContent?.trim()).toBe('111222');
+    expect(document.querySelector('[data-testid="secret"]')?.textContent?.trim()).toBe('111222');
   });
 
   it('Escape o tocar fuera mientras se guarda no cierra el formulario ni pierde el PIN', async () => {
@@ -178,7 +178,7 @@ describe('DriverList', () => {
     await settle();
     expectList().flush(page([]));
     await settle();
-    expect(document.querySelector('[data-testid="pin"]')?.textContent?.trim()).toBe('654321');
+    expect(document.querySelector('[data-testid="secret"]')?.textContent?.trim()).toBe('654321');
   });
 
   it('el formulario se cierra con Escape o tocando fuera cuando no se está guardando', async () => {
@@ -227,7 +227,7 @@ describe('DriverList', () => {
     const ci = inputByLabel('CI', dialogElement()!);
     expect(ci.getAttribute('aria-invalid')).toBe('true');
     expect(dialogElement()!.textContent).toContain('Ese CI ya está registrado en la central.');
-    expect(document.querySelector('[data-testid="pin"]')).toBeNull();
+    expect(document.querySelector('[data-testid="secret"]')).toBeNull();
   });
 
   it('el operador no puede registrar choferes', async () => {

@@ -10,11 +10,11 @@ public static class ConcurrencyToken
     public const string Description =
         "Versión del registro (xmin de Postgres). Se envía tal cual al actualizar; si otro usuario lo modificó antes, la actualización responde 409 concurrency-conflict.";
 
-    public static uint VersionOf<TEntity>(this IAppDbContext db, TEntity entity)
+    public static uint VersionOf<TEntity>(this IVersionedDbContext db, TEntity entity)
         where TEntity : class =>
         db.Entry(entity).Property<uint>(Property).CurrentValue;
 
-    public static void ExpectVersion<TEntity>(this IAppDbContext db, TEntity entity, uint version)
+    public static void ExpectVersion<TEntity>(this IVersionedDbContext db, TEntity entity, uint version)
         where TEntity : class
     {
         ArgumentNullException.ThrowIfNull(db);
@@ -27,7 +27,7 @@ public static class ConcurrencyToken
         token.OriginalValue = version;
     }
 
-    public static async Task SaveVersionedChangesAsync(this IAppDbContext db, CancellationToken cancellationToken)
+    public static async Task SaveVersionedChangesAsync(this IVersionedDbContext db, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(db);
         try

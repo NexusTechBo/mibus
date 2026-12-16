@@ -57,7 +57,7 @@ internal static class RouteTestData
         command.Parameters.AddWithValue("suffix", suffix);
         command.Parameters.AddWithValue("tenant_status", tenantStatus);
         command.Parameters.AddWithValue("active", lineActive);
-        command.Parameters.AddWithValue("code", code + suffix[..3]);
+        command.Parameters.AddWithValue("code", code + suffix[..6]);
         command.Parameters.Add(new NpgsqlParameter("name", NpgsqlTypes.NpgsqlDbType.Text) { Value = (object?)name ?? DBNull.Value });
         await command.ExecuteNonQueryAsync(cancellationToken);
         return line;

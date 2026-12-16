@@ -40,7 +40,7 @@
 - **Mi cuenta** (`/cuenta`): pestañas "Contraseña" (`/auth/password/change`; avisa que se cerraron las demás sesiones) y "Códigos de recuperación" (`/auth/mfa/recovery-codes` con un TOTP válido; los códigos nuevos se muestran una sola vez).
 - **Formularios y errores:** `problemToFormErrors` (`shared/forms`) convierte un ProblemDetails en errores de Signal Forms: cada clave de `errors` (camelCase, con anidados `rules[0].amountCents`) va a su campo; lo que no tiene campo, el `detail` y los errores de conexión van al formulario (`app-form-errors`, `role="alert"`). Admite redirigir un `type` a un campo (p. ej. `invalid-credentials` → "La contraseña actual no es correcta."). `app-text-field` une etiqueta, `aria-invalid` y `aria-describedby` del error.
 - **R1 · Cookies en desarrollo:** verificado en Chromium (Playwright) con `ng serve` en `http://localhost:4200` contra la API en `http://localhost:5080`: las cookies `__Host-mibus_at` y `__Secure-mibus_rt` (`Secure`, `SameSite=Strict`) se guardan y se envían, porque `http://localhost` es un contexto seguro y ambos puertos son el mismo *site*; login con 2FA, recarga (`/auth/me` 200), refresh (`POST /auth/refresh` 200 con `Path=/auth` y `Origin` permitido) y logout funcionan. **No hace falta proxy**: `API_BASE_URL` sigue en `http://localhost:5080` y el CORS de desarrollo del backend ya permite `http://localhost:4200` con credenciales. Safari trata distinto las cookies `Secure` en `http://localhost`; si alguien desarrolla con Safari, usar Chrome/Edge/Firefox o un proxy de `ng serve` (el interceptor ya acepta `API_BASE_URL` vacío para rutas relativas).
-- **Presupuesto (ver también Hito 7c):** inicial ~344 kB (~91 kB transferidos) contra el límite de 500 kB; el layout, el login, Mi cuenta, cada sección y el generador de QR van en *chunks* diferidos. Hito 7b: inicial 357 kB (93,7 kB transferidos; en `main` 350 kB / 92,2 kB), la diferencia son utilidades de Tailwind y un poco del núcleo de Angular; MapLibre y SignalR van solo en los *chunks* de Monitoreo.
+- **Presupuesto (ver también Hitos 7c y 7d):** inicial ~344 kB (~91 kB transferidos) contra el límite de 500 kB; el layout, el login, Mi cuenta, cada sección y el generador de QR van en *chunks* diferidos. Hito 7b: inicial 357 kB (93,7 kB transferidos; en `main` 350 kB / 92,2 kB), la diferencia son utilidades de Tailwind y un poco del núcleo de Angular; MapLibre y SignalR van solo en los *chunks* de Monitoreo.
 
 ### Estructura de `src/app`
 ```
@@ -58,11 +58,13 @@ features/
   monitoring/ monitoreo en vivo: TenantLiveService, indicadores puros, mapa de buses, detalle del bus
   fleet/       buses, choferes (PIN, licencias) y propietarios: listas, fichas y diálogos
   shifts/      lista con filtros, detalle con vueltas y recorrido, abrir turno, cierre forzado
-  routes-zones, fares, settings, platform: rutas de cada sección
+  settings/    Configuración: tarjeta de la central, primeros pasos (setup-steps), líneas y usuarios
+  platform/    Centrales: lista, alta con sugerencia de identificador (slug), ficha con administradores
+  routes-zones, fares: rutas de cada sección
 shared/
   format/     formatBs, formatLaPaz, pipes
   forms/      ProblemDetails → errores, reglas de contraseña y TOTP
-  ui/         icon, campos (text, select, number, textarea), form-errors, diálogos CDK y confirmación, pager, empty-state, qr-code, recovery-codes
+  ui/         icon, campos (text, select, number, textarea), form-errors, diálogos CDK y confirmación, OneTimeSecretDialog (PIN o contraseña temporal mostrados una sola vez), conflict-notice, pager, empty-state, qr-code, recovery-codes
   paging/     fetchAllPages
   map/        MapView, MapAdapter (y su implementación MapLibre diferida), GeoJSON, throttle
 testing/      datos de prueba compartidos por los specs (panel-testing: proveedores, fixtures y ayudas del DOM)
@@ -117,6 +119,22 @@ Rutas `/flota/buses`, `/flota/choferes`, `/flota/propietarios` (con pestañas de
 - **Presupuesto:** inicial **363,5 kB (94,8 kB transferidos)**; `main` sigue en 327 kB y la diferencia con el 7b son ~6 kB de utilidades de Tailwind en `styles`. Flota y Turnos van en *chunks* diferidos (lista de turnos ~17 kB, detalle ~15 kB, cada pantalla de flota ~8–9 kB).
 - **Fuera de alcance:** "Vueltas hoy" (Hito 8) y exportaciones (D9).
 
+## Configuración y Plataforma (Hito 7d)
+Rutas `/configuracion` (solo **TenantAdmin**; el operador recibe `/403`) con pestañas **Primeros pasos**, **Líneas** y **Usuarios** (`/configuracion` redirige a `primeros-pasos`), y `/plataforma`, `/plataforma/:id` (solo **PlatformAdmin**). Cada pantalla es un *chunk* diferido. Contratos del backend usados: C5 (`version` en `LineResponse`, `UserResponse`, `TenantResponse` y `TenantDetailResponse`, exigida en los `PUT`), C6 (último TenantAdmin sin carrera) y C7 (`POST /platform/tenants/{tenantId}/admins/{userId}/reset-access`).
+
+- **Tarjeta de la central** (arriba de las pestañas, solo lectura): nombre e identificador desde `SessionStore.tenant()` y "Para cambiar el nombre, contacte al administrador de la plataforma". El TenantAdmin no renombra su central: lo hace el PlatformAdmin.
+- **Primeros pasos (checklist, no asistente):** reemplaza al "asistente paso a paso" de los flujos clave. Se calcula en el cliente con endpoints que ya existían, sin contrato nuevo: líneas activas (`/admin/lines?active=true`, todas las páginas de 100), rutas publicadas (`/admin/routes?status=Published`, todas; se agrupan por línea y sentido), tablas de tarifas (`/admin/fares`, todas; cuentan los `state` `Current` o `Scheduled`) y conteos con `pageSize=1` (`total`) de propietarios, buses `Active`, choferes `Active` y usuarios. La función pura `setupSteps(data)` (`features/settings/setup/setup-steps.ts`) arma los pasos: verificación en dos pasos (siempre hecha: sin ella no se entra al panel), al menos una línea activa, **cada línea activa con ruta publicada de ida y de vuelta** (lista lo que falta: "Línea 210: falta publicar la vuelta."), **cada línea activa con tarifa vigente o programada**, propietarios (opcional), al menos un bus activo, al menos un chofer activo y otros usuarios (opcional, `total` > 1). Sin líneas activas, rutas y tarifas dicen "Primero registre una línea activa." Cada paso enlaza a su sección (`/cuenta`, `/configuracion/lineas`, `/rutas`, `/tarifas`, `/flota/…`, `/configuracion/usuarios`); el contador muestra los obligatorios ("4 de 6 pasos obligatorios completos") y con todos hechos avisa que la central está lista. Botón "Actualizar".
+- **Líneas:** lista paginada (20) con filtro **Todas/Activas/Inactivas** (`active`) y búsqueda (código o nombre, 300 ms); columnas código con la muestra del color, nombre, estado y última modificación. **Registrar/Editar** en diálogo: código (máx. 10), nombre (máx. 120) y color con `<input type="color">` nativo más el campo hexadecimal (`#RRGGBB`, se envía en mayúsculas con `#`; el selector y el campo se sincronizan), sin librería de color. El 409 `duplicate` (`field: code`) va al campo Código. Al editar se envía la `version` de la fila (y el `active` que tenía); 409 `concurrency-conflict` → el diálogo no se cierra y `app-conflict-notice` con "Volver a cargar" combina lo escrito con lo actual (`EditConflict`/`mergeEdits`, como en Flota). **Activar/Desactivar** con `ConfirmDialog` y la `version` de la fila: la confirmación explica el efecto (deja de verse en el selector del panel y en la app del pasajero, no se abren turnos, se conservan buses, rutas y tarifas); el 409 `line-has-active-shifts` muestra su `detail` en la misma confirmación ("La línea tiene 2 turno(s) activo(s). Ciérrelos antes de desactivarla.") y el 409 de concurrencia ofrece "Volver a cargar" (recarga la lista). Tras crear, editar o cambiar el estado se llama `LineSelectionStore.reload()` para que el selector global del layout lo refleje.
+- **Usuarios:** lista paginada (20) con búsqueda (nombre o correo): nombre ("(usted)" en el propio), correo, rol, estado, **2FA** (Configurada/Pendiente), contraseña ("Debe cambiarla" si `mustChangePassword`) y último ingreso en La Paz ("Nunca"). **Agregar usuario** (nombre, correo y rol **Administrador de la central** u **Operador**; `duplicate` del correo en su campo) → la contraseña temporal se muestra **una sola vez** en `OneTimeSecretDialog`. **Editar** cambia nombre y rol con la `version` (el estado se conserva de la fila). **Deshabilitar/Habilitar** con confirmación y la `version` de la fila. **Restablecer acceso** con confirmación (contraseña temporal nueva, borra el TOTP y los códigos de recuperación) → contraseña temporal una vez; luego se recarga la lista (el `xmin` del usuario cambió). A un usuario **deshabilitado** no se le ofrece restablecer el acceso (la contraseña temporal no le serviría): primero hay que habilitarlo. Al **usuario propio** no se le ofrecen rol, estado ni restablecer acceso (el backend lo rechaza con 409 `conflict`), solo "Editar" (nombre) y un enlace a **Mi cuenta**; si cambia su nombre, `SessionStore.reloadProfile()` relee `/auth/me` para actualizar el menú. Los errores del backend van al diálogo: el de **último administrador** ("La central debe tener al menos un administrador activo.", 409 `conflict`) en el formulario o en la confirmación; el 409 de concurrencia como en Líneas. Las confirmaciones avisan que la sesión abierta del usuario termina en unos minutos (el access token vigente dura hasta 15 min, ver `02-arquitectura.md` → riesgos de administración).
+- **`OneTimeSecretDialog`** (`shared/ui/one-time-secret-dialog.ts`): generaliza el `PinDialog` del 7c para PIN y contraseñas temporales. Muestra el secreto grande (`data-testid="secret"`), "Copiar…" con el aviso del portapapeles (o "No se pudo copiar…"), "no se volverá a mostrar" y un botón de cierre explícito ("Listo, ya lo/la anoté"); se abre con `disableClose` y `closeOnNavigation: false` (**no se cierra con Escape, tocando fuera ni con Atrás/Adelante del navegador**, que en CDK cierra los diálogos por defecto) y el secreto vive solo en los datos del diálogo. `showTemporaryPassword` arma el texto de la contraseña temporal (nombre y correo del usuario, debe cambiarla y configurar la 2FA al entrar); `showPin` (`features/fleet/drivers/pin-dialog.ts`) arma el del PIN del chofer con los mismos textos que en el 7c.
+- **Centrales (`/plataforma`):** lista paginada con búsqueda (nombre o identificador): nombre (enlace a la ficha), identificador, estado (Activa/Suspendida) y fecha de alta. **Nueva central** (diálogo): nombre, **identificador sugerido desde el nombre** (`slugify` en `features/platform/slug.ts`: sin tildes, minúsculas, guiones, máx. 60; deja de sugerir en cuanto el usuario edita el campo) con la aclaración de que **no se puede cambiar después**, y nombre y correo del administrador inicial. `duplicate` del identificador (`field: slug`) y del correo (`field: email`, que va al campo del administrador) en sus campos. Al crear se muestra la contraseña temporal del administrador una sola vez y, al cerrarla, se navega a la ficha.
+- **Ficha de la central (`/plataforma/:id`):** datos (identificador, alta, última modificación), aviso si está suspendida y tabla de **administradores** con estado y 2FA. **Renombrar** en diálogo con la `version` y conflicto con "Volver a cargar" (combina el nombre escrito con el estado actual). **Suspender/Reactivar** con confirmación que explica el efecto: al suspender, sus usuarios y choferes pierden el acceso (sus sesiones abiertas terminan en como máximo 15 min), el pasajero deja de ver sus líneas y **los turnos activos no se cierran en el momento sino solos tras 60 min sin señal**; 409 de concurrencia → "Volver a cargar" recarga la ficha. **Agregar administrador** (nombre y correo) → contraseña temporal una vez. **Restablecer acceso** por administrador activo (C7) → contraseña temporal una vez; a un administrador deshabilitado no se le ofrece (la plataforma no puede habilitarlo) y su fila indica "Deshabilitado: lo habilita otro administrador de la central, o agregue uno nuevo."; sirve para recuperar una central cuyo único administrador perdió el acceso.
+- **Monitoreo sin líneas:** si la central no tiene líneas activas, el TenantAdmin ve el estado vacío "La central aún no tiene líneas" con el enlace **"Ir a primeros pasos"**; el operador ve que las registra el administrador.
+- **Fuera de alcance:** los **umbrales de alertas** no están en `/configuracion`: van con las alertas en el **Hito 8**.
+- **Pruebas** (Vitest + `HttpTestingController`): `setupSteps` (línea sin ruta de vuelta, tarifa programada y solo borradores, sin buses ni choferes, sin líneas, central completa) y la checklist (consultas y enlaces); página de Configuración (redirección, tarjeta y pestañas); líneas (filtro y página 1, búsqueda, alta con color normalizado y selector nativo, `duplicate` del código, 409 con *merge* y reintento con la versión nueva, desactivar con `line-has-active-shifts`, activar, 409 al cambiar el estado, `LineSelectionStore.reload()`); usuarios (columnas, contraseña temporal una sola vez y sin cerrarse con Escape ni tocando fuera, usuario propio sin acciones y con `reloadProfile`, `duplicate` del correo, último administrador en el formulario y en la confirmación, 409 en el formulario y al deshabilitar, restablecer acceso); plataforma (`slugify`, identificador sugerido que deja de sugerirse, duplicados de identificador y correo, contraseña y navegación, suspender con `version` y 409 que recarga, renombrar con conflicto, agregar administrador y su correo duplicado, restablecer acceso C7); `OneTimeSecretDialog` (una vez, Escape y fondo, `popstate`/`hashchange` del navegador, copiar y falla al copiar), sin "Restablecer acceso" para usuarios y administradores deshabilitados, `PinDialog` sin cambios en sus pruebas; `SessionStore.reloadProfile`; estado vacío de Monitoreo (administrador y operador).
+- **Pruebas estables:** las búsquedas con espera (300 ms) se probaban esperando 350 ms reales; `debouncedSearch` usa `toObservable`, que emite recién cuando corre el efecto en el siguiente *tick*, así que con la máquina cargada el debounce podía arrancar tarde y la prueba fallaba de vez en cuando. `afterSearchDebounce()` (`testing/panel-testing.ts`) hace `TestBed.tick()` antes de esperar: el debounce arranca enseguida y siempre vence antes que la espera de la prueba (owner-list, start-shift-dialog y line-list).
+- **Presupuesto:** inicial **364,7 kB (95,0 kB transferidos)**, igual que el 7c (`main` 327,8 kB); todo lo nuevo va en *chunks* diferidos (primeros pasos ~15 kB, ficha de la central ~14 kB, usuarios ~13 kB).
+
 ## Secciones (MVP)
 ```
 /login                 paso 1: correo + contraseña · paso 2: código 2FA (o configurarlo / cambiar la contraseña temporal)
@@ -129,8 +147,9 @@ Rutas `/flota/buses`, `/flota/choferes`, `/flota/propietarios` (con pestañas de
 /tarifas               matriz tramo × categoría, borrador → publicar, historial
 /reportes              vueltas, horas en ruta, km, frecuencia por franja, por bus; exportar Excel
 /alertas               historial y atención de alertas
-/configuracion         datos de la central y líneas, usuarios y roles, umbrales de alertas
-/plataforma/*          solo PlatformAdmin: centrales (tenants) y su admin inicial
+/configuracion         primeros pasos (checklist), líneas, usuarios y roles (Hito 7d); los umbrales de alertas van con las alertas (Hito 8)
+/plataforma            solo PlatformAdmin: centrales (tenants), alta con su admin inicial, suspensión
+/plataforma/:id        ficha de la central: renombrar, suspender/reactivar, administradores y restablecer su acceso
 ```
 
 ## Detalle por sección
@@ -139,29 +158,32 @@ Rutas `/flota/buses`, `/flota/choferes`, `/flota/propietarios` (con pestañas de
 - **Choferes:** licencia y vencimiento (aviso a 30 días; bloqueo para iniciar turno si venció), restablecer PIN, desvincular dispositivo, suspender.
 - **Rutas y zonas:** importar un recorrido grabado por la app del chofer y limpiarlo; dibujar o editar a mano; zonas como polígonos; guardar crea una versión nueva; solo una publicada por sentido.
 - **Tarifas:** editar borrador; vista previa de cómo lo ve el pasajero; publicar con fecha de vigencia; historial de versiones.
+- **Configuración y Centrales:** detalle en "Configuración y Plataforma (Hito 7d)".
 - **Reportes:** por periodo; KPIs (vueltas, horas, frecuencia promedio, alertas); vueltas por día; frecuencia por franja horaria; tabla por bus; exportación a Excel generada en el backend.
 
 ## Roles
-| Sección | TenantAdmin | TenantOperator |
-|---|---|---|
-| Monitoreo, alertas | ✓ | ✓ |
-| Turnos | ✓ | ✓ |
+| Sección | PlatformAdmin | TenantAdmin | TenantOperator |
+|---|---|---|---|
+| Monitoreo, alertas | — | ✓ | ✓ |
+| Turnos | — | ✓ | ✓ |
+| Buses, choferes, propietarios | — | ✓ | Ver |
+| Rutas y zonas | — | ✓ | — |
+| Tarifas | — | ✓ | Ver |
+| Reportes | — | ✓ | ✓ |
+| Configuración (primeros pasos, líneas, usuarios) | — | ✓ | — |
+| Centrales (`/plataforma`) | ✓ | — | — |
+| Mi cuenta | ✓ | ✓ | ✓ |
 
 Turnos (Hito 4a): `/admin/shifts` lista, detalle con vueltas, abrir un turno por un chofer y cerrar a la fuerza con nota (TenantAdmin y operador). Suspender un chofer o mandar un bus al taller o de baja cierra su turno activo.
-| Buses, choferes, propietarios | ✓ | Ver |
-| Rutas y zonas | ✓ | — |
 
 Rutas (Hito 3a): solo TenantAdmin (`/admin/routes`); flujo borrador → publicar, "editar una publicada" crea un borrador copiado; los puntos de referencia se envían en el orden del recorrido; el backend solo acepta GeoJSON, así que el panel convierte GPX/KML en el navegador; se muestran las advertencias (`self-intersection`, `endpoints-apart`) antes de publicar. El monitoreo dibuja las rutas con el endpoint público.
-| Tarifas | ✓ | Ver |
 
 Zonas y tarifas (Hito 3b): las zonas solo las gestiona el TenantAdmin y no pueden solaparse. Tarifas: borrador → publicar (inmediato o programado, como máximo uno a futuro) → archivar una programada; "Copiar de" otra versión; se muestran las advertencias (`zone-off-route`, `no-published-routes`) antes de publicar. Los errores de validación anidados usan claves en camelCase (`rules[0].amountCents`, `landmarks[0].name`).
-| Reportes | ✓ | ✓ |
-| Configuración y usuarios | ✓ | — |
 
-Reglas de usuarios (Hito 2c): la contraseña temporal y el PIN de un chofer se muestran **una sola vez**; no se puede deshabilitar ni degradar al último `TenantAdmin` activo ni a uno mismo; "Restablecer acceso" genera una contraseña temporal, borra el TOTP y obliga a configurarlo de nuevo en el siguiente login.
+Reglas de usuarios (Hito 2c): la contraseña temporal y el PIN de un chofer se muestran **una sola vez**; no se puede deshabilitar ni degradar al último `TenantAdmin` activo ni a uno mismo; "Restablecer acceso" genera una contraseña temporal, borra el TOTP y obliga a configurarlo de nuevo en el siguiente login. El nombre de la central lo cambia solo el PlatformAdmin.
 
 ## Flujos clave
-1. **Alta de una central:** PlatformAdmin crea el tenant → el admin entra y activa 2FA → crea la línea → importa o dibuja rutas y zonas → carga tarifas → registra propietarios, buses y choferes → los choferes reciben su PIN. Implementar como asistente paso a paso.
+1. **Alta de una central:** PlatformAdmin crea el tenant → el admin entra y activa 2FA → crea la línea → importa o dibuja rutas y zonas → carga tarifas → registra propietarios, buses y choferes → los choferes reciben su PIN. Se guía con la **checklist de Primeros pasos** (`/configuracion/primeros-pasos`, Hito 7d), calculada con los datos reales y con un enlace por paso, en lugar de un asistente: cada sección ya tiene sus propios formularios y estados vacíos, y la checklist muestra qué falta aunque el orden sea otro.
 2. **Operación diaria:** monitoreo abierto → atender alertas → ajustar turnos.
 
 ## Experiencia

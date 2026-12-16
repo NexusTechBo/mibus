@@ -38,6 +38,7 @@ public sealed class DataAccessRulesTests
     private static readonly string[] PlatformInfrastructureTypes =
     [
         typeof(PlatformDbContext).FullName!,
+        typeof(PlatformRowLocks).FullName!,
         typeof(PersistenceServiceCollectionExtensions).FullName!,
     ];
 

@@ -161,7 +161,7 @@ public sealed class AdminAuthorizationTests(PostgresFixture database)
         return
         [
             (HttpMethod.Post, "/admin/lines", new { code = "Z" + unique[..5], name = "Nueva", color = "#000000" }),
-            (HttpMethod.Put, $"/admin/lines/{seeded.LineId}", new { code = "105", name = "Cambiada", color = "#000000", active = false }),
+            (HttpMethod.Put, $"/admin/lines/{seeded.LineId}", new { code = "105", name = "Cambiada", color = "#000000", active = false, version = 1u }),
             (HttpMethod.Post, "/admin/owners", new { fullName = "Nuevo" }),
             (HttpMethod.Put, $"/admin/owners/{seeded.OwnerId}", new { fullName = "Cambiado", version = 1u }),
             (HttpMethod.Delete, $"/admin/owners/{seeded.OwnerId}", null),
@@ -182,7 +182,7 @@ public sealed class AdminAuthorizationTests(PostgresFixture database)
             (HttpMethod.Post, $"/admin/drivers/{seeded.DriverId}/pin/reset", new { }),
             (HttpMethod.Post, $"/admin/drivers/{seeded.DriverId}/device/unlink", new { }),
             (HttpMethod.Post, "/admin/users", new { email = $"n{unique.ToLowerInvariant()}@test.bo", fullName = "Nuevo", role = "TenantOperator" }),
-            (HttpMethod.Put, $"/admin/users/{seeded.UserId}", new { fullName = "Cambiado", role = "TenantOperator", status = "Disabled" }),
+            (HttpMethod.Put, $"/admin/users/{seeded.UserId}", new { fullName = "Cambiado", role = "TenantOperator", status = "Disabled", version = 1u }),
             (HttpMethod.Post, $"/admin/users/{seeded.UserId}/reset-access", new { }),
         ];
     }

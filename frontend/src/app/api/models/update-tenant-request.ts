@@ -5,4 +5,9 @@ import { TenantStatus } from '../models/tenant-status';
 export interface UpdateTenantRequest {
   name: string;
   status: TenantStatus;
+
+  /**
+   * La version que devolvió el GET de la central.
+   */
+  version: number;
 }

@@ -33,7 +33,9 @@ internal static class LineEndpoints
         group.MapPut("/{id:guid}", UpdateAsync)
             .WithName("UpdateLine")
             .WithSummary("Actualiza una línea")
-            .WithDescription("Solo TenantAdmin. Las líneas no se borran: se desactivan con active = false.")
+            .WithDescription(
+                "Solo TenantAdmin. Las líneas no se borran: se desactivan con active = false (409 line-has-active-shifts si tiene turnos activos). " +
+                "Exige la version que devolvió el GET; si otro usuario modificó la línea antes, 409 concurrency-conflict.")
             .WriteEndpoint<UpdateLineRequest>();
 
         return admin;

@@ -16,6 +16,7 @@ TenantResponse _$TenantResponseFromJson(Map<String, dynamic> json) {
       'status',
       'createdAt',
       'updatedAt',
+      'version',
     ],
     disallowNullValues: const [
       'id',
@@ -24,6 +25,7 @@ TenantResponse _$TenantResponseFromJson(Map<String, dynamic> json) {
       'status',
       'createdAt',
       'updatedAt',
+      'version',
     ],
   );
   return TenantResponse(
@@ -33,6 +35,7 @@ TenantResponse _$TenantResponseFromJson(Map<String, dynamic> json) {
     status: TenantResponse._read_status(json['status']),
     createdAt: TenantResponse._read_createdAt(json['createdAt']),
     updatedAt: TenantResponse._read_updatedAt(json['updatedAt']),
+    version: TenantResponse._read_version(json['version']),
     additionalProperties:
         TenantResponse._extras(json, 'additionalProperties') == null
         ? const {}
@@ -50,4 +53,5 @@ Map<String, dynamic> _$TenantResponseToJson(TenantResponse instance) =>
       'status': ?TenantResponse._write_status(instance.status),
       'createdAt': ?TenantResponse._write_createdAt(instance.createdAt),
       'updatedAt': ?TenantResponse._write_updatedAt(instance.updatedAt),
+      'version': ?TenantResponse._write_version(instance.version),
     };

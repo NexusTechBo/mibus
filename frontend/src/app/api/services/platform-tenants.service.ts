@@ -21,6 +21,9 @@ import { GetTenant$Params } from '../fn/platform-tenants/get-tenant';
 import { listTenants } from '../fn/platform-tenants/list-tenants';
 import { ListTenants$Params } from '../fn/platform-tenants/list-tenants';
 import { PagedResultOfTenantResponse } from '../models/paged-result-of-tenant-response';
+import { resetTenantAdminAccess } from '../fn/platform-tenants/reset-tenant-admin-access';
+import { ResetTenantAdminAccess$Params } from '../fn/platform-tenants/reset-tenant-admin-access';
+import { TemporaryPasswordResponse } from '../models/temporary-password-response';
 import { TenantDetailResponse } from '../models/tenant-detail-response';
 import { TenantResponse } from '../models/tenant-response';
 import { updateTenant } from '../fn/platform-tenants/update-tenant';
@@ -143,7 +146,7 @@ export class PlatformTenantsService extends BaseService {
   /**
    * Renombra, suspende o reactiva una central.
    *
-   * Solo PlatformAdmin. Suspender bloquea el ingreso de sus usuarios y choferes y cierra todas sus sesiones.
+   * Solo PlatformAdmin. Suspender bloquea el ingreso de sus usuarios y choferes y cierra todas sus sesiones. Exige la version que devolvió el GET; si otro usuario modificó la central antes, 409 concurrency-conflict.
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
    * To access only the response body, use `updateTenant()` instead.
@@ -158,7 +161,7 @@ export class PlatformTenantsService extends BaseService {
   /**
    * Renombra, suspende o reactiva una central.
    *
-   * Solo PlatformAdmin. Suspender bloquea el ingreso de sus usuarios y choferes y cierra todas sus sesiones.
+   * Solo PlatformAdmin. Suspender bloquea el ingreso de sus usuarios y choferes y cierra todas sus sesiones. Exige la version que devolvió el GET; si otro usuario modificó la central antes, 409 concurrency-conflict.
    *
    * This method provides access only to the response body.
    * To access the full response (for headers, for example), `updateTenant$Response()` instead.
@@ -204,6 +207,41 @@ export class PlatformTenantsService extends BaseService {
     const resp = this.createTenantAdmin$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<CreateUserResponse>): CreateUserResponse => r.body)
+    );
+  }
+
+  /** Path part for operation `resetTenantAdminAccess()` */
+  static readonly ResetTenantAdminAccessPath = '/platform/tenants/{tenantId}/admins/{userId}/reset-access';
+
+  /**
+   * Restablece el acceso de un administrador de una central.
+   *
+   * Solo PlatformAdmin. Genera una contraseña temporal nueva (se muestra una sola vez), borra la verificación en dos pasos y los códigos de recuperación y cierra las sesiones del administrador. Responde 404 si el usuario no es TenantAdmin de esa central.
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `resetTenantAdminAccess()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  resetTenantAdminAccess$Response(params: ResetTenantAdminAccess$Params, context?: HttpContext): Observable<StrictHttpResponse<TemporaryPasswordResponse>> {
+    const obs = resetTenantAdminAccess(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Restablece el acceso de un administrador de una central.
+   *
+   * Solo PlatformAdmin. Genera una contraseña temporal nueva (se muestra una sola vez), borra la verificación en dos pasos y los códigos de recuperación y cierra las sesiones del administrador. Responde 404 si el usuario no es TenantAdmin de esa central.
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `resetTenantAdminAccess$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  resetTenantAdminAccess(params: ResetTenantAdminAccess$Params, context?: HttpContext): Observable<TemporaryPasswordResponse> {
+    const resp = this.resetTenantAdminAccess$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<TemporaryPasswordResponse>): TemporaryPasswordResponse => r.body)
     );
   }
 

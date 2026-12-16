@@ -22,7 +22,7 @@ public sealed class FleetAdministrationTests(PostgresFixture database)
         using var created = await client.PostAsAsync("/admin/lines", admin, _ct, new { code = " 7-a ", name = "Cala  Cala", color = "0e6b55" });
         var line = await created.ExpectAsync<LineResponse>(HttpStatusCode.Created, _ct);
         using var duplicate = await client.PostAsAsync("/admin/lines", admin, _ct, new { code = "7a", name = "Otra", color = "#000000" });
-        using var updated = await client.PutAsAsync($"/admin/lines/{line.Id}", admin, _ct, new { code = "7A", name = "Cala Cala – Centro", color = "#0E6B55", active = false });
+        using var updated = await client.PutLatestAsAsync($"/admin/lines/{line.Id}", admin, _ct, new { code = "7A", name = "Cala Cala – Centro", color = "#0E6B55", active = false });
         using var inactive = await client.GetAsAsync("/admin/lines?active=false&q=centro", admin, _ct);
 
         Assert.Equal($"/admin/lines/{line.Id}", created.Headers.Location?.OriginalString);

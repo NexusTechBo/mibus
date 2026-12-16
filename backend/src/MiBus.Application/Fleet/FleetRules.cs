@@ -8,9 +8,6 @@ internal static class FleetRules
 {
     private const int RawCodeAllowance = 2;
 
-    public static IRuleBuilderOptions<T, uint> VersionRequired<T>(this IRuleBuilder<T, uint> rule) =>
-        rule.NotEqual(0u).WithMessage("Falta la versión del registro. Vuelva a cargarlo e intente de nuevo.");
-
     public static IRuleBuilderOptions<T, string> PersonName<T>(this IRuleBuilder<T, string> rule, string label, int maxLength) =>
         rule.NotEmpty().WithMessage($"Ingrese {label}.")
             .MaximumLength(maxLength).WithMessage($"{Capitalize(label)} no puede tener más de {maxLength} caracteres.");

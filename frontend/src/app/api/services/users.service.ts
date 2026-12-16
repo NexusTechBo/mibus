@@ -142,7 +142,7 @@ export class UsersService extends BaseService {
   /**
    * Actualiza el nombre, el rol o el estado de un usuario.
    *
-   * Solo TenantAdmin. Responde 409 si deja a la central sin un TenantAdmin activo o si el usuario intenta cambiar su propio rol o deshabilitarse. Cambiar el rol o deshabilitar cierra las sesiones del usuario.
+   * Solo TenantAdmin. Responde 409 si deja a la central sin un TenantAdmin activo o si el usuario intenta cambiar su propio rol o deshabilitarse. Cambiar el rol o deshabilitar cierra las sesiones del usuario. Exige la version que devolvió el GET; si el usuario cambió antes (también por un ingreso suyo), 409 concurrency-conflict.
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
    * To access only the response body, use `updateUser()` instead.
@@ -157,7 +157,7 @@ export class UsersService extends BaseService {
   /**
    * Actualiza el nombre, el rol o el estado de un usuario.
    *
-   * Solo TenantAdmin. Responde 409 si deja a la central sin un TenantAdmin activo o si el usuario intenta cambiar su propio rol o deshabilitarse. Cambiar el rol o deshabilitar cierra las sesiones del usuario.
+   * Solo TenantAdmin. Responde 409 si deja a la central sin un TenantAdmin activo o si el usuario intenta cambiar su propio rol o deshabilitarse. Cambiar el rol o deshabilitar cierra las sesiones del usuario. Exige la version que devolvió el GET; si el usuario cambió antes (también por un ingreso suyo), 409 concurrency-conflict.
    *
    * This method provides access only to the response body.
    * To access the full response (for headers, for example), `updateUser$Response()` instead.

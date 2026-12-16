@@ -10,6 +10,7 @@ internal sealed class TenantConfiguration : IEntityTypeConfiguration<Tenant>
     {
         builder.ToTable("tenants");
         builder.HasKey(t => t.Id);
+        builder.HasReadOnlyVersion();
         builder.Property(t => t.Id).ValueGeneratedNever();
         builder.Property(t => t.Name).HasMaxLength(Tenant.NameMaxLength);
         builder.Property(t => t.Slug).HasMaxLength(Tenant.SlugMaxLength);

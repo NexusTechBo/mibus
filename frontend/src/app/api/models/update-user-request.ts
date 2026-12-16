@@ -7,4 +7,9 @@ export interface UpdateUserRequest {
   fullName: string;
   role: UserRole;
   status: UserStatus;
+
+  /**
+   * La version que devolvió el GET del usuario.
+   */
+  version: number;
 }

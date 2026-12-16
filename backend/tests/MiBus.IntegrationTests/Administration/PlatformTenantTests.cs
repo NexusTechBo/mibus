@@ -96,12 +96,12 @@ public sealed class PlatformTenantTests(PostgresFixture database)
         var driver = await driverResponse.ExpectAsync<CreateDriverResponse>(HttpStatusCode.Created, _ct);
         var driverSession = await client.DriverLoginAsync(ci, driver.Pin, "dev-1", _ct);
 
-        using var suspend = await client.PutAsAsync($"/platform/tenants/{tenant.Id}", platform, _ct, new { name = tenant.Name, status = "Suspended" });
+        using var suspend = await client.PutLatestAsAsync($"/platform/tenants/{tenant.Id}", platform, _ct, new { name = tenant.Name, status = "Suspended" });
         using var userRefresh = await client.PostJsonAsync("/auth/refresh", null, _ct, admin.Cookies.Clone());
         var userLogin = await client.PanelLoginStatusAsync(admin.User.Email, admin.User.Password, _ct);
         var driverRefresh = await client.DriverRefreshStatusAsync(driverSession, "dev-1", _ct);
         using var driverLogin = await client.PostJsonAsync("/driver/auth/login", new { ci, pin = driver.Pin, deviceId = "dev-1" }, _ct, origin: null);
-        using var reactivate = await client.PutAsAsync($"/platform/tenants/{tenant.Id}", platform, _ct, new { name = "Renombrada", status = "Active" });
+        using var reactivate = await client.PutLatestAsAsync($"/platform/tenants/{tenant.Id}", platform, _ct, new { name = "Renombrada", status = "Active" });
         var loginAfter = await client.PanelLoginStatusAsync(admin.User.Email, admin.User.Password, _ct);
 
         Assert.Equal(TenantStatus.Suspended, (await suspend.ExpectAsync<TenantResponse>(HttpStatusCode.OK, _ct)).Status);

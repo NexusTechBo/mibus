@@ -48,7 +48,7 @@ public sealed class AdminHardeningTests(PostgresFixture database)
         using var busOnActive = await client.PostAsAsync("/admin/buses", admin, _ct, Bus(active, movingPlate));
         var existing = await busOnClosing.ExpectAsync<BusResponse>(HttpStatusCode.Created, _ct);
         var moving = await busOnActive.ExpectAsync<BusResponse>(HttpStatusCode.Created, _ct);
-        using var deactivate = await client.PutAsAsync($"/admin/lines/{closing}", admin, _ct, new { code = "2", name = "Se desactiva", color = "#000000", active = false });
+        using var deactivate = await client.PutLatestAsAsync($"/admin/lines/{closing}", admin, _ct, new { code = "2", name = "Se desactiva", color = "#000000", active = false });
         Assert.Equal(HttpStatusCode.OK, deactivate.StatusCode);
 
         using var create = await client.PostAsAsync("/admin/buses", admin, _ct, Bus(closing, "K" + TestData.Unique(6), "9"));
@@ -83,7 +83,7 @@ public sealed class AdminHardeningTests(PostgresFixture database)
         var email = $"root{TestData.Unique().ToLowerInvariant()}@test.bo";
 
         using var create = await client.PostAsAsync("/admin/users", admin, _ct, new { email, fullName = "Raíz", role = "PlatformAdmin" });
-        using var promote = await client.PutAsAsync($"/admin/users/{target.Id}", admin, _ct, new { fullName = "Raíz", role = "PlatformAdmin", status = "Active" });
+        using var promote = await client.PutLatestAsAsync($"/admin/users/{target.Id}", admin, _ct, new { fullName = "Raíz", role = "PlatformAdmin", status = "Active" });
 
         Assert.True((await create.ExpectProblemAsync(HttpStatusCode.BadRequest, _ct)).GetProperty("errors").TryGetProperty("role", out _));
         Assert.True((await promote.ExpectProblemAsync(HttpStatusCode.BadRequest, _ct)).GetProperty("errors").TryGetProperty("role", out _));
@@ -105,8 +105,8 @@ public sealed class AdminHardeningTests(PostgresFixture database)
         using var sameDriver = await client.PutLatestAsAsync($"/admin/drivers/{driver.Id}", admin, _ct, Driver(ci.Insert(2, " "), " Carlos Mamani ", "Active"));
         using var suspendOnly = await client.PutLatestAsAsync($"/admin/drivers/{driver.Id}", admin, _ct, Driver(ci, "Carlos Mamani", "Suspended"));
         using var renameDriver = await client.PutLatestAsAsync($"/admin/drivers/{driver.Id}", admin, _ct, Driver(ci, "Carlos Mamani Quispe", "Suspended"));
-        using var sameUser = await client.PutAsAsync($"/admin/users/{user.Id}", admin, _ct, new { fullName = " Usuaria  de Prueba ", role = "TenantOperator", status = "Active" });
-        using var disableOnly = await client.PutAsAsync($"/admin/users/{user.Id}", admin, _ct, new { fullName = "Usuaria de Prueba", role = "TenantOperator", status = "Disabled" });
+        using var sameUser = await client.PutLatestAsAsync($"/admin/users/{user.Id}", admin, _ct, new { fullName = " Usuaria  de Prueba ", role = "TenantOperator", status = "Active" });
+        using var disableOnly = await client.PutLatestAsAsync($"/admin/users/{user.Id}", admin, _ct, new { fullName = "Usuaria de Prueba", role = "TenantOperator", status = "Disabled" });
 
         Assert.All([sameDriver, suspendOnly, renameDriver, sameUser, disableOnly], response => Assert.Equal(HttpStatusCode.OK, response.StatusCode));
         Assert.Equal(

@@ -2,8 +2,10 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { computed, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { provideApiClient } from '../../core/api/provide-api-client';
 import { API_BASE_URL } from '../../core/config/api-base-url';
+import { SessionStore } from '../../core/auth/session.store';
 import { LineSelectionStore } from '../../core/lines/line-selection.store';
 import { MAP_ADAPTER_FACTORY } from '../../shared/map/map-adapter';
 import { FakeMapAdapter } from '../../testing/fake-map-adapter';
@@ -101,6 +103,7 @@ describe('MonitoringPage', () => {
         provideApiClient(),
         { provide: API_BASE_URL, useValue: API },
         { provide: MAP_ADAPTER_FACTORY, useValue: () => Promise.resolve(adapter) },
+        { provide: SessionStore, useValue: { role: signal('TenantAdmin') } },
         {
           provide: LineSelectionStore,
           useValue: {
@@ -347,5 +350,57 @@ describe('MonitoringPage', () => {
       expect(root().querySelector('app-bus-details')).toBeNull();
       expect(document.activeElement?.id).toBe('bus-12');
     });
+  });
+});
+
+describe('MonitoringPage sin líneas', () => {
+  async function render(role: 'TenantAdmin' | 'TenantOperator') {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideApiClient(),
+        { provide: API_BASE_URL, useValue: API },
+        { provide: MAP_ADAPTER_FACTORY, useValue: () => Promise.resolve(new FakeMapAdapter()) },
+        { provide: SessionStore, useValue: { role: signal(role) } },
+        {
+          provide: LineSelectionStore,
+          useValue: {
+            lines: signal([]),
+            isLoading: signal(false),
+            hasError: signal(false),
+            selectedLineId: signal(null),
+            selectedLine: signal(null),
+            reload: () => undefined,
+          },
+        },
+      ],
+    });
+    TestBed.overrideComponent(MonitoringPage, {
+      set: { providers: [{ provide: TenantLiveService, useValue: new FakeLive() }] },
+    });
+    const fixture = TestBed.createComponent(MonitoringPage);
+    for (let i = 0; i < 3; i++) {
+      await Promise.resolve();
+      TestBed.tick();
+    }
+    TestBed.inject(HttpTestingController).verify();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  it('guía al administrador a los primeros pasos', async () => {
+    const element = await render('TenantAdmin');
+    expect(element.textContent).toContain('La central aún no tiene líneas');
+    const link = element.querySelector<HTMLAnchorElement>(
+      'a[href="/configuracion/primeros-pasos"]',
+    );
+    expect(link?.textContent?.trim()).toBe('Ir a primeros pasos');
+  });
+
+  it('al operador le explica que las registra el administrador', async () => {
+    const element = await render('TenantOperator');
+    expect(element.textContent).toContain('El administrador de la central registra las líneas.');
+    expect(element.querySelector('a[href="/configuracion/primeros-pasos"]')).toBeNull();
   });
 });

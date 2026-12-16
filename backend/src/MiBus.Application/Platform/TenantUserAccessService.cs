@@ -2,7 +2,6 @@ using MiBus.Application.Auditing;
 using MiBus.Application.Common;
 using MiBus.Application.Identity;
 using MiBus.Application.Identity.Users;
-using MiBus.Application.Tenancy;
 using MiBus.Domain.Identity;
 using Microsoft.EntityFrameworkCore;
 
@@ -10,18 +9,22 @@ namespace MiBus.Application.Platform;
 
 public sealed class TenantUserAccessService(
     IPlatformDbContext db,
-    ITenantContext tenantContext,
     IPasswordHasher passwordHasher,
     ICurrentUser currentUser)
 {
     public const string SelfResetMessage = "No puede restablecer su propio acceso. Use la opción para cambiar su contraseña.";
 
-    public async Task<TemporaryPasswordResponse?> ResetAccessAsync(Guid userId, CancellationToken cancellationToken)
+    public async Task<TemporaryPasswordResponse?> ResetAccessAsync(
+        Guid tenantId,
+        Guid userId,
+        UserRole? onlyRole,
+        CancellationToken cancellationToken)
     {
-        var tenantId = tenantContext.TenantId
-            ?? throw new InvalidOperationException("Restablecer el acceso requiere una central resuelta.");
         var user = await db.Users.SingleOrDefaultAsync(
-            u => u.Id == userId && u.TenantId == tenantId && u.Role != UserRole.PlatformAdmin,
+            u => u.Id == userId
+                && u.TenantId == tenantId
+                && u.Role != UserRole.PlatformAdmin
+                && (onlyRole == null || u.Role == onlyRole),
             cancellationToken);
         if (user is null)
         {

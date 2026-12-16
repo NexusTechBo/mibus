@@ -19,6 +19,8 @@ import 'package:retrofit/retrofit.dart'
         Query;
 
 import '../users/models/create_user_response.dart' show CreateUserResponse;
+import '../users/models/temporary_password_response.dart'
+    show TemporaryPasswordResponse;
 import 'models/create_tenant_request.dart' show CreateTenantRequest;
 import 'models/create_tenant_response.dart' show CreateTenantResponse;
 import 'models/paged_result_of_tenant_response.dart'
@@ -178,7 +180,7 @@ abstract class PlatformTenantsClient {
 
   /// Renombra, suspende o reactiva una central
   ///
-  /// Solo PlatformAdmin. Suspender bloquea el ingreso de sus usuarios y choferes y cierra todas sus sesiones.
+  /// Solo PlatformAdmin. Suspender bloquea el ingreso de sus usuarios y choferes y cierra todas sus sesiones. Exige la version que devolvió el GET; si otro usuario modificó la central antes, 409 concurrency-conflict.
   @PUT('/platform/tenants/{id}')
   @Headers({'Content-Type': 'application/json'})
   Future<TenantResponse> updateTenant({
@@ -227,6 +229,44 @@ abstract class PlatformTenantsClient {
     Options? options,
     @Path('id') required String id,
     @Body() required TenantAdminRequest body,
+  });
+  Future<TemporaryPasswordResponse> _resetTenantAdminAccessWithOptions({
+    Map<String, Object?> extra = const {},
+    CancelToken? cancelToken,
+    Options? options,
+    required String tenantId,
+    required String userId,
+  }) async {
+    final _options = (options ?? Options()).copyWith(
+      method: "POST",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      headers: {...?options?.headers, 'Accept': "application/json"},
+    );
+    final response = await _transport.request<dynamic>(
+      "/platform/tenants/" +
+          tenantId.toString() +
+          "/admins/" +
+          userId.toString() +
+          "/reset-access",
+      options: _options,
+      cancelToken: cancelToken,
+    );
+    return TemporaryPasswordResponse.fromJson(
+      response.data as Map<String, Object?>,
+    );
+  }
+
+  /// Restablece el acceso de un administrador de una central
+  ///
+  /// Solo PlatformAdmin. Genera una contraseña temporal nueva (se muestra una sola vez), borra la verificación en dos pasos y los códigos de recuperación y cierra las sesiones del administrador. Responde 404 si el usuario no es TenantAdmin de esa central.
+  @POST('/platform/tenants/{tenantId}/admins/{userId}/reset-access')
+  Future<TemporaryPasswordResponse> resetTenantAdminAccess({
+    @Extras() Map<String, Object?> extra = const {},
+    @CancelRequest() CancelToken? cancelToken,
+    Options? options,
+    @Path('tenantId') required String tenantId,
+    @Path('userId') required String userId,
   });
 }
 
@@ -352,6 +392,31 @@ class _PlatformTenantsClientWithOptions extends _PlatformTenantsClient {
             options: options,
             id: id,
             body: body,
+          );
+  }
+
+  @override
+  Future<TemporaryPasswordResponse> resetTenantAdminAccess({
+    Map<String, Object?> extra = const {},
+    CancelToken? cancelToken,
+    Options? options,
+    required String tenantId,
+    required String userId,
+  }) {
+    return options == null
+        ? super.resetTenantAdminAccess(
+            extra: extra,
+            cancelToken: cancelToken,
+            options: options,
+            tenantId: tenantId,
+            userId: userId,
+          )
+        : _resetTenantAdminAccessWithOptions(
+            extra: extra,
+            cancelToken: cancelToken,
+            options: options,
+            tenantId: tenantId,
+            userId: userId,
           );
   }
 }

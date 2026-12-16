@@ -16,6 +16,7 @@ import { SessionStore } from '../core/auth/session.store';
 import { API_BASE_URL } from '../core/config/api-base-url';
 import { LineSelectionStore } from '../core/lines/line-selection.store';
 import { MAP_ADAPTER_FACTORY } from '../shared/map/map-adapter';
+import { SEARCH_DEBOUNCE_MS } from '../shared/ui/debounced';
 import { FakeMapAdapter } from './fake-map-adapter';
 
 export const TEST_API = 'http://api.test';
@@ -34,6 +35,14 @@ export const LINE_210 = {
   active: true,
 } as LineResponse;
 
+export const TENANT = { id: 't1', name: 'Central de prueba', slug: 'central-prueba' };
+
+export const SESSION_USER = {
+  id: 'u1',
+  email: 'admin@central.bo',
+  fullName: 'Ana Rojas',
+};
+
 export function providePanelTesting(
   role: UserRole = 'TenantAdmin',
   selectedLine: LineResponse | null = LINE_105,
@@ -45,7 +54,16 @@ export function providePanelTesting(
     provideHttpClientTesting(),
     provideApiClient(),
     { provide: API_BASE_URL, useValue: TEST_API },
-    { provide: SessionStore, useValue: { role: signal(role) } },
+    {
+      provide: SessionStore,
+      useValue: {
+        role: signal(role),
+        user: signal({ ...SESSION_USER, role, tenant: role === 'PlatformAdmin' ? null : TENANT }),
+        tenant: signal(role === 'PlatformAdmin' ? null : TENANT),
+        isTenantStaff: signal(role !== 'PlatformAdmin'),
+        reloadProfile: () => Promise.resolve(),
+      },
+    },
     { provide: MAP_ADAPTER_FACTORY, useValue: () => Promise.resolve(adapter) },
     {
       provide: LineSelectionStore,
@@ -66,6 +84,12 @@ export async function settle(rounds = 4): Promise<void> {
     await Promise.resolve();
     TestBed.tick();
   }
+}
+
+export async function afterSearchDebounce(): Promise<void> {
+  TestBed.tick();
+  await new Promise((resolve) => setTimeout(resolve, SEARCH_DEBOUNCE_MS + 50));
+  await settle();
 }
 
 export function bodyText(): string {

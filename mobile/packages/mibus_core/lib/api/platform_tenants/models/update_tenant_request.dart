@@ -15,6 +15,9 @@ class UpdateTenantRequest {
   const UpdateTenantRequest({
     required this.name,
     required this.status,
+
+    /// La version que devolvió el GET de la central.
+    required this.version,
     this.additionalProperties = const {},
   });
 
@@ -32,7 +35,16 @@ class UpdateTenantRequest {
   )
   final TenantStatus status;
 
-  static const _knownKeys = <String>{"name", "status"};
+  /// La version que devolvió el GET de la central.
+  @JsonKey(
+    required: true,
+    disallowNullValue: true,
+    fromJson: UpdateTenantRequest._read_version,
+    toJson: UpdateTenantRequest._write_version,
+  )
+  final int version;
+
+  static const _knownKeys = <String>{"name", "status", "version"};
 
   @JsonKey(
     readValue: UpdateTenantRequest._extras,
@@ -45,6 +57,10 @@ class UpdateTenantRequest {
       TenantStatus.fromJson(value);
 
   static Object? _write_status(TenantStatus value) => value.toJson();
+
+  static int _read_version(Object? value) => value as int;
+
+  static Object? _write_version(int value) => value;
 
   static Object? _extras(Map map, String _) => {
     for (final entry in map.entries)
