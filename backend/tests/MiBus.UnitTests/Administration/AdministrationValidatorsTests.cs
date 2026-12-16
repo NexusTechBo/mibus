@@ -122,7 +122,25 @@ public sealed class AdministrationValidatorsTests
 
     [Fact]
     public void UpdateTenant_RejectsUnknownStatus() =>
-        Assert.False(new UpdateTenantRequestValidator().Validate(new UpdateTenantRequest("Central", (TenantStatus)9)).IsValid);
+        Assert.False(new UpdateTenantRequestValidator().Validate(new UpdateTenantRequest("Central", (TenantStatus)9, 1)).IsValid);
+
+    [Fact]
+    public void UpdateRequests_WithoutVersion_AreRejectedOnVersion()
+    {
+        var line = new UpdateLineRequestValidator().Validate(new UpdateLineRequest("7A", "Línea 7A", "#0E6B55", true, 0));
+        var user = new UpdateUserRequestValidator().Validate(new UpdateUserRequest("Ana", UserRole.TenantOperator, UserStatus.Active, 0));
+        var tenant = new UpdateTenantRequestValidator().Validate(new UpdateTenantRequest("Central", TenantStatus.Active, 0));
+
+        Assert.All([line, user, tenant], result => Assert.Equal(["Version"], result.Errors.Select(error => error.PropertyName)));
+    }
+
+    [Fact]
+    public void UpdateRequests_WithVersion_AreValid()
+    {
+        Assert.True(new UpdateLineRequestValidator().Validate(new UpdateLineRequest("7A", "Línea 7A", "#0E6B55", true, 42)).IsValid);
+        Assert.True(new UpdateUserRequestValidator().Validate(new UpdateUserRequest("Ana", UserRole.TenantOperator, UserStatus.Active, 42)).IsValid);
+        Assert.True(new UpdateTenantRequestValidator().Validate(new UpdateTenantRequest("Central", TenantStatus.Active, 42)).IsValid);
+    }
 
     [Theory]
     [InlineData(null, null, 1, PageRequest.DefaultPageSize)]

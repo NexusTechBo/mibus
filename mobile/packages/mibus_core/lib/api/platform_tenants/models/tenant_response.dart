@@ -19,6 +19,9 @@ class TenantResponse {
     required this.status,
     required this.createdAt,
     required this.updatedAt,
+
+    /// Versión del registro (xmin de Postgres). Se envía tal cual al actualizar; si otro usuario lo modificó antes, la actualización responde 409 concurrency-conflict.
+    required this.version,
     this.additionalProperties = const {},
   });
 
@@ -58,6 +61,15 @@ class TenantResponse {
   )
   final DateTime updatedAt;
 
+  /// Versión del registro (xmin de Postgres). Se envía tal cual al actualizar; si otro usuario lo modificó antes, la actualización responde 409 concurrency-conflict.
+  @JsonKey(
+    required: true,
+    disallowNullValue: true,
+    fromJson: TenantResponse._read_version,
+    toJson: TenantResponse._write_version,
+  )
+  final int version;
+
   static const _knownKeys = <String>{
     "id",
     "name",
@@ -65,6 +77,7 @@ class TenantResponse {
     "status",
     "createdAt",
     "updatedAt",
+    "version",
   };
 
   @JsonKey(
@@ -90,6 +103,10 @@ class TenantResponse {
 
   static Object? _write_updatedAt(DateTime value) =>
       value.toUtc().toIso8601String();
+
+  static int _read_version(Object? value) => value as int;
+
+  static Object? _write_version(int value) => value;
 
   static Object? _extras(Map map, String _) => {
     for (final entry in map.entries)

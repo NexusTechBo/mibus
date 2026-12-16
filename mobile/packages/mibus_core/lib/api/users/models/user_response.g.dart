@@ -20,6 +20,7 @@ UserResponse _$UserResponseFromJson(Map<String, dynamic> json) {
       'lastLoginAt',
       'createdAt',
       'updatedAt',
+      'version',
     ],
     disallowNullValues: const [
       'id',
@@ -31,6 +32,7 @@ UserResponse _$UserResponseFromJson(Map<String, dynamic> json) {
       'mustChangePassword',
       'createdAt',
       'updatedAt',
+      'version',
     ],
   );
   return UserResponse(
@@ -44,6 +46,7 @@ UserResponse _$UserResponseFromJson(Map<String, dynamic> json) {
     lastLoginAt: UserResponse._read_lastLoginAt(json['lastLoginAt']),
     createdAt: UserResponse._read_createdAt(json['createdAt']),
     updatedAt: UserResponse._read_updatedAt(json['updatedAt']),
+    version: UserResponse._read_version(json['version']),
     additionalProperties:
         UserResponse._extras(json, 'additionalProperties') == null
         ? const {}
@@ -65,4 +68,5 @@ Map<String, dynamic> _$UserResponseToJson(UserResponse instance) =>
       'lastLoginAt': UserResponse._write_lastLoginAt(instance.lastLoginAt),
       'createdAt': ?UserResponse._write_createdAt(instance.createdAt),
       'updatedAt': ?UserResponse._write_updatedAt(instance.updatedAt),
+      'version': ?UserResponse._write_version(instance.version),
     };

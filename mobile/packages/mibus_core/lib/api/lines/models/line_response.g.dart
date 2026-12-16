@@ -17,6 +17,7 @@ LineResponse _$LineResponseFromJson(Map<String, dynamic> json) {
       'active',
       'createdAt',
       'updatedAt',
+      'version',
     ],
     disallowNullValues: const [
       'id',
@@ -26,6 +27,7 @@ LineResponse _$LineResponseFromJson(Map<String, dynamic> json) {
       'active',
       'createdAt',
       'updatedAt',
+      'version',
     ],
   );
   return LineResponse(
@@ -36,6 +38,7 @@ LineResponse _$LineResponseFromJson(Map<String, dynamic> json) {
     active: json['active'] as bool,
     createdAt: LineResponse._read_createdAt(json['createdAt']),
     updatedAt: LineResponse._read_updatedAt(json['updatedAt']),
+    version: LineResponse._read_version(json['version']),
     additionalProperties:
         LineResponse._extras(json, 'additionalProperties') == null
         ? const {}
@@ -54,4 +57,5 @@ Map<String, dynamic> _$LineResponseToJson(LineResponse instance) =>
       'active': instance.active,
       'createdAt': ?LineResponse._write_createdAt(instance.createdAt),
       'updatedAt': ?LineResponse._write_updatedAt(instance.updatedAt),
+      'version': ?LineResponse._write_version(instance.version),
     };

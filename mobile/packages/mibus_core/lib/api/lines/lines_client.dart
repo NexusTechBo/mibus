@@ -174,7 +174,7 @@ abstract class LinesClient {
 
   /// Actualiza una línea
   ///
-  /// Solo TenantAdmin. Las líneas no se borran: se desactivan con active = false.
+  /// Solo TenantAdmin. Las líneas no se borran: se desactivan con active = false (409 line-has-active-shifts si tiene turnos activos). Exige la version que devolvió el GET; si otro usuario modificó la línea antes, 409 concurrency-conflict.
   @PUT('/admin/lines/{id}')
   @Headers({'Content-Type': 'application/json'})
   Future<LineResponse> updateLine({

@@ -15,6 +15,9 @@ class UpdateLineRequest {
     required this.name,
     required this.color,
     required this.active,
+
+    /// La version que devolvió el GET de la línea.
+    required this.version,
     this.additionalProperties = const {},
   });
 
@@ -33,7 +36,22 @@ class UpdateLineRequest {
   @JsonKey(required: true, disallowNullValue: true)
   final bool active;
 
-  static const _knownKeys = <String>{"code", "name", "color", "active"};
+  /// La version que devolvió el GET de la línea.
+  @JsonKey(
+    required: true,
+    disallowNullValue: true,
+    fromJson: UpdateLineRequest._read_version,
+    toJson: UpdateLineRequest._write_version,
+  )
+  final int version;
+
+  static const _knownKeys = <String>{
+    "code",
+    "name",
+    "color",
+    "active",
+    "version",
+  };
 
   @JsonKey(
     readValue: UpdateLineRequest._extras,
@@ -41,6 +59,10 @@ class UpdateLineRequest {
     includeToJson: false,
   )
   final Map<String, Object?> additionalProperties;
+
+  static int _read_version(Object? value) => value as int;
+
+  static Object? _write_version(int value) => value;
 
   static Object? _extras(Map map, String _) => {
     for (final entry in map.entries)

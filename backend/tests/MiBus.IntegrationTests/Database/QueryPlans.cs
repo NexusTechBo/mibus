@@ -12,7 +12,11 @@ internal static partial class QueryPlans
 
     public static readonly Guid BallastTenantId = Guid.Parse("00000000-0000-0000-00ba-000000000001");
 
+    public static readonly Guid UserBallastTenantId = Guid.Parse("00000000-0000-0000-00ba-000000000002");
+
     private const int BallastLines = 300;
+
+    private const int BallastUsers = 2000;
 
     private static readonly SemaphoreSlim BallastLock = new(1, 1);
 
@@ -22,6 +26,35 @@ internal static partial class QueryPlans
     {
         await database.EnsureRouteBallastAsync(cancellationToken);
         await database.AnalyzeAsync(cancellationToken, RouteTables);
+    }
+
+    public static async Task PrepareUserPlansAsync(this PostgresFixture database, CancellationToken cancellationToken)
+    {
+        await BallastLock.WaitAsync(cancellationToken);
+        try
+        {
+            await using var seed = database.Admin.CreateCommand($"""
+                INSERT INTO tenants (id, name, slug, status, created_at, updated_at)
+                VALUES (@tenant, 'Central de lastre de usuarios', 'central-lastre-usuarios', 'Suspended', now(), now())
+                ON CONFLICT (id) DO NOTHING;
+                INSERT INTO users (id, tenant_id, email, full_name, password_hash, must_change_password, role, status,
+                    failed_login_count, security_stamp, created_at, updated_at)
+                SELECT gen_random_uuid(), @tenant, 'lastre' || g || '@lastre-usuarios.bo', 'Lastre ' || g, 'x', false,
+                    CASE WHEN g % 10 = 0 THEN 'TenantAdmin' ELSE 'TenantOperator' END,
+                    CASE WHEN g % 3 = 0 THEN 'Disabled' ELSE 'Active' END, 0, 'lastre', now(), now()
+                FROM generate_series(1, {BallastUsers}) AS g
+                ON CONFLICT DO NOTHING;
+                """);
+            seed.Parameters.AddWithValue("tenant", UserBallastTenantId);
+            seed.CommandTimeout = 120;
+            await seed.ExecuteNonQueryAsync(cancellationToken);
+        }
+        finally
+        {
+            BallastLock.Release();
+        }
+
+        await database.AnalyzeAsync(cancellationToken, "tenants", "users");
     }
 
     public static async Task AnalyzeAsync(this PostgresFixture database, CancellationToken cancellationToken, params string[] tables)

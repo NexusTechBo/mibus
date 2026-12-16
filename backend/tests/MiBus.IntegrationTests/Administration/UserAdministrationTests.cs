@@ -63,9 +63,9 @@ public sealed class UserAdministrationTests(PostgresFixture database)
         var admin = await api.SignInAsAsync(client, tenant.Id, "TenantAdmin", _ct);
         await api.CreateUserAsync(tenant.Id, _ct, "TenantAdmin");
 
-        using var demote = await client.PutAsAsync($"/admin/users/{admin.User.Id}", admin, _ct, new { fullName = "Yo", role = "TenantOperator", status = "Active" });
-        using var disable = await client.PutAsAsync($"/admin/users/{admin.User.Id}", admin, _ct, new { fullName = "Yo", role = "TenantAdmin", status = "Disabled" });
-        using var rename = await client.PutAsAsync($"/admin/users/{admin.User.Id}", admin, _ct, new { fullName = "Yo Misma", role = "TenantAdmin", status = "Active" });
+        using var demote = await client.PutLatestAsAsync($"/admin/users/{admin.User.Id}", admin, _ct, new { fullName = "Yo", role = "TenantOperator", status = "Active" });
+        using var disable = await client.PutLatestAsAsync($"/admin/users/{admin.User.Id}", admin, _ct, new { fullName = "Yo", role = "TenantAdmin", status = "Disabled" });
+        using var rename = await client.PutLatestAsAsync($"/admin/users/{admin.User.Id}", admin, _ct, new { fullName = "Yo Misma", role = "TenantAdmin", status = "Active" });
 
         Assert.Equal(TenantUserService.SelfChangeMessage, (await demote.ExpectProblemAsync(HttpStatusCode.Conflict, _ct)).GetProperty("detail").GetString());
         Assert.Equal(HttpStatusCode.Conflict, disable.StatusCode);
@@ -82,8 +82,8 @@ public sealed class UserAdministrationTests(PostgresFixture database)
         var other = await api.CreateUserAsync(tenant.Id, _ct, "TenantAdmin");
         await database.ExecuteAsync("UPDATE users SET status = 'Disabled' WHERE id = @id", actor.User.Id, _ct);
 
-        using var demote = await client.PutAsAsync($"/admin/users/{other.Id}", actor, _ct, new { fullName = "Otra", role = "TenantOperator", status = "Active" });
-        using var disable = await client.PutAsAsync($"/admin/users/{other.Id}", actor, _ct, new { fullName = "Otra", role = "TenantAdmin", status = "Disabled" });
+        using var demote = await client.PutLatestAsAsync($"/admin/users/{other.Id}", actor, _ct, new { fullName = "Otra", role = "TenantOperator", status = "Active" });
+        using var disable = await client.PutLatestAsAsync($"/admin/users/{other.Id}", actor, _ct, new { fullName = "Otra", role = "TenantAdmin", status = "Disabled" });
 
         Assert.Equal(TenantUserService.LastAdminMessage, (await demote.ExpectProblemAsync(HttpStatusCode.Conflict, _ct)).GetProperty("detail").GetString());
         Assert.Equal(TenantUserService.LastAdminMessage, (await disable.ExpectProblemAsync(HttpStatusCode.Conflict, _ct)).GetProperty("detail").GetString());
@@ -99,11 +99,11 @@ public sealed class UserAdministrationTests(PostgresFixture database)
         var admin = await api.SignInAsAsync(client, tenant.Id, "TenantAdmin", _ct);
         var target = await api.SignInAsAsync(client, tenant.Id, "TenantAdmin", _ct);
 
-        using var demote = await client.PutAsAsync($"/admin/users/{target.User.Id}", admin, _ct, new { fullName = "Ana", role = "TenantOperator", status = "Active" });
+        using var demote = await client.PutLatestAsAsync($"/admin/users/{target.User.Id}", admin, _ct, new { fullName = "Ana", role = "TenantOperator", status = "Active" });
         using var refreshAfterDemote = await client.PostJsonAsync("/auth/refresh", null, _ct, target.Cookies);
-        using var disable = await client.PutAsAsync($"/admin/users/{target.User.Id}", admin, _ct, new { fullName = "Ana", role = "TenantOperator", status = "Disabled" });
+        using var disable = await client.PutLatestAsAsync($"/admin/users/{target.User.Id}", admin, _ct, new { fullName = "Ana", role = "TenantOperator", status = "Disabled" });
         var loginWhileDisabled = await client.PanelLoginStatusAsync(target.User.Email, target.User.Password, _ct);
-        using var enable = await client.PutAsAsync($"/admin/users/{target.User.Id}", admin, _ct, new { fullName = "Ana", role = "TenantOperator", status = "Active" });
+        using var enable = await client.PutLatestAsAsync($"/admin/users/{target.User.Id}", admin, _ct, new { fullName = "Ana", role = "TenantOperator", status = "Active" });
 
         Assert.Equal(UserRole.TenantOperator, (await demote.ExpectAsync<UserResponse>(HttpStatusCode.OK, _ct)).Role);
         Assert.Equal(HttpStatusCode.Unauthorized, refreshAfterDemote.StatusCode);

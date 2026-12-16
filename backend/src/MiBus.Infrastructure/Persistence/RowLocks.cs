@@ -1,4 +1,5 @@
 using MiBus.Application.Persistence;
+using MiBus.Domain.Identity;
 using Microsoft.EntityFrameworkCore;
 
 namespace MiBus.Infrastructure.Persistence;
@@ -22,6 +23,17 @@ internal sealed class RowLocks(MiBusDbContext db) : IRowLocks
 
     public Task LockLineAsync(Guid lineId, CancellationToken cancellationToken) =>
         Run(() => db.Database.ExecuteSqlAsync($"SELECT 1 FROM lines WHERE id = {lineId} FOR UPDATE", cancellationToken));
+
+    public Task LockUserWithActiveTenantAdminsAsync(Guid tenantId, Guid userId, CancellationToken cancellationToken) =>
+        Run(() => db.Database.ExecuteSqlAsync(UserWithActiveTenantAdminsQuery(tenantId, userId), cancellationToken));
+
+    internal static FormattableString UserWithActiveTenantAdminsQuery(Guid tenantId, Guid userId) => $"""
+        SELECT 1 FROM users
+        WHERE tenant_id = {tenantId}
+          AND (id = {userId} OR (role = {nameof(UserRole.TenantAdmin)} AND status = {nameof(UserStatus.Active)}))
+        ORDER BY id
+        FOR NO KEY UPDATE
+        """;
 
     private Task Run(Func<Task<int>> command) =>
         db.Database.CurrentTransaction is null

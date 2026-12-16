@@ -175,7 +175,7 @@ abstract class UsersClient {
 
   /// Actualiza el nombre, el rol o el estado de un usuario
   ///
-  /// Solo TenantAdmin. Responde 409 si deja a la central sin un TenantAdmin activo o si el usuario intenta cambiar su propio rol o deshabilitarse. Cambiar el rol o deshabilitar cierra las sesiones del usuario.
+  /// Solo TenantAdmin. Responde 409 si deja a la central sin un TenantAdmin activo o si el usuario intenta cambiar su propio rol o deshabilitarse. Cambiar el rol o deshabilitar cierra las sesiones del usuario. Exige la version que devolvió el GET; si el usuario cambió antes (también por un ingreso suyo), 409 concurrency-conflict.
   @PUT('/admin/users/{id}')
   @Headers({'Content-Type': 'application/json'})
   Future<UserResponse> updateUser({

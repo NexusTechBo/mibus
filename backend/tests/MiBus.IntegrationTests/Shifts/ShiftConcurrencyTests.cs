@@ -223,8 +223,8 @@ public sealed class ShiftConcurrencyTests(PostgresFixture database)
             capacity = bus.Capacity,
             status = "Active",
         });
-        using var deactivated = await client.PutAsAsync($"/admin/lines/{driving.Fleet.LineId}", admin, _ct, new { code, name, color, active = false });
-        using var renamed = await client.PutAsAsync($"/admin/lines/{driving.Fleet.LineId}", admin, _ct, new { code, name = name + " B", color, active = true });
+        using var deactivated = await client.PutLatestAsAsync($"/admin/lines/{driving.Fleet.LineId}", admin, _ct, new { code, name, color, active = false });
+        using var renamed = await client.PutLatestAsAsync($"/admin/lines/{driving.Fleet.LineId}", admin, _ct, new { code, name = name + " B", color, active = true });
 
         var busProblem = await moved.ExpectProblemAsync(HttpStatusCode.Conflict, _ct);
         Assert.Equal("bus-in-shift", busProblem.GetProperty("type").GetString());

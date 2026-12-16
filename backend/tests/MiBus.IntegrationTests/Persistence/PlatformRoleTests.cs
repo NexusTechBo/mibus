@@ -110,4 +110,69 @@ public sealed class PlatformRoleTests(PostgresFixture database)
         Assert.Equal(2, drivers);
         Assert.Equal(2, tenants);
     }
+
+    [Fact]
+    public async Task PlatformRowLocks_LockATenantForUpdate()
+    {
+        var a = await database.SeedTenantAsync(_ct);
+        await using var services = database.CreateServices();
+        await using var scope = services.CreateAsyncScope();
+        var platform = scope.ServiceProvider.GetRequiredService<IPlatformDbContext>();
+        var rowLocks = scope.ServiceProvider.GetRequiredService<IPlatformRowLocks>();
+        await using var transaction = await platform.Database.BeginTransactionAsync(_ct);
+
+        await rowLocks.LockTenantAsync(a.TenantId, _ct);
+
+        await using var other = await database.OpenPlatformConnectionAsync(_ct);
+        await using var command = new NpgsqlCommand("SELECT 1 FROM tenants WHERE id = @id FOR UPDATE NOWAIT", other);
+        command.Parameters.AddWithValue("id", a.TenantId);
+        var error = await Assert.ThrowsAsync<PostgresException>(() => command.ExecuteScalarAsync(_ct));
+        Assert.Equal(PostgresErrorCodes.LockNotAvailable, error.SqlState);
+        await transaction.RollbackAsync(_ct);
+    }
+
+    [Fact]
+    public async Task PlatformRowLocks_LockTheUsersOfATenantForUpdate()
+    {
+        var a = await database.SeedTenantAsync(_ct);
+        var b = await database.SeedTenantAsync(_ct);
+        await using var services = database.CreateServices();
+        await using var scope = services.CreateAsyncScope();
+        var platform = scope.ServiceProvider.GetRequiredService<IPlatformDbContext>();
+        var rowLocks = scope.ServiceProvider.GetRequiredService<IPlatformRowLocks>();
+        await using var transaction = await platform.Database.BeginTransactionAsync(_ct);
+
+        await rowLocks.LockTenantUsersAsync(a.TenantId, _ct);
+
+        Assert.True(await IsUserLockedAsync(a.UserId));
+        Assert.False(await IsUserLockedAsync(b.UserId));
+        await transaction.RollbackAsync(_ct);
+    }
+
+    [Fact]
+    public async Task PlatformRowLocks_OutsideATransaction_Throw()
+    {
+        var a = await database.SeedTenantAsync(_ct);
+        await using var services = database.CreateServices();
+        await using var scope = services.CreateAsyncScope();
+        var rowLocks = scope.ServiceProvider.GetRequiredService<IPlatformRowLocks>();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => rowLocks.LockTenantAsync(a.TenantId, _ct));
+    }
+
+    private async Task<bool> IsUserLockedAsync(Guid userId)
+    {
+        await using var other = await database.OpenPlatformConnectionAsync(_ct);
+        await using var command = new NpgsqlCommand("SELECT 1 FROM users WHERE id = @id FOR UPDATE NOWAIT", other);
+        command.Parameters.AddWithValue("id", userId);
+        try
+        {
+            await command.ExecuteScalarAsync(_ct);
+            return false;
+        }
+        catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.LockNotAvailable)
+        {
+            return true;
+        }
+    }
 }

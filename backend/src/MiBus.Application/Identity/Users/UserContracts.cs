@@ -1,4 +1,6 @@
+using System.ComponentModel;
 using FluentValidation;
+using MiBus.Application.Persistence;
 using MiBus.Domain.Identity;
 
 namespace MiBus.Application.Identity.Users;
@@ -13,9 +15,10 @@ public sealed record UserResponse(
     bool MustChangePassword,
     DateTimeOffset? LastLoginAt,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt)
+    DateTimeOffset UpdatedAt,
+    [property: Description(ConcurrencyToken.Description)] uint Version)
 {
-    public static UserResponse From(User user) => new(
+    public static UserResponse From(User user, uint version) => new(
         user.Id,
         user.Email,
         user.FullName,
@@ -25,7 +28,8 @@ public sealed record UserResponse(
         user.MustChangePassword,
         user.LastLoginAt,
         user.CreatedAt,
-        user.UpdatedAt);
+        user.UpdatedAt,
+        version);
 }
 
 public sealed record CreateUserResponse(UserResponse User, string TemporaryPassword);
@@ -34,7 +38,11 @@ public sealed record TemporaryPasswordResponse(string TemporaryPassword);
 
 public sealed record CreateUserRequest(string Email, string FullName, UserRole Role);
 
-public sealed record UpdateUserRequest(string FullName, UserRole Role, UserStatus Status);
+public sealed record UpdateUserRequest(
+    string FullName,
+    UserRole Role,
+    UserStatus Status,
+    [property: Description("La version que devolvió el GET del usuario.")] uint Version);
 
 public sealed class CreateUserRequestValidator : AbstractValidator<CreateUserRequest>
 {
@@ -53,6 +61,7 @@ public sealed class UpdateUserRequestValidator : AbstractValidator<UpdateUserReq
         RuleFor(r => r.FullName).UserFullName();
         RuleFor(r => r.Role).TenantRole();
         RuleFor(r => r.Status).IsInEnum().WithMessage("El estado del usuario no es válido.");
+        RuleFor(r => r.Version).VersionRequired();
     }
 }
 

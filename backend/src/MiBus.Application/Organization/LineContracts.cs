@@ -1,4 +1,6 @@
+using System.ComponentModel;
 using FluentValidation;
+using MiBus.Application.Persistence;
 using MiBus.Domain.Tenancy;
 
 namespace MiBus.Application.Organization;
@@ -10,11 +12,17 @@ public sealed record LineResponse(
     string Color,
     bool Active,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    [property: Description(ConcurrencyToken.Description)] uint Version);
 
 public sealed record CreateLineRequest(string Code, string Name, string Color);
 
-public sealed record UpdateLineRequest(string Code, string Name, string Color, bool Active);
+public sealed record UpdateLineRequest(
+    string Code,
+    string Name,
+    string Color,
+    bool Active,
+    [property: Description("La version que devolvió el GET de la línea.")] uint Version);
 
 public sealed class CreateLineRequestValidator : AbstractValidator<CreateLineRequest>
 {
@@ -33,6 +41,7 @@ public sealed class UpdateLineRequestValidator : AbstractValidator<UpdateLineReq
         RuleFor(r => r.Code).LineCode();
         RuleFor(r => r.Name).LineName();
         RuleFor(r => r.Color).LineColor();
+        RuleFor(r => r.Version).VersionRequired();
     }
 }
 

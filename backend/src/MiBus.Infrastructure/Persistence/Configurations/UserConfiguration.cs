@@ -18,6 +18,7 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
             t.HasCheckConstraint("ck_users_failed_login_count", "failed_login_count >= 0");
         });
         builder.HasKey(u => u.Id);
+        builder.HasReadOnlyVersion();
         builder.Property(u => u.Id).ValueGeneratedNever();
         builder.Property(u => u.Email).HasMaxLength(EmailAddress.MaxLength);
         builder.Property(u => u.FullName).HasMaxLength(User.FullNameMaxLength);

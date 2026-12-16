@@ -3,6 +3,7 @@ using MiBus.Api.Auth;
 using MiBus.Application.Common;
 using MiBus.Application.Identity.Users;
 using MiBus.Application.Platform;
+using MiBus.Application.Tenancy;
 using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace MiBus.Api.Identity;
@@ -40,7 +41,9 @@ internal static class UserEndpoints
             .WithSummary("Actualiza el nombre, el rol o el estado de un usuario")
             .WithDescription(
                 "Solo TenantAdmin. Responde 409 si deja a la central sin un TenantAdmin activo o si el usuario intenta " +
-                "cambiar su propio rol o deshabilitarse. Cambiar el rol o deshabilitar cierra las sesiones del usuario.")
+                "cambiar su propio rol o deshabilitarse. Cambiar el rol o deshabilitar cierra las sesiones del usuario. " +
+                "Exige la version que devolvió el GET; si el usuario cambió antes (también por un ingreso suyo), " +
+                "409 concurrency-conflict.")
             .WriteEndpoint<UpdateUserRequest>();
 
         group.MapPost("/{id:guid}/reset-access", ResetAccessAsync)
@@ -87,6 +90,13 @@ internal static class UserEndpoints
     private static async Task<Results<Ok<TemporaryPasswordResponse>, NotFound>> ResetAccessAsync(
         Guid id,
         TenantUserAccessService service,
-        CancellationToken cancellationToken) =>
-        await service.ResetAccessAsync(id, cancellationToken) is { } reset ? TypedResults.Ok(reset) : TypedResults.NotFound();
+        ITenantContext tenantContext,
+        CancellationToken cancellationToken)
+    {
+        var tenantId = tenantContext.TenantId
+            ?? throw new InvalidOperationException("Restablecer el acceso requiere una central resuelta.");
+        return await service.ResetAccessAsync(tenantId, id, null, cancellationToken) is { } reset
+            ? TypedResults.Ok(reset)
+            : TypedResults.NotFound();
+    }
 }

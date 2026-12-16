@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using MiBus.Application.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -25,4 +26,11 @@ internal static class EntityTypeBuilderExtensions
             .HasConversion<string>()
             .HasMaxLength(EnumMaxLength);
     }
+
+    public static PropertyBuilder<uint> HasReadOnlyVersion<TEntity>(this EntityTypeBuilder<TEntity> builder)
+        where TEntity : class =>
+        builder.Property<uint>(ConcurrencyToken.Property)
+            .HasColumnName("xmin")
+            .HasColumnType("xid")
+            .ValueGeneratedOnAddOrUpdate();
 }

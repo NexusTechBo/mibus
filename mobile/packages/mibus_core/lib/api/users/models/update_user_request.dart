@@ -17,6 +17,9 @@ class UpdateUserRequest {
     required this.fullName,
     required this.role,
     required this.status,
+
+    /// La version que devolvió el GET del usuario.
+    required this.version,
     this.additionalProperties = const {},
   });
 
@@ -42,7 +45,16 @@ class UpdateUserRequest {
   )
   final UserStatus status;
 
-  static const _knownKeys = <String>{"fullName", "role", "status"};
+  /// La version que devolvió el GET del usuario.
+  @JsonKey(
+    required: true,
+    disallowNullValue: true,
+    fromJson: UpdateUserRequest._read_version,
+    toJson: UpdateUserRequest._write_version,
+  )
+  final int version;
+
+  static const _knownKeys = <String>{"fullName", "role", "status", "version"};
 
   @JsonKey(
     readValue: UpdateUserRequest._extras,
@@ -58,6 +70,10 @@ class UpdateUserRequest {
   static UserStatus _read_status(Object? value) => UserStatus.fromJson(value);
 
   static Object? _write_status(UserStatus value) => value.toJson();
+
+  static int _read_version(Object? value) => value as int;
+
+  static Object? _write_version(int value) => value;
 
   static Object? _extras(Map map, String _) => {
     for (final entry in map.entries)

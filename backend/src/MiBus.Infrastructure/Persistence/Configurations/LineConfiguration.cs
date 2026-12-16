@@ -1,3 +1,4 @@
+using MiBus.Application.Persistence;
 using MiBus.Domain.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -10,6 +11,7 @@ internal sealed class LineConfiguration : IEntityTypeConfiguration<Line>
     {
         builder.ToTable("lines");
         builder.HasKey(l => l.Id);
+        builder.Property<uint>(ConcurrencyToken.Property).IsRowVersion();
         builder.Property(l => l.Id).ValueGeneratedNever();
         builder.Property(l => l.Code).HasMaxLength(Line.CodeMaxLength);
         builder.Property(l => l.Name).HasMaxLength(Line.NameMaxLength);

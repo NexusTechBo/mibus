@@ -9,12 +9,13 @@ part of 'update_tenant_request.dart';
 UpdateTenantRequest _$UpdateTenantRequestFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
-    requiredKeys: const ['name', 'status'],
-    disallowNullValues: const ['name', 'status'],
+    requiredKeys: const ['name', 'status', 'version'],
+    disallowNullValues: const ['name', 'status', 'version'],
   );
   return UpdateTenantRequest(
     name: json['name'] as String,
     status: UpdateTenantRequest._read_status(json['status']),
+    version: UpdateTenantRequest._read_version(json['version']),
     additionalProperties:
         UpdateTenantRequest._extras(json, 'additionalProperties') == null
         ? const {}
@@ -29,4 +30,5 @@ Map<String, dynamic> _$UpdateTenantRequestToJson(
 ) => <String, dynamic>{
   'name': instance.name,
   'status': ?UpdateTenantRequest._write_status(instance.status),
+  'version': ?UpdateTenantRequest._write_version(instance.version),
 };
