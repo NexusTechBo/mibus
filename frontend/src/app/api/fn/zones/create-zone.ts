@@ -7,11 +7,11 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { SaveZoneRequest } from '../../models/save-zone-request';
+import { CreateZoneRequest } from '../../models/create-zone-request';
 import { ZoneResponse } from '../../models/zone-response';
 
 export interface CreateZone$Params {
-      body: SaveZoneRequest
+      body: CreateZoneRequest
 }
 
 export function createZone(http: HttpClient, rootUrl: string, params: CreateZone$Params, context?: HttpContext): Observable<StrictHttpResponse<ZoneResponse>> {

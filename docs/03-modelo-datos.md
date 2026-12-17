@@ -22,7 +22,7 @@ CI, placa, número interno y categoría de licencia se guardan como texto libre 
 
 Los buses no se borran: pasan a `Retired` para conservar su historial. Un bus retirado libera su placa y su número interno (índices únicos parciales `WHERE status <> 'Retired'`), por ejemplo si el vehículo se vende a otra central.
 
-**Versión de fila (Hitos 7c y 7d):** `buses`, `drivers`, `owners` (7c) y `lines`, `users`, `tenants` (7d) y `fare_tables` (7e, como `rowVersion`) exponen la columna de sistema `xmin` de Postgres como `version` en la API, **sin columnas nuevas** (las migraciones `BusDriverOwnerVersions` y `LineUserTenantVersions` no generan DDL). En las tres primeras y en `lines` es token de concurrencia de EF Core (`IsRowVersion`); en `users` y `tenants` es de solo lectura (`ValueGeneratedOnAddOrUpdate`) y la comparación la hace el servicio tras `FOR UPDATE` (ver `02-arquitectura.md` → Concurrencia optimista).
+**Versión de fila (Hitos 7c a 7f):** `buses`, `drivers`, `owners` (7c), `lines`, `users`, `tenants` (7d), `fare_tables` (7e, como `rowVersion`) y `zones` (7f, como `version`) exponen la columna de sistema `xmin` de Postgres como `version` en la API (`rowVersion` solo donde `version` ya es el número de versión del recurso: `fare_tables` y, en el 7g, `routes`), **sin columnas nuevas** (las migraciones `BusDriverOwnerVersions`, `LineUserTenantVersions`, `FareTableRowVersion` y `ZoneVersion` no generan DDL). En las tres primeras, en `lines`, `fare_tables` y `zones` es token de concurrencia de EF Core (`IsRowVersion`); en `users` y `tenants` es de solo lectura (`ValueGeneratedOnAddOrUpdate`) y la comparación la hace el servicio tras `FOR UPDATE` (ver `02-arquitectura.md` → Concurrencia optimista).
 
 ## Rutas y zonas
 | Tabla | Columnas clave |

@@ -1,4 +1,6 @@
+import { DrawOptions } from '../shared/map/drawing';
 import { MapAdapter } from '../shared/map/map-adapter';
+import { FakeDrawController } from './fake-draw-controller';
 
 export class FakeMapAdapter implements MapAdapter {
   readonly sources = new Map<string, unknown>();
@@ -6,7 +8,12 @@ export class FakeMapAdapter implements MapAdapter {
   readonly layers: string[] = [];
   readonly clickHandlers = new Map<string, (properties: Record<string, unknown>) => void>();
   readonly fitted: unknown[] = [];
+  readonly drawings: FakeDrawController[] = [];
   destroyed = false;
+
+  get drawing(): FakeDrawController | undefined {
+    return this.drawings.at(-1);
+  }
 
   setSource(id: string, data: unknown): void {
     this.sources.set(id, data);
@@ -22,6 +29,11 @@ export class FakeMapAdapter implements MapAdapter {
     this.fitted.push(bounds);
   }
   resize(): void {}
+  startDrawing(options: DrawOptions): Promise<FakeDrawController> {
+    const controller = new FakeDrawController(options);
+    this.drawings.push(controller);
+    return Promise.resolve(controller);
+  }
   destroy(): void {
     this.destroyed = true;
   }

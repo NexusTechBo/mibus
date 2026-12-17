@@ -171,6 +171,10 @@ describe('FareTablePage', () => {
   it('avisa que primero hay que crear zonas', async () => {
     await render(fareTable({ rules: [] }), 'TenantAdmin', []);
     expect(bodyText()).toContain('Primero cree las zonas tarifarias en Rutas y zonas');
+    const zonesLink = [...document.querySelectorAll('a')].find(
+      (link) => link.textContent?.trim() === 'Rutas y zonas',
+    );
+    expect(zonesLink?.getAttribute('href')).toBe('/rutas/zonas');
     expect(bodyText()).toContain('Agregue zonas para crear los tramos.');
   });
 

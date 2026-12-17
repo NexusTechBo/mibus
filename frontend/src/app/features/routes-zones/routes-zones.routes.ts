@@ -1,15 +1,25 @@
 import { Routes } from '@angular/router';
-import { SectionPlaceholder } from '../../core/layout/section-placeholder';
+import { pendingChangesGuard } from '../../shared/forms/pending-changes.guard';
+import { RoutesZonesPage } from './routes-zones-page';
 
 export const routesZonesRoutes: Routes = [
   {
     path: '',
-    title: 'Rutas y zonas · MiBus',
-    component: SectionPlaceholder,
-    data: {
-      heading: 'Rutas y zonas',
-      description:
-        'Editor del recorrido de ida y vuelta, puntos de referencia, zonas tarifarias y versiones.',
-    },
+    component: RoutesZonesPage,
+    children: [
+      { path: '', pathMatch: 'full', redirectTo: 'recorridos' },
+      {
+        path: 'recorridos',
+        title: 'Recorridos · MiBus',
+        loadComponent: () =>
+          import('./route-editor-placeholder').then((m) => m.RouteEditorPlaceholder),
+      },
+      {
+        path: 'zonas',
+        title: 'Zonas tarifarias · MiBus',
+        canDeactivate: [pendingChangesGuard],
+        loadComponent: () => import('./zones/zones-page').then((m) => m.ZonesPage),
+      },
+    ],
   },
 ];

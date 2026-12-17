@@ -17,10 +17,11 @@ import 'package:retrofit/retrofit.dart'
         Headers,
         Path;
 
+import 'models/create_zone_request.dart' show CreateZoneRequest;
 import 'models/paged_result_of_zone_response.dart'
     as models
     show PagedResultOfZoneResponse;
-import 'models/save_zone_request.dart' show SaveZoneRequest;
+import 'models/update_zone_request.dart' show UpdateZoneRequest;
 import 'models/zone_response.dart' show ZoneResponse;
 import 'models/zone_status.dart' as models show ZoneStatus;
 
@@ -73,7 +74,7 @@ abstract class ZonesClient {
     Map<String, Object?> extra = const {},
     CancelToken? cancelToken,
     Options? options,
-    required SaveZoneRequest body,
+    required CreateZoneRequest body,
   }) async {
     final _options = (options ?? Options()).copyWith(
       method: "POST",
@@ -98,14 +99,14 @@ abstract class ZonesClient {
 
   /// Crea una zona tarifaria
   ///
-  /// Solo TenantAdmin. geometry es un GeoJSON Polygon sin huecos con posiciones [lng, lat] (3 a 2000 puntos) dentro del área de servicio, sin cruces y de 1 ha a 1000 km². Nombre único entre las zonas activas. 422 business-rule si se superpone más de 1000 m² con otra zona activa de la central.
+  /// Solo TenantAdmin. geometry es un GeoJSON Polygon sin huecos con posiciones [lng, lat] (3 a 2000 puntos) dentro del área de servicio, sin cruces y de 1 ha a 1000 km². Nombre único entre las zonas activas. 422 business-rule si se superpone más de 1000 m² con otra zona activa de la central. No pide version.
   @POST('/admin/zones')
   @Headers({'Content-Type': 'application/json'})
   Future<ZoneResponse> createZone({
     @Extras() Map<String, Object?> extra = const {},
     @CancelRequest() CancelToken? cancelToken,
     Options? options,
-    @Body() required SaveZoneRequest body,
+    @Body() required CreateZoneRequest body,
   });
   Future<ZoneResponse> _getZoneWithOptions({
     Map<String, Object?> extra = const {},
@@ -142,7 +143,7 @@ abstract class ZonesClient {
     CancelToken? cancelToken,
     Options? options,
     required String id,
-    required SaveZoneRequest body,
+    required UpdateZoneRequest body,
   }) async {
     final _options = (options ?? Options()).copyWith(
       method: "PUT",
@@ -167,7 +168,7 @@ abstract class ZonesClient {
 
   /// Cambia el nombre o el límite de una zona activa
   ///
-  /// Solo TenantAdmin. Mismas reglas que al crear. El cambio de límite aplica de inmediato a la sugerencia de tramo; las tarifas publicadas conservan el nombre que tenía la zona al publicarlas.
+  /// Solo TenantAdmin. Mismas reglas que al crear. El cambio de límite aplica de inmediato a la sugerencia de tramo; las tarifas publicadas conservan el nombre que tenía la zona al publicarlas. Exige la version que devolvió el GET; si otro usuario modificó la zona antes, 409 concurrency-conflict sin cambiar nada.
   @PUT('/admin/zones/{id}')
   @Headers({'Content-Type': 'application/json'})
   Future<ZoneResponse> updateZone({
@@ -175,7 +176,7 @@ abstract class ZonesClient {
     @CancelRequest() CancelToken? cancelToken,
     Options? options,
     @Path('id') required String id,
-    @Body() required SaveZoneRequest body,
+    @Body() required UpdateZoneRequest body,
   });
   Future<ZoneResponse> _archiveZoneWithOptions({
     Map<String, Object?> extra = const {},
@@ -199,7 +200,7 @@ abstract class ZonesClient {
 
   /// Archiva una zona
   ///
-  /// Solo TenantAdmin. Las zonas no se borran. 409 si la usa un borrador de tarifas o una tarifa vigente o programada.
+  /// Solo TenantAdmin. Las zonas no se borran. No pide version. 409 si la usa un borrador de tarifas o una tarifa vigente o programada.
   @POST('/admin/zones/{id}/archive')
   Future<ZoneResponse> archiveZone({
     @Extras() Map<String, Object?> extra = const {},
@@ -217,7 +218,7 @@ class _ZonesClientWithOptions extends _ZonesClient {
     Map<String, Object?> extra = const {},
     CancelToken? cancelToken,
     Options? options,
-    required SaveZoneRequest body,
+    required CreateZoneRequest body,
   }) {
     return options == null
         ? super.createZone(
@@ -262,7 +263,7 @@ class _ZonesClientWithOptions extends _ZonesClient {
     CancelToken? cancelToken,
     Options? options,
     required String id,
-    required SaveZoneRequest body,
+    required UpdateZoneRequest body,
   }) {
     return options == null
         ? super.updateZone(

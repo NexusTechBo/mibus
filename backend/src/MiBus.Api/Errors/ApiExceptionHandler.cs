@@ -92,8 +92,18 @@ internal sealed partial class ApiExceptionHandler(
         _ => null,
     };
 
-    private static ProblemDetails ZoneOverlap(PostgresException exception) =>
-        Problem(StatusCodes.Status422UnprocessableEntity, ApiProblems.BusinessRule, "Datos no aceptados", exception.MessageText);
+    public const string ZoneIdExtension = "zoneId";
+
+    private static ProblemDetails ZoneOverlap(PostgresException exception)
+    {
+        var problem = Problem(StatusCodes.Status422UnprocessableEntity, ApiProblems.BusinessRule, "Datos no aceptados", exception.MessageText);
+        if (Guid.TryParse(exception.Hint, CultureInfo.InvariantCulture, out var zoneId))
+        {
+            problem.Extensions[ZoneIdExtension] = zoneId.ToString();
+        }
+
+        return problem;
+    }
 
     private static ProblemDetails NotADraft(PostgresException exception) => Problem(
         StatusCodes.Status409Conflict,

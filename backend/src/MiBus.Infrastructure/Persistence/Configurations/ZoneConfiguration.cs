@@ -1,3 +1,4 @@
+using MiBus.Application.Persistence;
 using MiBus.Domain.Tenancy;
 using MiBus.Domain.Zones;
 using Microsoft.EntityFrameworkCore;
@@ -16,6 +17,7 @@ internal sealed class ZoneConfiguration : IEntityTypeConfiguration<Zone>
     {
         builder.ToTable(Table, t => t.HasCheckConstraint("ck_zones_geom_valid", "ST_IsValid(geom)"));
         builder.HasKey(z => z.Id);
+        builder.Property<uint>(ConcurrencyToken.Property).IsRowVersion();
         builder.Property(z => z.Id).ValueGeneratedNever();
         builder.Property(z => z.Name).HasMaxLength(Zone.NameMaxLength);
         builder.Property(z => z.Geometry).HasColumnName("geom").HasColumnType(PolygonColumnType);

@@ -393,6 +393,43 @@ internal static class RowLevelSecurityMigrationExtensions
             """);
     }
 
+    public static void ReplaceZoneOverlapFunction(this MigrationBuilder migrationBuilder, string sqlState, int maxOverlapM2, bool reportZoneId)
+    {
+        var hint = reportZoneId ? ", HINT = overlapping_id::text" : string.Empty;
+        migrationBuilder.Sql($$"""
+            CREATE OR REPLACE FUNCTION zones_prevent_overlap() RETURNS trigger
+            LANGUAGE plpgsql
+            AS $$
+            DECLARE
+                overlapping text;
+                overlapping_id uuid;
+            BEGIN
+                IF NEW.status <> 'Active' THEN
+                    RETURN NEW;
+                END IF;
+
+                PERFORM pg_advisory_xact_lock(hashtextextended('zones:' || NEW.tenant_id::text, 0));
+                SELECT z.name, z.id INTO overlapping, overlapping_id
+                FROM zones z
+                WHERE z.tenant_id = NEW.tenant_id
+                  AND z.status = 'Active'
+                  AND z.id <> NEW.id
+                  AND ST_Intersects(z.geom, NEW.geom)
+                  AND ST_Area(ST_Transform(ST_Intersection(z.geom, NEW.geom), 32719)) > {{maxOverlapM2}}
+                ORDER BY z.name, z.id
+                LIMIT 1;
+
+                IF overlapping IS NOT NULL THEN
+                    RAISE EXCEPTION 'La zona se superpone con la zona «%». Ajuste el límite para que no se crucen (se tolera hasta {{maxOverlapM2}} m² en el borde).', overlapping
+                        USING ERRCODE = '{{sqlState}}', TABLE = TG_TABLE_NAME{{hint}};
+                END IF;
+
+                RETURN NEW;
+            END
+            $$;
+            """);
+    }
+
     public static void DropZoneOverlapTrigger(this MigrationBuilder migrationBuilder) =>
         migrationBuilder.Sql("DROP FUNCTION IF EXISTS zones_prevent_overlap();");
 

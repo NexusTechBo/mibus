@@ -11,6 +11,7 @@ import mapStyles from '../../../../node_modules/maplibre-gl/dist/maplibre-gl.css
 import workerSource from '../../../../node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs' with {
   loader: 'text',
 };
+import { DrawController, DrawOptions } from './drawing';
 import { Bounds, FeatureCollection } from './geojson';
 import { MapAdapter, MapLayer, MapViewOptions } from './map-adapter';
 import { MAP_STYLE_URL, MAX_ZOOM, MIN_ZOOM } from './map-style';
@@ -67,6 +68,12 @@ class MapLibreAdapter implements MapAdapter {
 
   resize(): void {
     this.map.resize();
+  }
+
+  startDrawing(options: DrawOptions): Promise<DrawController> {
+    return import('./terra-draw-controller').then((module) =>
+      module.createTerraDrawController(this.map, options),
+    );
   }
 
   destroy(): void {

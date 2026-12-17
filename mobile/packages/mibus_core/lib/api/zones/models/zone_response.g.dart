@@ -17,6 +17,7 @@ ZoneResponse _$ZoneResponseFromJson(Map<String, dynamic> json) {
       'areaM2',
       'createdAt',
       'updatedAt',
+      'version',
     ],
     disallowNullValues: const [
       'id',
@@ -26,6 +27,7 @@ ZoneResponse _$ZoneResponseFromJson(Map<String, dynamic> json) {
       'areaM2',
       'createdAt',
       'updatedAt',
+      'version',
     ],
   );
   return ZoneResponse(
@@ -38,6 +40,7 @@ ZoneResponse _$ZoneResponseFromJson(Map<String, dynamic> json) {
     areaM2: ZoneResponse._read_areaM2(json['areaM2']),
     createdAt: ZoneResponse._read_createdAt(json['createdAt']),
     updatedAt: ZoneResponse._read_updatedAt(json['updatedAt']),
+    version: ZoneResponse._read_version(json['version']),
     additionalProperties:
         ZoneResponse._extras(json, 'additionalProperties') == null
         ? const {}
@@ -56,4 +59,5 @@ Map<String, dynamic> _$ZoneResponseToJson(ZoneResponse instance) =>
       'areaM2': ?ZoneResponse._write_areaM2(instance.areaM2),
       'createdAt': ?ZoneResponse._write_createdAt(instance.createdAt),
       'updatedAt': ?ZoneResponse._write_updatedAt(instance.updatedAt),
+      'version': ?ZoneResponse._write_version(instance.version),
     };

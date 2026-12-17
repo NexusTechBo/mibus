@@ -253,6 +253,10 @@ describe('FareOverview', () => {
   it('avisa al administrador si la central no tiene zonas', async () => {
     await render([], 'TenantAdmin', 0);
     expect(bodyText()).toContain('Primero cree las zonas tarifarias en Rutas y zonas');
+    const zonesLink = [...document.querySelectorAll('a')].find(
+      (link) => link.textContent?.trim() === 'Rutas y zonas',
+    );
+    expect(zonesLink?.getAttribute('href')).toBe('/rutas/zonas');
     expect(bodyText()).toContain('Aún no hay tarifas en la línea 105');
   });
 

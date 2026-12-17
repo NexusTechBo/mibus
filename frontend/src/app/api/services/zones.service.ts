@@ -70,7 +70,7 @@ export class ZonesService extends BaseService {
   /**
    * Crea una zona tarifaria.
    *
-   * Solo TenantAdmin. geometry es un GeoJSON Polygon sin huecos con posiciones [lng, lat] (3 a 2000 puntos) dentro del área de servicio, sin cruces y de 1 ha a 1000 km². Nombre único entre las zonas activas. 422 business-rule si se superpone más de 1000 m² con otra zona activa de la central.
+   * Solo TenantAdmin. geometry es un GeoJSON Polygon sin huecos con posiciones [lng, lat] (3 a 2000 puntos) dentro del área de servicio, sin cruces y de 1 ha a 1000 km². Nombre único entre las zonas activas. 422 business-rule si se superpone más de 1000 m² con otra zona activa de la central. No pide version.
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
    * To access only the response body, use `createZone()` instead.
@@ -85,7 +85,7 @@ export class ZonesService extends BaseService {
   /**
    * Crea una zona tarifaria.
    *
-   * Solo TenantAdmin. geometry es un GeoJSON Polygon sin huecos con posiciones [lng, lat] (3 a 2000 puntos) dentro del área de servicio, sin cruces y de 1 ha a 1000 km². Nombre único entre las zonas activas. 422 business-rule si se superpone más de 1000 m² con otra zona activa de la central.
+   * Solo TenantAdmin. geometry es un GeoJSON Polygon sin huecos con posiciones [lng, lat] (3 a 2000 puntos) dentro del área de servicio, sin cruces y de 1 ha a 1000 km². Nombre único entre las zonas activas. 422 business-rule si se superpone más de 1000 m² con otra zona activa de la central. No pide version.
    *
    * This method provides access only to the response body.
    * To access the full response (for headers, for example), `createZone$Response()` instead.
@@ -140,7 +140,7 @@ export class ZonesService extends BaseService {
   /**
    * Cambia el nombre o el límite de una zona activa.
    *
-   * Solo TenantAdmin. Mismas reglas que al crear. El cambio de límite aplica de inmediato a la sugerencia de tramo; las tarifas publicadas conservan el nombre que tenía la zona al publicarlas.
+   * Solo TenantAdmin. Mismas reglas que al crear. El cambio de límite aplica de inmediato a la sugerencia de tramo; las tarifas publicadas conservan el nombre que tenía la zona al publicarlas. Exige la version que devolvió el GET; si otro usuario modificó la zona antes, 409 concurrency-conflict sin cambiar nada.
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
    * To access only the response body, use `updateZone()` instead.
@@ -155,7 +155,7 @@ export class ZonesService extends BaseService {
   /**
    * Cambia el nombre o el límite de una zona activa.
    *
-   * Solo TenantAdmin. Mismas reglas que al crear. El cambio de límite aplica de inmediato a la sugerencia de tramo; las tarifas publicadas conservan el nombre que tenía la zona al publicarlas.
+   * Solo TenantAdmin. Mismas reglas que al crear. El cambio de límite aplica de inmediato a la sugerencia de tramo; las tarifas publicadas conservan el nombre que tenía la zona al publicarlas. Exige la version que devolvió el GET; si otro usuario modificó la zona antes, 409 concurrency-conflict sin cambiar nada.
    *
    * This method provides access only to the response body.
    * To access the full response (for headers, for example), `updateZone$Response()` instead.
@@ -175,7 +175,7 @@ export class ZonesService extends BaseService {
   /**
    * Archiva una zona.
    *
-   * Solo TenantAdmin. Las zonas no se borran. 409 si la usa un borrador de tarifas o una tarifa vigente o programada.
+   * Solo TenantAdmin. Las zonas no se borran. No pide version. 409 si la usa un borrador de tarifas o una tarifa vigente o programada.
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
    * To access only the response body, use `archiveZone()` instead.
@@ -190,7 +190,7 @@ export class ZonesService extends BaseService {
   /**
    * Archiva una zona.
    *
-   * Solo TenantAdmin. Las zonas no se borran. 409 si la usa un borrador de tarifas o una tarifa vigente o programada.
+   * Solo TenantAdmin. Las zonas no se borran. No pide version. 409 si la usa un borrador de tarifas o una tarifa vigente o programada.
    *
    * This method provides access only to the response body.
    * To access the full response (for headers, for example), `archiveZone$Response()` instead.

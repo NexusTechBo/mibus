@@ -50,8 +50,8 @@ export const SESSION_USER = {
 export function providePanelTesting(
   role: UserRole = 'TenantAdmin',
   selectedLine: LineResponse | null = LINE_105,
+  adapter: FakeMapAdapter = new FakeMapAdapter(),
 ): (Provider | EnvironmentProviders)[] {
-  const adapter = new FakeMapAdapter();
   return [
     provideRouter([]),
     provideHttpClient(),
@@ -287,6 +287,7 @@ export function zoneResponse(zone: { id: string; name: string }): ZoneResponse {
     geometry: { type: 'Polygon', coordinates: [] },
     createdAt: '2026-12-01T14:00:00Z',
     updatedAt: '2026-12-01T14:00:00Z',
+    version: 1,
   };
 }
 
