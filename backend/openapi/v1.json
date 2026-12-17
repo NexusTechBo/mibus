@@ -3977,13 +3977,13 @@
           "Zones"
         ],
         "summary": "Crea una zona tarifaria",
-        "description": "Solo TenantAdmin. geometry es un GeoJSON Polygon sin huecos con posiciones [lng, lat] (3 a 2000 puntos) dentro del área de servicio, sin cruces y de 1 ha a 1000 km². Nombre único entre las zonas activas. 422 business-rule si se superpone más de 1000 m² con otra zona activa de la central.",
+        "description": "Solo TenantAdmin. geometry es un GeoJSON Polygon sin huecos con posiciones [lng, lat] (3 a 2000 puntos) dentro del área de servicio, sin cruces y de 1 ha a 1000 km². Nombre único entre las zonas activas. 422 business-rule si se superpone más de 1000 m² con otra zona activa de la central. No pide version.",
         "operationId": "CreateZone",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SaveZoneRequest"
+                "$ref": "#/components/schemas/CreateZoneRequest"
               }
             }
           },
@@ -4133,7 +4133,7 @@
           "Zones"
         ],
         "summary": "Cambia el nombre o el límite de una zona activa",
-        "description": "Solo TenantAdmin. Mismas reglas que al crear. El cambio de límite aplica de inmediato a la sugerencia de tramo; las tarifas publicadas conservan el nombre que tenía la zona al publicarlas.",
+        "description": "Solo TenantAdmin. Mismas reglas que al crear. El cambio de límite aplica de inmediato a la sugerencia de tramo; las tarifas publicadas conservan el nombre que tenía la zona al publicarlas. Exige la version que devolvió el GET; si otro usuario modificó la zona antes, 409 concurrency-conflict sin cambiar nada.",
         "operationId": "UpdateZone",
         "parameters": [
           {
@@ -4150,7 +4150,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SaveZoneRequest"
+                "$ref": "#/components/schemas/UpdateZoneRequest"
               }
             }
           },
@@ -4239,7 +4239,7 @@
           "Zones"
         ],
         "summary": "Archiva una zona",
-        "description": "Solo TenantAdmin. Las zonas no se borran. 409 si la usa un borrador de tarifas o una tarifa vigente o programada.",
+        "description": "Solo TenantAdmin. Las zonas no se borran. No pide version. 409 si la usa un borrador de tarifas o una tarifa vigente o programada.",
         "operationId": "ArchiveZone",
         "parameters": [
           {
@@ -7013,6 +7013,21 @@
           },
           "temporaryPassword": {
             "type": "string"
+          }
+        }
+      },
+      "CreateZoneRequest": {
+        "required": [
+          "name",
+          "geometry"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "geometry": {
+            "$ref": "#/components/schemas/PolygonGeometry"
           }
         }
       },
@@ -9967,21 +9982,6 @@
           }
         }
       },
-      "SaveZoneRequest": {
-        "required": [
-          "name",
-          "geometry"
-        ],
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "geometry": {
-            "$ref": "#/components/schemas/PolygonGeometry"
-          }
-        }
-      },
       "ShiftBusResponse": {
         "required": [
           "id",
@@ -10748,6 +10748,27 @@
           }
         }
       },
+      "UpdateZoneRequest": {
+        "required": [
+          "name",
+          "geometry",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "geometry": {
+            "$ref": "#/components/schemas/PolygonGeometry"
+          },
+          "version": {
+            "type": "integer",
+            "description": "La version que devolvió el GET de la zona.",
+            "format": "uint32"
+          }
+        }
+      },
       "UserResponse": {
         "required": [
           "id",
@@ -10834,7 +10855,8 @@
           "geometry",
           "areaM2",
           "createdAt",
-          "updatedAt"
+          "updatedAt",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -10862,6 +10884,11 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "description": "Versión del registro (xmin de Postgres). Se envía tal cual al actualizar; si otro usuario lo modificó antes, la actualización responde 409 concurrency-conflict.",
+            "format": "uint32"
           }
         }
       },

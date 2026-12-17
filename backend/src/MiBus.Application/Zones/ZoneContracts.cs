@@ -1,10 +1,24 @@
+using System.ComponentModel;
 using FluentValidation;
 using MiBus.Application.Geography;
+using MiBus.Application.Persistence;
 using MiBus.Domain.Zones;
 
 namespace MiBus.Application.Zones;
 
-public sealed record SaveZoneRequest(string Name, PolygonGeometry Geometry);
+public interface IZoneFields
+{
+    string Name { get; }
+
+    PolygonGeometry Geometry { get; }
+}
+
+public sealed record CreateZoneRequest(string Name, PolygonGeometry Geometry) : IZoneFields;
+
+public sealed record UpdateZoneRequest(
+    string Name,
+    PolygonGeometry Geometry,
+    [property: Description("La version que devolvió el GET de la zona.")] uint Version) : IZoneFields;
 
 public sealed record ZoneResponse(
     Guid Id,
@@ -13,11 +27,13 @@ public sealed record ZoneResponse(
     PolygonGeometry Geometry,
     int AreaM2,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    [property: Description(ConcurrencyToken.Description)] uint Version);
 
-public sealed class SaveZoneRequestValidator : AbstractValidator<SaveZoneRequest>
+public abstract class ZoneFieldsValidator<T> : AbstractValidator<T>
+    where T : IZoneFields
 {
-    public SaveZoneRequestValidator()
+    protected ZoneFieldsValidator()
     {
         RuleFor(z => z.Name)
             .NotEmpty().WithMessage("Ingrese el nombre de la zona.")
@@ -29,5 +45,15 @@ public sealed class SaveZoneRequestValidator : AbstractValidator<SaveZoneRequest
             .WithMessage("La zona debe ser un solo polígono sin huecos (un anillo exterior).")
             .Must(geometry => geometry?.Coordinates is not [{ } ring] || ring.Count <= ZonePlanner.MaxVertices + 1)
             .WithMessage($"El límite de la zona puede tener como máximo {ZonePlanner.MaxVertices} puntos.");
+    }
+}
+
+public sealed class CreateZoneRequestValidator : ZoneFieldsValidator<CreateZoneRequest>;
+
+public sealed class UpdateZoneRequestValidator : ZoneFieldsValidator<UpdateZoneRequest>
+{
+    public UpdateZoneRequestValidator()
+    {
+        RuleFor(z => z.Version).VersionRequired();
     }
 }

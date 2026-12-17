@@ -26,7 +26,7 @@ class _ZonesClient extends ZonesClient {
     Map<String, Object?> extra = const {},
     CancelToken? cancelToken,
     Options? options,
-    required SaveZoneRequest body,
+    required CreateZoneRequest body,
   }) async {
     final _extra = <String, dynamic>{};
     _extra.addAll(extra);
@@ -108,7 +108,7 @@ class _ZonesClient extends ZonesClient {
     CancelToken? cancelToken,
     Options? options,
     required String id,
-    required SaveZoneRequest body,
+    required UpdateZoneRequest body,
   }) async {
     final _extra = <String, dynamic>{};
     _extra.addAll(extra);

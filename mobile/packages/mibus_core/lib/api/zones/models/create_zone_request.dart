@@ -4,15 +4,15 @@ import 'package:json_annotation/json_annotation.dart';
 
 import 'polygon_geometry.dart';
 
-part 'save_zone_request.g.dart';
+part 'create_zone_request.g.dart';
 
 @JsonSerializable(
   explicitToJson: true,
   includeIfNull: true,
   disallowUnrecognizedKeys: false,
 )
-class SaveZoneRequest {
-  const SaveZoneRequest({
+class CreateZoneRequest {
+  const CreateZoneRequest({
     required this.name,
 
     /// Geometría GeoJSON Polygon (RFC 7946) sin huecos: un solo anillo exterior cerrado (el primer y el último punto son iguales). Cada posición es [lng, lat] en WGS 84 (EPSG:4326).
@@ -20,8 +20,8 @@ class SaveZoneRequest {
     this.additionalProperties = const {},
   });
 
-  factory SaveZoneRequest.fromJson(Map<String, Object?> json) =>
-      _$SaveZoneRequestFromJson(json);
+  factory CreateZoneRequest.fromJson(Map<String, Object?> json) =>
+      _$CreateZoneRequestFromJson(json);
 
   @JsonKey(required: true, disallowNullValue: true)
   final String name;
@@ -33,8 +33,8 @@ class SaveZoneRequest {
   static const _knownKeys = <String>{"name", "geometry"};
 
   @JsonKey(
-    readValue: SaveZoneRequest._extras,
-    fromJson: SaveZoneRequest._readExtras,
+    readValue: CreateZoneRequest._extras,
+    fromJson: CreateZoneRequest._readExtras,
     includeToJson: false,
   )
   final Map<String, Object?> additionalProperties;
@@ -50,6 +50,6 @@ class SaveZoneRequest {
   Map<String, Object?> toJson() => {
     for (final entry in additionalProperties.entries)
       if (!_knownKeys.contains(entry.key)) entry.key: entry.value,
-    ..._$SaveZoneRequestToJson(this),
+    ..._$CreateZoneRequestToJson(this),
   };
 }

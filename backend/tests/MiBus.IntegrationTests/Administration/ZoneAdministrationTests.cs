@@ -39,8 +39,8 @@ public sealed class ZoneAdministrationTests(PostgresFixture database)
         Assert.Equal(5, Assert.Single(zone.Geometry.Coordinates).Count);
         await duplicate.ExpectDuplicateAsync("name", "Ya existe una zona activa con ese nombre.", _ct);
 
-        using var renamed = await client.PutAsAsync($"/admin/zones/{zone.Id}", admin, _ct, new { name = "Centro", geometry = FareTestData.PolygonBody(square) });
-        using var unchanged = await client.PutAsAsync($"/admin/zones/{zone.Id}", admin, _ct, new { name = "Centro", geometry = FareTestData.PolygonBody(square) });
+        using var renamed = await client.PutLatestAsAsync($"/admin/zones/{zone.Id}", admin, _ct, new { name = "Centro", geometry = FareTestData.PolygonBody(square) });
+        using var unchanged = await client.PutLatestAsAsync($"/admin/zones/{zone.Id}", admin, _ct, new { name = "Centro", geometry = FareTestData.PolygonBody(square) });
         Assert.Equal("Centro", (await renamed.ExpectAsync<ZoneResponse>(HttpStatusCode.OK, _ct)).Name);
         Assert.Equal(HttpStatusCode.OK, unchanged.StatusCode);
 
@@ -50,7 +50,7 @@ public sealed class ZoneAdministrationTests(PostgresFixture database)
 
         using var archived = await client.PostAsAsync($"/admin/zones/{zone.Id}/archive", admin, _ct);
         Assert.Equal(ZoneStatus.Archived, (await archived.ExpectAsync<ZoneResponse>(HttpStatusCode.OK, _ct)).Status);
-        using var editArchived = await client.PutAsAsync($"/admin/zones/{zone.Id}", admin, _ct, new { name = "Otra", geometry = FareTestData.PolygonBody(square) });
+        using var editArchived = await client.PutLatestAsAsync($"/admin/zones/{zone.Id}", admin, _ct, new { name = "Otra", geometry = FareTestData.PolygonBody(square) });
         using var archiveAgain = await client.PostAsAsync($"/admin/zones/{zone.Id}/archive", admin, _ct);
         Assert.Equal("conflict", (await editArchived.ExpectProblemAsync(HttpStatusCode.Conflict, _ct)).GetProperty("type").GetString());
         Assert.Equal(HttpStatusCode.Conflict, archiveAgain.StatusCode);
@@ -118,7 +118,7 @@ public sealed class ZoneAdministrationTests(PostgresFixture database)
             geometry = FareTestData.PolygonBody(FareTestData.Square(Longitude, Latitude, 1000, eastM: 1000)),
         });
         var neighbour = await touching.ExpectAsync<ZoneResponse>(HttpStatusCode.Created, _ct);
-        using var movedOnto = await client.PutAsAsync($"/admin/zones/{neighbour.Id}", admin, _ct, new
+        using var movedOnto = await client.PutLatestAsAsync($"/admin/zones/{neighbour.Id}", admin, _ct, new
         {
             name = "Quillacollo",
             geometry = FareTestData.PolygonBody(FareTestData.Square(Longitude, Latitude, 1000, eastM: 200)),
@@ -145,7 +145,7 @@ public sealed class ZoneAdministrationTests(PostgresFixture database)
         foreach (var (method, path, body) in new (HttpMethod, string, object?)[]
                  {
                      (HttpMethod.Get, $"/admin/zones/{zone.Id}", null),
-                     (HttpMethod.Put, $"/admin/zones/{zone.Id}", new { name = "Ajena", geometry }),
+                     (HttpMethod.Put, $"/admin/zones/{zone.Id}", new { name = "Ajena", geometry, version = zone.Version }),
                      (HttpMethod.Post, $"/admin/zones/{zone.Id}/archive", new { }),
                  })
         {

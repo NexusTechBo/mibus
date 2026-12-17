@@ -52,6 +52,23 @@ public sealed class ApiExceptionHandlerTests
             Assert.NotNull(problem);
             Assert.Equal((StatusCodes.Status422UnprocessableEntity, "business-rule"), (problem.Status, problem.Type));
             Assert.Equal("La zona se superpone con la zona «Cercado».", problem.Detail);
+            Assert.False(problem.Extensions.ContainsKey("zoneId"));
+        }
+    }
+
+    [Fact]
+    public void ZoneOverlap_CarriesTheIdOfTheOtherZone()
+    {
+        var zoneId = Guid.CreateVersion7();
+        var overlap = new PostgresException(
+            "La zona se superpone con la zona «Cercado » Norte».", "ERROR", "ERROR", DatabaseErrorCodes.ZoneOverlap, hint: zoneId.ToString(), tableName: "zones");
+
+        foreach (var exception in new Exception[] { new DbUpdateException("save", overlap), overlap })
+        {
+            var problem = ApiExceptionHandler.ToProblem(exception);
+
+            Assert.NotNull(problem);
+            Assert.Equal(zoneId.ToString(), problem.Extensions["zoneId"]);
         }
     }
 

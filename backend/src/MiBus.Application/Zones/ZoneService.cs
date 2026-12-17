@@ -35,21 +35,25 @@ public sealed class ZoneService(
             zones = zones.Where(z => z.Name.ToLower().Contains(term));
         }
 
-        var result = await zones
-            .OrderBy(z => z.Status)
-            .ThenBy(z => z.Name)
-            .ThenBy(z => z.Id)
+        var result = await WithVersion(zones
+                .OrderBy(z => z.Status)
+                .ThenBy(z => z.Name)
+                .ThenBy(z => z.Id))
             .ToPagedResultAsync(page, cancellationToken);
-        return new PagedResult<ZoneResponse>([.. result.Items.Select(ToResponse)], result.Total, result.Page, result.PageSize);
+        return new PagedResult<ZoneResponse>(
+            [.. result.Items.Select(z => ToResponse(z.Zone, z.Version))],
+            result.Total,
+            result.Page,
+            result.PageSize);
     }
 
     public async Task<ZoneResponse?> GetAsync(Guid id, CancellationToken cancellationToken)
     {
-        var zone = await db.Zones.AsNoTracking().SingleOrDefaultAsync(z => z.Id == id, cancellationToken);
-        return zone is null ? null : ToResponse(zone);
+        var loaded = await WithVersion(db.Zones.AsNoTracking().Where(z => z.Id == id)).SingleOrDefaultAsync(cancellationToken);
+        return loaded is null ? null : ToResponse(loaded.Zone, loaded.Version);
     }
 
-    public async Task<ZoneResponse> CreateAsync(SaveZoneRequest request, CancellationToken cancellationToken)
+    public async Task<ZoneResponse> CreateAsync(CreateZoneRequest request, CancellationToken cancellationToken)
     {
         var shape = planner.Plan(request.Geometry);
         var zone = Zone.Create(request.Name, shape.Geometry);
@@ -59,7 +63,7 @@ public sealed class ZoneService(
         return ToResponse(zone);
     }
 
-    public async Task<ZoneResponse?> UpdateAsync(Guid id, SaveZoneRequest request, CancellationToken cancellationToken)
+    public async Task<ZoneResponse?> UpdateAsync(Guid id, UpdateZoneRequest request, CancellationToken cancellationToken)
     {
         var zone = await db.Zones.SingleOrDefaultAsync(z => z.Id == id, cancellationToken);
         if (zone is null)
@@ -67,6 +71,7 @@ public sealed class ZoneService(
             return null;
         }
 
+        db.ExpectVersion(zone, request.Version);
         EnsureActive(zone);
         var shape = planner.Plan(request.Geometry);
         var before = Snapshot(zone, AreaOf(zone));
@@ -78,7 +83,7 @@ public sealed class ZoneService(
             db.AuditLogs.Add(AuditTrail.ByUser(currentUser.UserId, AuditActions.ZoneUpdated, AuditEntities.Zone, zone.Id, after));
         }
 
-        await db.SaveChangesAsync(cancellationToken);
+        await db.SaveVersionedChangesAsync(cancellationToken);
         return ToResponse(zone);
     }
 
@@ -138,14 +143,20 @@ public sealed class ZoneService(
 
     private int AreaOf(Zone zone) => (int)Math.Round(calculator.AreaM2(zone.Geometry));
 
-    private ZoneResponse ToResponse(Zone zone) => new(
+    private static IQueryable<VersionedZone> WithVersion(IQueryable<Zone> zones) =>
+        zones.Select(z => new VersionedZone(z, EF.Property<uint>(z, ConcurrencyToken.Property)));
+
+    private ZoneResponse ToResponse(Zone zone) => ToResponse(zone, db.VersionOf(zone));
+
+    private ZoneResponse ToResponse(Zone zone, uint version) => new(
         zone.Id,
         zone.Name,
         zone.Status,
         GeoJsonGeometry.FromPolygon(zone.Geometry),
         AreaOf(zone),
         zone.CreatedAt,
-        zone.UpdatedAt);
+        zone.UpdatedAt,
+        version);
 
     public static object Snapshot(Zone zone, int areaM2) => new
     {
@@ -154,4 +165,6 @@ public sealed class ZoneService(
         areaM2,
         vertices = zone.Geometry.NumPoints - 1,
     };
+
+    private sealed record VersionedZone(Zone Zone, uint Version);
 }

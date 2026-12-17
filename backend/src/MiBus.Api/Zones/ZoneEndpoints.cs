@@ -37,8 +37,8 @@ internal static class ZoneEndpoints
             .WithDescription(
                 "Solo TenantAdmin. geometry es un GeoJSON Polygon sin huecos con posiciones [lng, lat] (3 a 2000 puntos) " +
                 "dentro del área de servicio, sin cruces y de 1 ha a 1000 km². Nombre único entre las zonas activas. " +
-                "422 business-rule si se superpone más de 1000 m² con otra zona activa de la central.")
-            .WriteEndpoint<SaveZoneRequest>()
+                "422 business-rule si se superpone más de 1000 m² con otra zona activa de la central. No pide version.")
+            .WriteEndpoint<CreateZoneRequest>()
             .WithMetadata(new RequestSizeLimitAttribute(MaxBodyBytes))
             .ProducesProblem(StatusCodes.Status413PayloadTooLarge);
 
@@ -47,8 +47,9 @@ internal static class ZoneEndpoints
             .WithSummary("Cambia el nombre o el límite de una zona activa")
             .WithDescription(
                 "Solo TenantAdmin. Mismas reglas que al crear. El cambio de límite aplica de inmediato a la sugerencia de tramo; " +
-                "las tarifas publicadas conservan el nombre que tenía la zona al publicarlas.")
-            .WriteEndpoint<SaveZoneRequest>()
+                "las tarifas publicadas conservan el nombre que tenía la zona al publicarlas. " +
+                "Exige la version que devolvió el GET; si otro usuario modificó la zona antes, 409 concurrency-conflict sin cambiar nada.")
+            .WriteEndpoint<UpdateZoneRequest>()
             .WithMetadata(new RequestSizeLimitAttribute(MaxBodyBytes))
             .ProducesProblem(StatusCodes.Status413PayloadTooLarge);
 
@@ -56,7 +57,7 @@ internal static class ZoneEndpoints
             .WithName("ArchiveZone")
             .WithSummary("Archiva una zona")
             .WithDescription(
-                "Solo TenantAdmin. Las zonas no se borran. 409 si la usa un borrador de tarifas o una tarifa vigente o programada.")
+                "Solo TenantAdmin. Las zonas no se borran. No pide version. 409 si la usa un borrador de tarifas o una tarifa vigente o programada.")
             .WriteEndpoint();
 
         return admin;
@@ -78,7 +79,7 @@ internal static class ZoneEndpoints
         await service.GetAsync(id, cancellationToken) is { } zone ? TypedResults.Ok(zone) : TypedResults.NotFound();
 
     private static async Task<Created<ZoneResponse>> CreateAsync(
-        SaveZoneRequest request,
+        CreateZoneRequest request,
         ZoneService service,
         CancellationToken cancellationToken)
     {
@@ -88,7 +89,7 @@ internal static class ZoneEndpoints
 
     private static async Task<Results<Ok<ZoneResponse>, NotFound>> UpdateAsync(
         Guid id,
-        SaveZoneRequest request,
+        UpdateZoneRequest request,
         ZoneService service,
         CancellationToken cancellationToken) =>
         await service.UpdateAsync(id, request, cancellationToken) is { } zone ? TypedResults.Ok(zone) : TypedResults.NotFound();
