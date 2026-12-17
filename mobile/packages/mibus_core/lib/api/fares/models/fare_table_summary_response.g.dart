@@ -21,6 +21,7 @@ FareTableSummaryResponse _$FareTableSummaryResponseFromJson(
       'effectiveFrom',
       'effectiveUntil',
       'segmentCount',
+      'publishedByName',
       'publishedAt',
       'createdAt',
       'updatedAt',
@@ -53,6 +54,7 @@ FareTableSummaryResponse _$FareTableSummaryResponseFromJson(
     segmentCount: FareTableSummaryResponse._read_segmentCount(
       json['segmentCount'],
     ),
+    publishedByName: json['publishedByName'] as String?,
     publishedAt: FareTableSummaryResponse._read_publishedAt(
       json['publishedAt'],
     ),
@@ -85,6 +87,7 @@ Map<String, dynamic> _$FareTableSummaryResponseToJson(
   'segmentCount': ?FareTableSummaryResponse._write_segmentCount(
     instance.segmentCount,
   ),
+  'publishedByName': instance.publishedByName,
   'publishedAt': FareTableSummaryResponse._write_publishedAt(
     instance.publishedAt,
   ),

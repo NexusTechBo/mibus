@@ -6,6 +6,8 @@ namespace MiBus.UnitTests.Fares;
 
 public sealed class FareValidatorsTests
 {
+    private const uint RowVersion = 7;
+
     private static readonly Guid Cercado = Guid.Parse("00000000-0000-0000-0000-0000000a0001");
     private static readonly Guid Quillacollo = Guid.Parse("00000000-0000-0000-0000-0000000a0002");
 
@@ -16,7 +18,8 @@ public sealed class FareValidatorsTests
     {
         var request = new UpdateFareTableRequest(
             [new(PassengerCategory.General, FareCalculation.FixedAmount), new(PassengerCategory.Student, FareCalculation.DiscountPercent, 50)],
-            [new(Cercado, Cercado, PassengerCategory.General, 300), new(Quillacollo, Cercado, PassengerCategory.General, 450), new(Cercado, Quillacollo, PassengerCategory.Senior)]);
+            [new(Cercado, Cercado, PassengerCategory.General, 300), new(Quillacollo, Cercado, PassengerCategory.General, 450), new(Cercado, Quillacollo, PassengerCategory.Senior)],
+            RowVersion);
 
         Assert.True(_validator.Validate(request).IsValid);
     }
@@ -26,7 +29,8 @@ public sealed class FareValidatorsTests
     {
         var request = new UpdateFareTableRequest(
             [],
-            [new(Cercado, Quillacollo, PassengerCategory.General, 400), new(Quillacollo, Cercado, PassengerCategory.General, 450)]);
+            [new(Cercado, Quillacollo, PassengerCategory.General, 400), new(Quillacollo, Cercado, PassengerCategory.General, 450)],
+            RowVersion);
 
         var result = _validator.Validate(request);
 
@@ -38,7 +42,8 @@ public sealed class FareValidatorsTests
     {
         var request = new UpdateFareTableRequest(
             [new(PassengerCategory.Student, FareCalculation.DiscountPercent, 50)],
-            [new(Cercado, Cercado, PassengerCategory.Student, 150)]);
+            [new(Cercado, Cercado, PassengerCategory.Student, 150)],
+            RowVersion);
 
         Assert.Contains(_validator.Validate(request).Errors, e => e.PropertyName == "rules");
     }
@@ -50,7 +55,7 @@ public sealed class FareValidatorsTests
     [InlineData(PassengerCategory.Senior, FareCalculation.DiscountPercent, 101, "Categories[0].DiscountPercent")]
     public void Update_InvalidCategories_AreRejected(PassengerCategory category, FareCalculation calculation, int percent, string property)
     {
-        var request = new UpdateFareTableRequest([new(category, calculation, percent)], []);
+        var request = new UpdateFareTableRequest([new(category, calculation, percent)], [], RowVersion);
 
         Assert.Contains(_validator.Validate(request).Errors, e => e.PropertyName == property);
     }
@@ -61,7 +66,7 @@ public sealed class FareValidatorsTests
     [InlineData(FareTable.MaxAmountCents + 1)]
     public void Update_NonPositiveOrHugeAmounts_AreRejected(int amount)
     {
-        var request = new UpdateFareTableRequest([], [new(Cercado, Cercado, PassengerCategory.General, amount)]);
+        var request = new UpdateFareTableRequest([], [new(Cercado, Cercado, PassengerCategory.General, amount)], RowVersion);
 
         Assert.Contains(_validator.Validate(request).Errors, e => e.PropertyName == "Rules[0].AmountCents");
     }
@@ -73,7 +78,27 @@ public sealed class FareValidatorsTests
             .Select(_ => new FareRuleInput(Guid.NewGuid(), Guid.NewGuid(), PassengerCategory.General, 300))
             .ToList();
 
-        Assert.Contains(_validator.Validate(new UpdateFareTableRequest([], rules)).Errors, e => e.PropertyName == "Rules");
+        Assert.Contains(_validator.Validate(new UpdateFareTableRequest([], rules, RowVersion)).Errors, e => e.PropertyName == "Rules");
+    }
+
+    [Fact]
+    public void Update_WithoutRowVersion_IsRejected()
+    {
+        var result = _validator.Validate(new UpdateFareTableRequest([], [], RowVersion: 0));
+
+        Assert.Equal(["RowVersion"], result.Errors.Select(e => e.PropertyName));
+    }
+
+    [Theory]
+    [InlineData(0u, false)]
+    [InlineData(1u, true)]
+    [InlineData(uint.MaxValue, true)]
+    public void Publish_RequiresTheRowVersion(uint rowVersion, bool valid)
+    {
+        var result = new PublishFareTableRequestValidator().Validate(new PublishFareTableRequest(rowVersion));
+
+        Assert.Equal(valid, result.IsValid);
+        Assert.Equal(valid ? [] : ["RowVersion"], result.Errors.Select(e => e.PropertyName));
     }
 
     [Theory]

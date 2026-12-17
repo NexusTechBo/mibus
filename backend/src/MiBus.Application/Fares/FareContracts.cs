@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using FluentValidation;
+using MiBus.Application.Persistence;
 using MiBus.Domain.Fares;
 
 namespace MiBus.Application.Fares;
@@ -16,7 +17,10 @@ public sealed record FareRuleInput(Guid OriginZoneId, Guid DestinationZoneId, Pa
 public sealed record UpdateFareTableRequest(
     IReadOnlyList<FareCategoryInput> Categories,
     IReadOnlyList<FareRuleInput> Rules,
+    [property: Description(ConcurrencyToken.Description)] uint RowVersion,
     DateTimeOffset? EffectiveFrom = null);
+
+public sealed record PublishFareTableRequest([property: Description(ConcurrencyToken.Description)] uint RowVersion);
 
 public sealed record FareCategoryResponse(PassengerCategory Category, FareCalculation Calculation, int? DiscountPercent);
 
@@ -44,6 +48,7 @@ public sealed record FareTableSummaryResponse(
     DateTimeOffset? EffectiveFrom,
     DateTimeOffset? EffectiveUntil,
     int SegmentCount,
+    string? PublishedByName,
     DateTimeOffset? PublishedAt,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt);
@@ -61,9 +66,11 @@ public sealed record FareTableResponse(
     IReadOnlyList<FareRuleResponse> Rules,
     IReadOnlyList<FareWarning> Warnings,
     Guid? PublishedBy,
+    string? PublishedByName,
     DateTimeOffset? PublishedAt,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    [property: Description(ConcurrencyToken.Description)] uint RowVersion);
 
 public sealed record PublishFareTableResponse(FareTableResponse FareTable, IReadOnlyList<FareWarning> Warnings);
 
@@ -80,6 +87,7 @@ public sealed class UpdateFareTableRequestValidator : AbstractValidator<UpdateFa
 {
     public UpdateFareTableRequestValidator()
     {
+        RuleFor(r => r.RowVersion).VersionRequired();
         RuleFor(r => r.Categories)
             .NotNull().WithMessage("Envíe la configuración de las categorías.")
             .Must(categories => categories is null || categories.OfType<FareCategoryInput>().Select(c => c.Category).Distinct().Count() == categories.OfType<FareCategoryInput>().Count())
@@ -129,6 +137,14 @@ public sealed class UpdateFareTableRequestValidator : AbstractValidator<UpdateFa
             .Select(category => category.Category)
             .ToHashSet();
         return !request.Rules.Any(rule => rule is not null && rule.AmountCents is not null && discounted.Contains(rule.Category));
+    }
+}
+
+public sealed class PublishFareTableRequestValidator : AbstractValidator<PublishFareTableRequest>
+{
+    public PublishFareTableRequestValidator()
+    {
+        RuleFor(r => r.RowVersion).VersionRequired();
     }
 }
 

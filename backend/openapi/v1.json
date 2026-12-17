@@ -4544,7 +4544,7 @@
           "Fares"
         ],
         "summary": "Reemplaza la vigencia, las categorías y los montos de un borrador",
-        "description": "Solo TenantAdmin. Tramos simétricos (A ↔ B = B ↔ A). General siempre es monto fijo; Student y Senior pueden ser monto fijo por tramo o porcentaje de descuento (1–100, sin montos: se calculan al publicar). Montos de 1 a 10000 centavos o null (por definir). effectiveFrom null = rige al publicar. 409 si no es borrador.",
+        "description": "Solo TenantAdmin. Tramos simétricos (A ↔ B = B ↔ A). General siempre es monto fijo; Student y Senior pueden ser monto fijo por tramo o porcentaje de descuento (1–100, sin montos: se calculan al publicar). Montos de 1 a 10000 centavos o null (por definir). effectiveFrom null = rige al publicar. 409 conflict si no es borrador. Exige el rowVersion que devolvió el GET; si otro usuario modificó el borrador antes, 409 concurrency-conflict. Responde el rowVersion nuevo.",
         "operationId": "UpdateFareTable",
         "parameters": [
           {
@@ -4648,7 +4648,7 @@
           "Fares"
         ],
         "summary": "Elimina un borrador de tarifas",
-        "description": "Solo TenantAdmin. Las tarifas publicadas o archivadas no se eliminan (409 conflict).",
+        "description": "Solo TenantAdmin. Exige ?rowVersion= con el valor que devolvió el GET; si otro usuario modificó el borrador antes, 409 concurrency-conflict. Borra también sus categorías y montos. Las tarifas publicadas o archivadas no se eliminan (409 conflict).",
         "operationId": "DeleteFareTable",
         "parameters": [
           {
@@ -4659,11 +4659,30 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "rowVersion",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "uint32"
+            }
           }
         ],
         "responses": {
           "204": {
             "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
           },
           "401": {
             "description": "Unauthorized",
@@ -4717,7 +4736,7 @@
           "Fares"
         ],
         "summary": "Publica un borrador de tarifas",
-        "description": "Solo TenantAdmin. 422 si no hay tramos, falta la tarifa general de un tramo, una zona está archivada o la vigencia es pasada. Calcula los descuentos (redondeados a 10 centavos, la mitad hacia arriba) y copia los nombres de zona. 409 si la línea ya tiene una tarifa programada. Las advertencias no impiden publicar.",
+        "description": "Solo TenantAdmin. 422 si no hay tramos, falta la tarifa general de un tramo, una zona está archivada o la vigencia es pasada. Calcula los descuentos (redondeados a 10 centavos, la mitad hacia arriba) y copia los nombres de zona. 409 conflict si ya no es borrador o si la línea ya tiene una tarifa programada. Exige el rowVersion que devolvió el GET; si otro usuario modificó el borrador antes, 409 concurrency-conflict. Las advertencias no impiden publicar.",
         "operationId": "PublishFareTable",
         "parameters": [
           {
@@ -4730,6 +4749,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishFareTableRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "OK",
@@ -4737,6 +4766,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PublishFareTableResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
                 }
               }
             }
@@ -7729,9 +7768,11 @@
           "rules",
           "warnings",
           "publishedBy",
+          "publishedByName",
           "publishedAt",
           "createdAt",
-          "updatedAt"
+          "updatedAt",
+          "rowVersion"
         ],
         "type": "object",
         "properties": {
@@ -7789,6 +7830,10 @@
             "format": "uuid",
             "nullable": true
           },
+          "publishedByName": {
+            "type": "string",
+            "nullable": true
+          },
           "publishedAt": {
             "type": "string",
             "format": "date-time",
@@ -7801,6 +7846,11 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "rowVersion": {
+            "type": "integer",
+            "description": "Versión del registro (xmin de Postgres). Se envía tal cual al actualizar; si otro usuario lo modificó antes, la actualización responde 409 concurrency-conflict.",
+            "format": "uint32"
           }
         }
       },
@@ -7831,6 +7881,7 @@
           "effectiveFrom",
           "effectiveUntil",
           "segmentCount",
+          "publishedByName",
           "publishedAt",
           "createdAt",
           "updatedAt"
@@ -7871,6 +7922,10 @@
           "segmentCount": {
             "type": "integer",
             "format": "int32"
+          },
+          "publishedByName": {
+            "type": "string",
+            "nullable": true
           },
           "publishedAt": {
             "type": "string",
@@ -9527,6 +9582,19 @@
           }
         }
       },
+      "PublishFareTableRequest": {
+        "required": [
+          "rowVersion"
+        ],
+        "type": "object",
+        "properties": {
+          "rowVersion": {
+            "type": "integer",
+            "description": "Versión del registro (xmin de Postgres). Se envía tal cual al actualizar; si otro usuario lo modificó antes, la actualización responde 409 concurrency-conflict.",
+            "format": "uint32"
+          }
+        }
+      },
       "PublishFareTableResponse": {
         "required": [
           "fareTable",
@@ -10533,7 +10601,8 @@
       "UpdateFareTableRequest": {
         "required": [
           "categories",
-          "rules"
+          "rules",
+          "rowVersion"
         ],
         "type": "object",
         "properties": {
@@ -10548,6 +10617,11 @@
             "items": {
               "$ref": "#/components/schemas/FareRuleInput"
             }
+          },
+          "rowVersion": {
+            "type": "integer",
+            "description": "Versión del registro (xmin de Postgres). Se envía tal cual al actualizar; si otro usuario lo modificó antes, la actualización responde 409 concurrency-conflict.",
+            "format": "uint32"
           },
           "effectiveFrom": {
             "type": "string",

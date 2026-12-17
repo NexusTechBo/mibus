@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Text.Json;
+using MiBus.IntegrationTests.Administration;
 using MiBus.IntegrationTests.Identity;
 using Npgsql;
 
@@ -131,4 +133,55 @@ internal static class FareTestData
         new(origin, destination, "Student", student),
         new(origin, destination, "Senior", senior),
     ];
+
+    public static async Task<uint> FareRowVersionAsync(
+        this HttpClient client,
+        Guid fareTableId,
+        SignedInUser actor,
+        CancellationToken cancellationToken,
+        uint? whenUnreadable = null)
+    {
+        using var response = await client.GetAsAsync($"/admin/fares/{fareTableId}", actor, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return whenUnreadable ?? throw new InvalidOperationException(
+                $"No se pudo leer la tarifa {fareTableId}: respondió {(int)response.StatusCode} {await response.Content.ReadAsStringAsync(cancellationToken)}");
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        return document.RootElement.GetProperty("rowVersion").GetUInt32();
+    }
+
+    public static async Task<HttpResponseMessage> PutFareAsync(
+        this HttpClient client,
+        Guid fareTableId,
+        SignedInUser actor,
+        CancellationToken cancellationToken,
+        object body)
+    {
+        var json = JsonSerializer.SerializeToNode(body, body.GetType())!.AsObject();
+        json["rowVersion"] = await client.FareRowVersionAsync(fareTableId, actor, cancellationToken);
+        return await client.PutAsAsync($"/admin/fares/{fareTableId}", actor, cancellationToken, json);
+    }
+
+    public static async Task<HttpResponseMessage> PublishFareAsync(
+        this HttpClient client,
+        Guid fareTableId,
+        SignedInUser actor,
+        CancellationToken cancellationToken) =>
+        await client.PostAsAsync(
+            $"/admin/fares/{fareTableId}/publish",
+            actor,
+            cancellationToken,
+            new { rowVersion = await client.FareRowVersionAsync(fareTableId, actor, cancellationToken) });
+
+    public static async Task<HttpResponseMessage> DeleteFareAsync(
+        this HttpClient client,
+        Guid fareTableId,
+        SignedInUser actor,
+        CancellationToken cancellationToken) =>
+        await client.DeleteAsAsync(
+            $"/admin/fares/{fareTableId}?rowVersion={await client.FareRowVersionAsync(fareTableId, actor, cancellationToken)}",
+            actor,
+            cancellationToken);
 }

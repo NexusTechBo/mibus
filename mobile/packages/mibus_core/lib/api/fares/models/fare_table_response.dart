@@ -29,9 +29,13 @@ class FareTableResponse {
     required this.rules,
     required this.warnings,
     required this.publishedBy,
+    required this.publishedByName,
     required this.publishedAt,
     required this.createdAt,
     required this.updatedAt,
+
+    /// Versión del registro (xmin de Postgres). Se envía tal cual al actualizar; si otro usuario lo modificó antes, la actualización responde 409 concurrency-conflict.
+    required this.rowVersion,
     this.additionalProperties = const {},
   });
 
@@ -97,6 +101,9 @@ class FareTableResponse {
   @JsonKey(required: true)
   final String? publishedBy;
 
+  @JsonKey(required: true)
+  final String? publishedByName;
+
   @JsonKey(
     required: true,
     fromJson: FareTableResponse._read_publishedAt,
@@ -120,6 +127,15 @@ class FareTableResponse {
   )
   final DateTime updatedAt;
 
+  /// Versión del registro (xmin de Postgres). Se envía tal cual al actualizar; si otro usuario lo modificó antes, la actualización responde 409 concurrency-conflict.
+  @JsonKey(
+    required: true,
+    disallowNullValue: true,
+    fromJson: FareTableResponse._read_rowVersion,
+    toJson: FareTableResponse._write_rowVersion,
+  )
+  final int rowVersion;
+
   static const _knownKeys = <String>{
     "id",
     "lineId",
@@ -133,9 +149,11 @@ class FareTableResponse {
     "rules",
     "warnings",
     "publishedBy",
+    "publishedByName",
     "publishedAt",
     "createdAt",
     "updatedAt",
+    "rowVersion",
   };
 
   @JsonKey(
@@ -188,6 +206,10 @@ class FareTableResponse {
 
   static Object? _write_updatedAt(DateTime value) =>
       value.toUtc().toIso8601String();
+
+  static int _read_rowVersion(Object? value) => value as int;
+
+  static Object? _write_rowVersion(int value) => value;
 
   static Object? _extras(Map map, String _) => {
     for (final entry in map.entries)

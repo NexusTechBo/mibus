@@ -14,5 +14,7 @@ public interface IRowLocks
 
     Task LockLineAsync(Guid lineId, CancellationToken cancellationToken);
 
+    Task LockFareTableAsync(Guid fareTableId, CancellationToken cancellationToken);
+
     Task LockUserWithActiveTenantAdminsAsync(Guid tenantId, Guid userId, CancellationToken cancellationToken);
 }
