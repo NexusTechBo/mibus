@@ -16,6 +16,9 @@ class UpdateFareTableRequest {
   const UpdateFareTableRequest({
     required this.categories,
     required this.rules,
+
+    /// Versión del registro (xmin de Postgres). Se envía tal cual al actualizar; si otro usuario lo modificó antes, la actualización responde 409 concurrency-conflict.
+    required this.rowVersion,
     this.effectiveFrom,
     this.additionalProperties = const {},
   });
@@ -29,6 +32,15 @@ class UpdateFareTableRequest {
   @JsonKey(required: true, disallowNullValue: true)
   final List<FareRuleInput> rules;
 
+  /// Versión del registro (xmin de Postgres). Se envía tal cual al actualizar; si otro usuario lo modificó antes, la actualización responde 409 concurrency-conflict.
+  @JsonKey(
+    required: true,
+    disallowNullValue: true,
+    fromJson: UpdateFareTableRequest._read_rowVersion,
+    toJson: UpdateFareTableRequest._write_rowVersion,
+  )
+  final int rowVersion;
+
   @JsonKey(
     includeIfNull: false,
     fromJson: UpdateFareTableRequest._read_effectiveFrom,
@@ -36,7 +48,12 @@ class UpdateFareTableRequest {
   )
   final DateTime? effectiveFrom;
 
-  static const _knownKeys = <String>{"categories", "rules", "effectiveFrom"};
+  static const _knownKeys = <String>{
+    "categories",
+    "rules",
+    "rowVersion",
+    "effectiveFrom",
+  };
 
   @JsonKey(
     readValue: UpdateFareTableRequest._extras,
@@ -44,6 +61,10 @@ class UpdateFareTableRequest {
     includeToJson: false,
   )
   final Map<String, Object?> additionalProperties;
+
+  static int _read_rowVersion(Object? value) => value as int;
+
+  static Object? _write_rowVersion(int value) => value;
 
   static DateTime? _read_effectiveFrom(Object? value) =>
       value == null ? null : DateTime.parse(value as String).toUtc();

@@ -7,16 +7,19 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
+import { PublishFareTableRequest } from '../../models/publish-fare-table-request';
 import { PublishFareTableResponse } from '../../models/publish-fare-table-response';
 
 export interface PublishFareTable$Params {
   id: string;
+      body: PublishFareTableRequest
 }
 
 export function publishFareTable(http: HttpClient, rootUrl: string, params: PublishFareTable$Params, context?: HttpContext): Observable<StrictHttpResponse<PublishFareTableResponse>> {
   const rb = new RequestBuilder(rootUrl, publishFareTable.PATH, 'post');
   if (params) {
     rb.path('id', params.id, {});
+    rb.body(params.body, 'application/json');
   }
 
   return http.request(

@@ -24,6 +24,7 @@ class FareTableSummaryResponse {
     required this.effectiveFrom,
     required this.effectiveUntil,
     required this.segmentCount,
+    required this.publishedByName,
     required this.publishedAt,
     required this.createdAt,
     required this.updatedAt,
@@ -88,6 +89,9 @@ class FareTableSummaryResponse {
   )
   final int segmentCount;
 
+  @JsonKey(required: true)
+  final String? publishedByName;
+
   @JsonKey(
     required: true,
     fromJson: FareTableSummaryResponse._read_publishedAt,
@@ -121,6 +125,7 @@ class FareTableSummaryResponse {
     "effectiveFrom",
     "effectiveUntil",
     "segmentCount",
+    "publishedByName",
     "publishedAt",
     "createdAt",
     "updatedAt",

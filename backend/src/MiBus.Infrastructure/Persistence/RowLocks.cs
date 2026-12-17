@@ -24,6 +24,9 @@ internal sealed class RowLocks(MiBusDbContext db) : IRowLocks
     public Task LockLineAsync(Guid lineId, CancellationToken cancellationToken) =>
         Run(() => db.Database.ExecuteSqlAsync($"SELECT 1 FROM lines WHERE id = {lineId} FOR UPDATE", cancellationToken));
 
+    public Task LockFareTableAsync(Guid fareTableId, CancellationToken cancellationToken) =>
+        Run(() => db.Database.ExecuteSqlAsync($"SELECT 1 FROM fare_tables WHERE id = {fareTableId} FOR UPDATE", cancellationToken));
+
     public Task LockUserWithActiveTenantAdminsAsync(Guid tenantId, Guid userId, CancellationToken cancellationToken) =>
         Run(() => db.Database.ExecuteSqlAsync(UserWithActiveTenantAdminsQuery(tenantId, userId), cancellationToken));
 

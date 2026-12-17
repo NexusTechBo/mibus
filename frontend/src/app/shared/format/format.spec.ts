@@ -6,12 +6,14 @@ import {
   formatLaPaz,
   formatLongDateLaPaz,
   formatTimeLaPaz,
+  isoToLaPazLocal,
   laPazDayStartIso,
+  laPazLocalToIso,
   laPazToday,
 } from './date-time';
 import { formatKm } from './distance';
 import { BsPipe, LaPazPipe } from './format.pipes';
-import { formatBs } from './money';
+import { formatBs, formatBsAmount, parseBs } from './money';
 
 describe('formatBs', () => {
   it('muestra centavos como bolivianos con coma decimal', () => {
@@ -112,5 +114,48 @@ describe('formatKm', () => {
   it('muestra metros como kilómetros con un decimal', () => {
     expect(formatKm(12345)).toBe('12,3 km');
     expect(formatKm(null)).toBe('—');
+  });
+});
+
+describe('parseBs', () => {
+  it('acepta coma o punto decimal y devuelve centavos', () => {
+    expect(parseBs('3')).toBe(300);
+    expect(parseBs('3,5')).toBe(350);
+    expect(parseBs('3,50')).toBe(350);
+    expect(parseBs('3.50')).toBe(350);
+    expect(parseBs(' Bs 2,90 ')).toBe(290);
+    expect(parseBs('0,05')).toBe(5);
+  });
+
+  it('rechaza lo que no es un monto', () => {
+    expect(parseBs('')).toBeNull();
+    expect(parseBs('abc')).toBeNull();
+    expect(parseBs('3,555')).toBeNull();
+    expect(parseBs('-3')).toBeNull();
+    expect(parseBs('3,')).toBeNull();
+  });
+
+  it('formatBsAmount escribe el monto para editarlo', () => {
+    expect(formatBsAmount(350)).toBe('3,50');
+    expect(formatBsAmount(null)).toBe('');
+    expect(formatBsAmount(Number.NaN)).toBe('');
+  });
+});
+
+describe('laPazLocalToIso', () => {
+  it('convierte fecha y hora de La Paz a UTC', () => {
+    expect(laPazLocalToIso('2026-12-20')).toBe('2026-12-20T04:00:00.000Z');
+    expect(laPazLocalToIso('2026-12-20', '21:30')).toBe('2026-12-21T01:30:00.000Z');
+  });
+
+  it('rechaza fechas u horas inválidas', () => {
+    expect(laPazLocalToIso('2026-02-30')).toBeNull();
+    expect(laPazLocalToIso('2026-12-20', '24:00')).toBeNull();
+    expect(laPazLocalToIso('')).toBeNull();
+  });
+
+  it('isoToLaPazLocal hace el camino inverso', () => {
+    expect(isoToLaPazLocal('2026-12-21T01:30:00Z')).toEqual({ date: '2026-12-20', time: '21:30' });
+    expect(isoToLaPazLocal(null)).toBeNull();
   });
 });

@@ -130,3 +130,41 @@ export function formatDuration(fromIso: string, toIso: string | null, nowMs = Da
   const rest = minutes % 60;
   return hours > 0 ? `${hours} h ${rest} min` : `${rest} min`;
 }
+
+const LOCAL_TIME_PATTERN = /^(\d{2}):(\d{2})$/;
+
+export interface LaPazLocal {
+  date: string;
+  time: string;
+}
+
+export function laPazLocalToIso(date: string, time = '00:00'): string | null {
+  const day = DATE_ONLY_PATTERN.exec(date);
+  const clock = LOCAL_TIME_PATTERN.exec(time);
+  if (!day || !clock) {
+    return null;
+  }
+  const [year, month, dayOfMonth] = [Number(day[1]), Number(day[2]), Number(day[3])];
+  const [hours, minutes] = [Number(clock[1]), Number(clock[2])];
+  if (hours > 23 || minutes > 59) {
+    return null;
+  }
+  const local = new Date(Date.UTC(year, month - 1, dayOfMonth, hours, minutes));
+  if (
+    local.getUTCFullYear() !== year ||
+    local.getUTCMonth() !== month - 1 ||
+    local.getUTCDate() !== dayOfMonth
+  ) {
+    return null;
+  }
+  return new Date(local.getTime() + LA_PAZ_UTC_OFFSET_HOURS * 60 * 60 * 1000).toISOString();
+}
+
+export function isoToLaPazLocal(value: string | null | undefined): LaPazLocal | null {
+  const date = toDate(value);
+  if (!date) {
+    return null;
+  }
+  const local = new Date(date.getTime() - LA_PAZ_UTC_OFFSET_HOURS * 60 * 60 * 1000).toISOString();
+  return { date: local.slice(0, 10), time: local.slice(11, 16) };
+}

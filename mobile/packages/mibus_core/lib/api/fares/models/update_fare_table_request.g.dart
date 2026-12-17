@@ -11,8 +11,8 @@ UpdateFareTableRequest _$UpdateFareTableRequestFromJson(
 ) {
   $checkKeys(
     json,
-    requiredKeys: const ['categories', 'rules'],
-    disallowNullValues: const ['categories', 'rules'],
+    requiredKeys: const ['categories', 'rules', 'rowVersion'],
+    disallowNullValues: const ['categories', 'rules', 'rowVersion'],
   );
   return UpdateFareTableRequest(
     categories: (json['categories'] as List<dynamic>)
@@ -21,6 +21,7 @@ UpdateFareTableRequest _$UpdateFareTableRequestFromJson(
     rules: (json['rules'] as List<dynamic>)
         .map((e) => FareRuleInput.fromJson(e as Map<String, dynamic>))
         .toList(),
+    rowVersion: UpdateFareTableRequest._read_rowVersion(json['rowVersion']),
     effectiveFrom: UpdateFareTableRequest._read_effectiveFrom(
       json['effectiveFrom'],
     ),
@@ -38,6 +39,7 @@ Map<String, dynamic> _$UpdateFareTableRequestToJson(
 ) => <String, dynamic>{
   'categories': instance.categories.map((e) => e.toJson()).toList(),
   'rules': instance.rules.map((e) => e.toJson()).toList(),
+  'rowVersion': ?UpdateFareTableRequest._write_rowVersion(instance.rowVersion),
   'effectiveFrom': ?UpdateFareTableRequest._write_effectiveFrom(
     instance.effectiveFrom,
   ),

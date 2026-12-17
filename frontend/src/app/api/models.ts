@@ -108,6 +108,7 @@ export type { PublicLineSummaryResponse } from './models/public-line-summary-res
 export type { PublicLiveBusResponse } from './models/public-live-bus-response';
 export type { PublicRouteResponse } from './models/public-route-response';
 export type { PublicZoneResponse } from './models/public-zone-response';
+export type { PublishFareTableRequest } from './models/publish-fare-table-request';
 export type { PublishFareTableResponse } from './models/publish-fare-table-response';
 export type { PublishRouteResponse } from './models/publish-route-response';
 export type { RecoveryCodesResponse } from './models/recovery-codes-response';

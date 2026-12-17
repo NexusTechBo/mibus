@@ -22,9 +22,11 @@ FareTableResponse _$FareTableResponseFromJson(Map<String, dynamic> json) {
       'rules',
       'warnings',
       'publishedBy',
+      'publishedByName',
       'publishedAt',
       'createdAt',
       'updatedAt',
+      'rowVersion',
     ],
     disallowNullValues: const [
       'id',
@@ -38,6 +40,7 @@ FareTableResponse _$FareTableResponseFromJson(Map<String, dynamic> json) {
       'warnings',
       'createdAt',
       'updatedAt',
+      'rowVersion',
     ],
   );
   return FareTableResponse(
@@ -61,9 +64,11 @@ FareTableResponse _$FareTableResponseFromJson(Map<String, dynamic> json) {
         .map((e) => FareWarning.fromJson(e as Map<String, dynamic>))
         .toList(),
     publishedBy: json['publishedBy'] as String?,
+    publishedByName: json['publishedByName'] as String?,
     publishedAt: FareTableResponse._read_publishedAt(json['publishedAt']),
     createdAt: FareTableResponse._read_createdAt(json['createdAt']),
     updatedAt: FareTableResponse._read_updatedAt(json['updatedAt']),
+    rowVersion: FareTableResponse._read_rowVersion(json['rowVersion']),
     additionalProperties:
         FareTableResponse._extras(json, 'additionalProperties') == null
         ? const {}
@@ -91,7 +96,9 @@ Map<String, dynamic> _$FareTableResponseToJson(FareTableResponse instance) =>
       'rules': instance.rules.map((e) => e.toJson()).toList(),
       'warnings': instance.warnings.map((e) => e.toJson()).toList(),
       'publishedBy': instance.publishedBy,
+      'publishedByName': instance.publishedByName,
       'publishedAt': FareTableResponse._write_publishedAt(instance.publishedAt),
       'createdAt': ?FareTableResponse._write_createdAt(instance.createdAt),
       'updatedAt': ?FareTableResponse._write_updatedAt(instance.updatedAt),
+      'rowVersion': ?FareTableResponse._write_rowVersion(instance.rowVersion),
     };

@@ -6,5 +6,10 @@ import { FareRuleInput } from '../models/fare-rule-input';
 export interface UpdateFareTableRequest {
   categories: Array<FareCategoryInput>;
   effectiveFrom?: string | null;
+
+  /**
+   * Versión del registro (xmin de Postgres). Se envía tal cual al actualizar; si otro usuario lo modificó antes, la actualización responde 409 concurrency-conflict.
+   */
+  rowVersion: number;
   rules: Array<FareRuleInput>;
 }

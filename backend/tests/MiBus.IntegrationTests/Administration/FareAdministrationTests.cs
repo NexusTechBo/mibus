@@ -1,5 +1,6 @@
 using System.Data.Common;
 using System.Net;
+using System.Text.Json;
 using MiBus.Application.Common;
 using MiBus.Application.Fares;
 using MiBus.Application.Organization;
@@ -38,21 +39,21 @@ public sealed class FareAdministrationTests(PostgresFixture database)
         Assert.Empty(draft.Rules);
         Assert.Equal("conflict", (await secondDraft.ExpectProblemAsync(HttpStatusCode.Conflict, _ct)).GetProperty("type").GetString());
 
-        using var emptyPublish = await client.PostAsAsync($"/admin/fares/{draft.Id}/publish", admin, _ct);
+        using var emptyPublish = await client.PublishFareAsync(draft.Id, admin, _ct);
         Assert.Equal("business-rule", (await emptyPublish.ExpectProblemAsync(HttpStatusCode.UnprocessableEntity, _ct)).GetProperty("type").GetString());
 
-        using var past = await client.PutAsAsync($"/admin/fares/{draft.Id}", admin, _ct, Matrix(cercado, quillacollo, 300, 450, api.Clock.Now.AddHours(-1)));
+        using var past = await client.PutFareAsync(draft.Id, admin, _ct, Matrix(cercado, quillacollo, 300, 450, api.Clock.Now.AddHours(-1)));
         Assert.Equal(HttpStatusCode.OK, past.StatusCode);
-        using var retroactive = await client.PostAsAsync($"/admin/fares/{draft.Id}/publish", admin, _ct);
+        using var retroactive = await client.PublishFareAsync(draft.Id, admin, _ct);
         Assert.Contains("pasado", (await retroactive.ExpectProblemAsync(HttpStatusCode.UnprocessableEntity, _ct)).GetProperty("detail").GetString(), StringComparison.Ordinal);
 
-        using var saved = await client.PutAsAsync($"/admin/fares/{draft.Id}", admin, _ct, Matrix(cercado, quillacollo, 300, 450, null));
+        using var saved = await client.PutFareAsync(draft.Id, admin, _ct, Matrix(cercado, quillacollo, 300, 450, null));
         var edited = await saved.ExpectAsync<FareTableResponse>(HttpStatusCode.OK, _ct);
         Assert.Equal(3, edited.Rules.Count);
         Assert.All(edited.Rules, r => Assert.True(r.OriginZoneId.CompareTo(r.DestinationZoneId) <= 0));
         Assert.Contains(edited.Rules, r => r.OriginZoneName == "Cercado" && r.DestinationZoneName == "Quillacollo" && r.AmountCents == 450);
 
-        using var publishResponse = await client.PostAsAsync($"/admin/fares/{draft.Id}/publish", admin, _ct);
+        using var publishResponse = await client.PublishFareAsync(draft.Id, admin, _ct);
         var published = await publishResponse.ExpectAsync<PublishFareTableResponse>(HttpStatusCode.OK, _ct);
         var v1 = published.FareTable;
         Assert.Equal((FareTableStatus.Published, FareTableState.Current, (Guid?)admin.User.Id), (v1.Status, v1.State, v1.PublishedBy));
@@ -68,9 +69,9 @@ public sealed class FareAdministrationTests(PostgresFixture database)
             [(PassengerCategory.General, (int?)450), (PassengerCategory.Student, 230), (PassengerCategory.Senior, 400)],
             v1.Rules.Where(r => r.OriginZoneId != r.DestinationZoneId).OrderBy(r => r.Category).Select(r => (r.Category, r.AmountCents)));
 
-        using var editPublished = await client.PutAsAsync($"/admin/fares/{v1.Id}", admin, _ct, Matrix(cercado, quillacollo, 1, 1, null));
-        using var deletePublished = await client.DeleteAsAsync($"/admin/fares/{v1.Id}", admin, _ct);
-        using var publishAgain = await client.PostAsAsync($"/admin/fares/{v1.Id}/publish", admin, _ct);
+        using var editPublished = await client.PutFareAsync(v1.Id, admin, _ct, Matrix(cercado, quillacollo, 1, 1, null));
+        using var deletePublished = await client.DeleteFareAsync(v1.Id, admin, _ct);
+        using var publishAgain = await client.PublishFareAsync(v1.Id, admin, _ct);
         using var archiveCurrent = await client.PostAsAsync($"/admin/fares/{v1.Id}/archive", admin, _ct);
         foreach (var response in new[] { editPublished, deletePublished, publishAgain, archiveCurrent })
         {
@@ -86,9 +87,9 @@ public sealed class FareAdministrationTests(PostgresFixture database)
 
         using var third = await client.PostAsAsync("/admin/fares", admin, _ct, new { lineId, copyFromId = v1.Id });
         var v3 = await third.ExpectAsync<FareTableResponse>(HttpStatusCode.Created, _ct);
-        using var blocked = await client.PostAsAsync($"/admin/fares/{v3.Id}/publish", admin, _ct);
+        using var blocked = await client.PublishFareAsync(v3.Id, admin, _ct);
         Assert.Contains("programada", (await blocked.ExpectProblemAsync(HttpStatusCode.Conflict, _ct)).GetProperty("detail").GetString(), StringComparison.Ordinal);
-        using var deleted = await client.DeleteAsAsync($"/admin/fares/{v3.Id}", admin, _ct);
+        using var deleted = await client.DeleteFareAsync(v3.Id, admin, _ct);
         Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
 
         using var archive = await client.PostAsAsync($"/admin/fares/{v2.Id}/archive", admin, _ct);
@@ -150,18 +151,18 @@ public sealed class FareAdministrationTests(PostgresFixture database)
 
         foreach (var (body, field) in cases)
         {
-            using var response = await client.PutAsAsync($"/admin/fares/{draft.Id}", admin, _ct, body);
+            using var response = await client.PutFareAsync(draft.Id, admin, _ct, body);
             var problem = await response.ExpectProblemAsync(HttpStatusCode.BadRequest, _ct);
             Assert.True(problem.GetProperty("errors").TryGetProperty(field, out _), $"{field}: {problem}");
         }
 
-        using var withoutGeneral = await client.PutAsAsync($"/admin/fares/{draft.Id}", admin, _ct, new
+        using var withoutGeneral = await client.PutFareAsync(draft.Id, admin, _ct, new
         {
             categories = new[] { general },
             rules = new[] { Rule(cercado, cercado, "General", 300), Rule(cercado, quillacollo, "Senior", 200) },
         });
         Assert.Equal(HttpStatusCode.OK, withoutGeneral.StatusCode);
-        using var incomplete = await client.PostAsAsync($"/admin/fares/{draft.Id}/publish", admin, _ct);
+        using var incomplete = await client.PublishFareAsync(draft.Id, admin, _ct);
         var problemDetail = (await incomplete.ExpectProblemAsync(HttpStatusCode.UnprocessableEntity, _ct)).GetProperty("detail").GetString();
         Assert.Contains("no tiene tarifa general", problemDetail, StringComparison.Ordinal);
     }
@@ -176,7 +177,7 @@ public sealed class FareAdministrationTests(PostgresFixture database)
         var draft = await created.ExpectAsync<FareTableResponse>(HttpStatusCode.Created, _ct);
         var laPazMidnight = new DateTimeOffset(2026, 12, 10, 0, 0, 0, TimeSpan.FromHours(-4));
 
-        using var saved = await client.PutAsAsync($"/admin/fares/{draft.Id}", admin, _ct, Matrix(cercado, quillacollo, 300, 450, laPazMidnight));
+        using var saved = await client.PutFareAsync(draft.Id, admin, _ct, Matrix(cercado, quillacollo, 300, 450, laPazMidnight));
         var table = await saved.ExpectAsync<FareTableResponse>(HttpStatusCode.OK, _ct);
 
         Assert.Equal(new DateTimeOffset(2026, 12, 10, 4, 0, 0, TimeSpan.Zero), table.EffectiveFrom);
@@ -195,7 +196,7 @@ public sealed class FareAdministrationTests(PostgresFixture database)
         var operatorUser = await api.SignInAsAsync(client, admin.User.TenantId, "TenantOperator", _ct);
         using var created = await client.PostAsAsync("/admin/fares", admin, _ct, new { lineId });
         var draft = await created.ExpectAsync<FareTableResponse>(HttpStatusCode.Created, _ct);
-        var matrix = Matrix(cercado, quillacollo, 300, 450, null);
+        var matrix = WithRowVersion(Matrix(cercado, quillacollo, 300, 450, null), draft.RowVersion);
 
         using var operatorList = await client.GetAsAsync($"/admin/fares?lineId={lineId}", operatorUser, _ct);
         using var operatorDetail = await client.GetAsAsync($"/admin/fares/{draft.Id}", operatorUser, _ct);
@@ -205,8 +206,8 @@ public sealed class FareAdministrationTests(PostgresFixture database)
         var writes = new (HttpMethod Method, string Path, object? Body)[]
         {
             (HttpMethod.Put, $"/admin/fares/{draft.Id}", matrix),
-            (HttpMethod.Delete, $"/admin/fares/{draft.Id}", null),
-            (HttpMethod.Post, $"/admin/fares/{draft.Id}/publish", new { }),
+            (HttpMethod.Delete, $"/admin/fares/{draft.Id}?rowVersion={draft.RowVersion}", null),
+            (HttpMethod.Post, $"/admin/fares/{draft.Id}/publish", new { rowVersion = draft.RowVersion }),
             (HttpMethod.Post, $"/admin/fares/{draft.Id}/archive", new { }),
         };
         foreach (var (method, path, body) in writes)
@@ -238,14 +239,19 @@ public sealed class FareAdministrationTests(PostgresFixture database)
         var (admin, lineId, cercado, quillacollo) = await SetUpAsync(api, client, withRouteThroughFirstZone: false);
         using var created = await client.PostAsAsync("/admin/fares", admin, _ct, new { lineId });
         var draft = await created.ExpectAsync<FareTableResponse>(HttpStatusCode.Created, _ct);
-        (await client.PutAsAsync($"/admin/fares/{draft.Id}", admin, _ct, Matrix(cercado, quillacollo, 300, 450, null))).Dispose();
+        (await client.PutFareAsync(draft.Id, admin, _ct, Matrix(cercado, quillacollo, 300, 450, null))).Dispose();
 
-        var responses = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => client.PostAsAsync($"/admin/fares/{draft.Id}/publish", admin, _ct)));
+        var rowVersion = await client.FareRowVersionAsync(draft.Id, admin, _ct);
+        var responses = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ =>
+            client.PostAsAsync($"/admin/fares/{draft.Id}/publish", admin, _ct, new { rowVersion })));
 
         try
         {
             Assert.Single(responses, r => r.StatusCode == HttpStatusCode.OK);
-            Assert.All(responses.Where(r => r.StatusCode != HttpStatusCode.OK), r => Assert.Equal(HttpStatusCode.Conflict, r.StatusCode));
+            foreach (var response in responses.Where(r => r.StatusCode != HttpStatusCode.OK))
+            {
+                Assert.Equal("conflict", (await response.ExpectProblemAsync(HttpStatusCode.Conflict, _ct)).GetProperty("type").GetString());
+            }
         }
         finally
         {
@@ -262,7 +268,7 @@ public sealed class FareAdministrationTests(PostgresFixture database)
     [Fact]
     public async Task Fares_EditingADraftThatGetsPublishedMeanwhile_Is409NeverA500()
     {
-        var publisher = new PublishBeforeRulesChange(database);
+        var publisher = new PublishBeforeTheDraftIsLocked(database);
         await using var api = new IdentityApiFactory(
             database,
             configureServices: services => services.ConfigureDbContext<MiBusDbContext>(options => options.AddInterceptors(publisher)));
@@ -272,7 +278,7 @@ public sealed class FareAdministrationTests(PostgresFixture database)
         var draft = await created.ExpectAsync<FareTableResponse>(HttpStatusCode.Created, _ct);
 
         publisher.Arm(draft.Id);
-        using var response = await client.PutAsAsync($"/admin/fares/{draft.Id}", admin, _ct, Matrix(cercado, quillacollo, 300, 450, null));
+        using var response = await client.PutFareAsync(draft.Id, admin, _ct, Matrix(cercado, quillacollo, 300, 450, null));
 
         Assert.True(publisher.Fired, "La publicación concurrente no se ejecutó.");
         Assert.Equal("conflict", (await response.ExpectProblemAsync(HttpStatusCode.Conflict, _ct)).GetProperty("type").GetString());
@@ -310,8 +316,8 @@ public sealed class FareAdministrationTests(PostgresFixture database)
         var copy = await copied.ExpectAsync<FareTableResponse>(HttpStatusCode.Created, _ct);
         Assert.Null(copy.EffectiveFrom);
         Assert.DoesNotContain(copy.Rules, r => r.Category == PassengerCategory.Student);
-        (await client.PutAsAsync($"/admin/fares/{copy.Id}", admin, _ct, matrix)).Dispose();
-        using var publish = await client.PostAsAsync($"/admin/fares/{copy.Id}/publish", admin, _ct);
+        (await client.PutFareAsync(copy.Id, admin, _ct, matrix)).Dispose();
+        using var publish = await client.PublishFareAsync(copy.Id, admin, _ct);
         return (await publish.ExpectAsync<PublishFareTableResponse>(HttpStatusCode.OK, _ct)).FareTable;
     }
 
@@ -362,7 +368,14 @@ public sealed class FareAdministrationTests(PostgresFixture database)
         return (await response.ExpectAsync<LineResponse>(HttpStatusCode.Created, _ct)).Id;
     }
 
-    private sealed class PublishBeforeRulesChange(PostgresFixture database) : DbCommandInterceptor
+    private static object WithRowVersion(object body, uint rowVersion)
+    {
+        var json = JsonSerializer.SerializeToNode(body, body.GetType())!.AsObject();
+        json["rowVersion"] = rowVersion;
+        return json;
+    }
+
+    private sealed class PublishBeforeTheDraftIsLocked(PostgresFixture database) : DbCommandInterceptor
     {
         private Guid _tableId;
         private int _armed;
@@ -397,7 +410,8 @@ public sealed class FareAdministrationTests(PostgresFixture database)
 
         private async Task PublishIfArmedAsync(DbCommand command, CancellationToken cancellationToken)
         {
-            if (!command.CommandText.Contains("INSERT INTO fare_rules", StringComparison.Ordinal)
+            if (!command.CommandText.Contains("FROM fare_tables", StringComparison.Ordinal)
+                || !command.CommandText.Contains("FOR UPDATE", StringComparison.Ordinal)
                 || Interlocked.Exchange(ref _armed, 0) == 0)
             {
                 return;

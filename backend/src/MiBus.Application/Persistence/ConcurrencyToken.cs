@@ -7,18 +7,31 @@ public static class ConcurrencyToken
 {
     public const string Property = "Version";
 
+    public const string RowVersionProperty = "RowVersion";
+
     public const string Description =
         "Versión del registro (xmin de Postgres). Se envía tal cual al actualizar; si otro usuario lo modificó antes, la actualización responde 409 concurrency-conflict.";
 
     public static uint VersionOf<TEntity>(this IVersionedDbContext db, TEntity entity)
         where TEntity : class =>
-        db.Entry(entity).Property<uint>(Property).CurrentValue;
+        db.VersionOf(entity, Property);
 
-    public static void ExpectVersion<TEntity>(this IVersionedDbContext db, TEntity entity, uint version)
+    public static uint VersionOf<TEntity>(this IVersionedDbContext db, TEntity entity, string property)
         where TEntity : class
     {
         ArgumentNullException.ThrowIfNull(db);
-        var token = db.Entry(entity).Property<uint>(Property);
+        return db.Entry(entity).Property<uint>(property).CurrentValue;
+    }
+
+    public static void ExpectVersion<TEntity>(this IVersionedDbContext db, TEntity entity, uint version)
+        where TEntity : class =>
+        db.ExpectVersion(entity, version, Property);
+
+    public static void ExpectVersion<TEntity>(this IVersionedDbContext db, TEntity entity, uint version, string property)
+        where TEntity : class
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        var token = db.Entry(entity).Property<uint>(property);
         if (token.CurrentValue != version)
         {
             throw new ConcurrencyConflictException();

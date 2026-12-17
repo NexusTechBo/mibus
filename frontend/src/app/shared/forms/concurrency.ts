@@ -1,4 +1,4 @@
-import { signal, WritableSignal } from '@angular/core';
+import { Signal, signal, WritableSignal } from '@angular/core';
 import { isConcurrencyConflict, problemMessage } from './problem-details';
 
 export const RELOADED_FORM_NOTICE =
@@ -27,16 +27,27 @@ export class EditConflict<R extends VersionedRecord, M extends object> {
   readonly message = signal<string | null>(null);
   readonly notice = signal<string | null>(null);
   readonly reloading = signal(false);
-  private baseline: M;
+  private readonly baselineModel: WritableSignal<M>;
+  readonly baseline: Signal<M>;
 
   constructor(
     initial: R | null,
     private readonly model: WritableSignal<M>,
     private readonly toModel: (record: R) => M,
     private readonly fetchLatest: (id: string) => Promise<R>,
+    private readonly merge: (original: M, edited: M, latest: M) => M = mergeEdits,
   ) {
     this.record = signal(initial);
-    this.baseline = model();
+    this.baselineModel = signal(model());
+    this.baseline = this.baselineModel.asReadonly();
+  }
+
+  reset(record: R): void {
+    const latestModel = this.toModel(record);
+    this.record.set(record);
+    this.baselineModel.set(latestModel);
+    this.model.set(latestModel);
+    this.clear();
   }
 
   clear(): void {
@@ -61,8 +72,8 @@ export class EditConflict<R extends VersionedRecord, M extends object> {
     try {
       const latest = await this.fetchLatest(current.id);
       const latestModel = this.toModel(latest);
-      this.model.set(mergeEdits(this.baseline, this.model(), latestModel));
-      this.baseline = latestModel;
+      this.model.set(this.merge(this.baselineModel(), this.model(), latestModel));
+      this.baselineModel.set(latestModel);
       this.record.set(latest);
       this.message.set(null);
       this.notice.set(RELOADED_FORM_NOTICE);

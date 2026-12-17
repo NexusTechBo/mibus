@@ -1,3 +1,4 @@
+using MiBus.Application.Persistence;
 using MiBus.Domain.Fares;
 using MiBus.Domain.Identity;
 using MiBus.Domain.Tenancy;
@@ -29,6 +30,10 @@ internal sealed class FareTableConfiguration : IEntityTypeConfiguration<FareTabl
         builder.HasKey(t => t.Id);
         builder.Property(t => t.Id).ValueGeneratedNever();
         builder.HasTextEnum(t => t.Status, "status").IsConcurrencyToken();
+        builder.Property<uint>(ConcurrencyToken.RowVersionProperty)
+            .HasColumnName("xmin")
+            .HasColumnType("xid")
+            .IsRowVersion();
         builder.Ignore(t => t.IsDraft);
 
         builder.HasAlternateKey(t => new { t.TenantId, t.Id });

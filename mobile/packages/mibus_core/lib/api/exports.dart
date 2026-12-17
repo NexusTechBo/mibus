@@ -84,6 +84,7 @@ export 'fares/models/fare_table_summary_response.dart';
 export 'fares/models/fare_warning.dart';
 export 'fares/models/paged_result_of_fare_table_summary_response.dart';
 export 'fares/models/passenger_category.dart';
+export 'fares/models/publish_fare_table_request.dart';
 export 'fares/models/publish_fare_table_response.dart';
 export 'fares/models/update_fare_table_request.dart';
 export 'lines/lines_client.dart';

@@ -145,7 +145,7 @@ export class FaresService extends BaseService {
   /**
    * Reemplaza la vigencia, las categorías y los montos de un borrador.
    *
-   * Solo TenantAdmin. Tramos simétricos (A ↔ B = B ↔ A). General siempre es monto fijo; Student y Senior pueden ser monto fijo por tramo o porcentaje de descuento (1–100, sin montos: se calculan al publicar). Montos de 1 a 10000 centavos o null (por definir). effectiveFrom null = rige al publicar. 409 si no es borrador.
+   * Solo TenantAdmin. Tramos simétricos (A ↔ B = B ↔ A). General siempre es monto fijo; Student y Senior pueden ser monto fijo por tramo o porcentaje de descuento (1–100, sin montos: se calculan al publicar). Montos de 1 a 10000 centavos o null (por definir). effectiveFrom null = rige al publicar. 409 conflict si no es borrador. Exige el rowVersion que devolvió el GET; si otro usuario modificó el borrador antes, 409 concurrency-conflict. Responde el rowVersion nuevo.
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
    * To access only the response body, use `updateFareTable()` instead.
@@ -160,7 +160,7 @@ export class FaresService extends BaseService {
   /**
    * Reemplaza la vigencia, las categorías y los montos de un borrador.
    *
-   * Solo TenantAdmin. Tramos simétricos (A ↔ B = B ↔ A). General siempre es monto fijo; Student y Senior pueden ser monto fijo por tramo o porcentaje de descuento (1–100, sin montos: se calculan al publicar). Montos de 1 a 10000 centavos o null (por definir). effectiveFrom null = rige al publicar. 409 si no es borrador.
+   * Solo TenantAdmin. Tramos simétricos (A ↔ B = B ↔ A). General siempre es monto fijo; Student y Senior pueden ser monto fijo por tramo o porcentaje de descuento (1–100, sin montos: se calculan al publicar). Montos de 1 a 10000 centavos o null (por definir). effectiveFrom null = rige al publicar. 409 conflict si no es borrador. Exige el rowVersion que devolvió el GET; si otro usuario modificó el borrador antes, 409 concurrency-conflict. Responde el rowVersion nuevo.
    *
    * This method provides access only to the response body.
    * To access the full response (for headers, for example), `updateFareTable$Response()` instead.
@@ -180,7 +180,7 @@ export class FaresService extends BaseService {
   /**
    * Elimina un borrador de tarifas.
    *
-   * Solo TenantAdmin. Las tarifas publicadas o archivadas no se eliminan (409 conflict).
+   * Solo TenantAdmin. Exige ?rowVersion= con el valor que devolvió el GET; si otro usuario modificó el borrador antes, 409 concurrency-conflict. Borra también sus categorías y montos. Las tarifas publicadas o archivadas no se eliminan (409 conflict).
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
    * To access only the response body, use `deleteFareTable()` instead.
@@ -195,7 +195,7 @@ export class FaresService extends BaseService {
   /**
    * Elimina un borrador de tarifas.
    *
-   * Solo TenantAdmin. Las tarifas publicadas o archivadas no se eliminan (409 conflict).
+   * Solo TenantAdmin. Exige ?rowVersion= con el valor que devolvió el GET; si otro usuario modificó el borrador antes, 409 concurrency-conflict. Borra también sus categorías y montos. Las tarifas publicadas o archivadas no se eliminan (409 conflict).
    *
    * This method provides access only to the response body.
    * To access the full response (for headers, for example), `deleteFareTable$Response()` instead.
@@ -215,12 +215,12 @@ export class FaresService extends BaseService {
   /**
    * Publica un borrador de tarifas.
    *
-   * Solo TenantAdmin. 422 si no hay tramos, falta la tarifa general de un tramo, una zona está archivada o la vigencia es pasada. Calcula los descuentos (redondeados a 10 centavos, la mitad hacia arriba) y copia los nombres de zona. 409 si la línea ya tiene una tarifa programada. Las advertencias no impiden publicar.
+   * Solo TenantAdmin. 422 si no hay tramos, falta la tarifa general de un tramo, una zona está archivada o la vigencia es pasada. Calcula los descuentos (redondeados a 10 centavos, la mitad hacia arriba) y copia los nombres de zona. 409 conflict si ya no es borrador o si la línea ya tiene una tarifa programada. Exige el rowVersion que devolvió el GET; si otro usuario modificó el borrador antes, 409 concurrency-conflict. Las advertencias no impiden publicar.
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
    * To access only the response body, use `publishFareTable()` instead.
    *
-   * This method doesn't expect any request body.
+   * This method sends `application/json` and handles request body of type `application/json`.
    */
   publishFareTable$Response(params: PublishFareTable$Params, context?: HttpContext): Observable<StrictHttpResponse<PublishFareTableResponse>> {
     const obs = publishFareTable(this.http, this.rootUrl, params, context);
@@ -230,12 +230,12 @@ export class FaresService extends BaseService {
   /**
    * Publica un borrador de tarifas.
    *
-   * Solo TenantAdmin. 422 si no hay tramos, falta la tarifa general de un tramo, una zona está archivada o la vigencia es pasada. Calcula los descuentos (redondeados a 10 centavos, la mitad hacia arriba) y copia los nombres de zona. 409 si la línea ya tiene una tarifa programada. Las advertencias no impiden publicar.
+   * Solo TenantAdmin. 422 si no hay tramos, falta la tarifa general de un tramo, una zona está archivada o la vigencia es pasada. Calcula los descuentos (redondeados a 10 centavos, la mitad hacia arriba) y copia los nombres de zona. 409 conflict si ya no es borrador o si la línea ya tiene una tarifa programada. Exige el rowVersion que devolvió el GET; si otro usuario modificó el borrador antes, 409 concurrency-conflict. Las advertencias no impiden publicar.
    *
    * This method provides access only to the response body.
    * To access the full response (for headers, for example), `publishFareTable$Response()` instead.
    *
-   * This method doesn't expect any request body.
+   * This method sends `application/json` and handles request body of type `application/json`.
    */
   publishFareTable(params: PublishFareTable$Params, context?: HttpContext): Observable<PublishFareTableResponse> {
     const resp = this.publishFareTable$Response(params, context);

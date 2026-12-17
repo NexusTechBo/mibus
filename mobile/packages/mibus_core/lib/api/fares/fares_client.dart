@@ -23,6 +23,7 @@ import 'models/create_fare_table_request.dart' show CreateFareTableRequest;
 import 'models/fare_table_response.dart' show FareTableResponse;
 import 'models/paged_result_of_fare_table_summary_response.dart'
     show PagedResultOfFareTableSummaryResponse;
+import 'models/publish_fare_table_request.dart' show PublishFareTableRequest;
 import 'models/publish_fare_table_response.dart' show PublishFareTableResponse;
 import 'models/update_fare_table_request.dart' show UpdateFareTableRequest;
 
@@ -178,7 +179,7 @@ abstract class FaresClient {
 
   /// Reemplaza la vigencia, las categorías y los montos de un borrador
   ///
-  /// Solo TenantAdmin. Tramos simétricos (A ↔ B = B ↔ A). General siempre es monto fijo; Student y Senior pueden ser monto fijo por tramo o porcentaje de descuento (1–100, sin montos: se calculan al publicar). Montos de 1 a 10000 centavos o null (por definir). effectiveFrom null = rige al publicar. 409 si no es borrador.
+  /// Solo TenantAdmin. Tramos simétricos (A ↔ B = B ↔ A). General siempre es monto fijo; Student y Senior pueden ser monto fijo por tramo o porcentaje de descuento (1–100, sin montos: se calculan al publicar). Montos de 1 a 10000 centavos o null (por definir). effectiveFrom null = rige al publicar. 409 conflict si no es borrador. Exige el rowVersion que devolvió el GET; si otro usuario modificó el borrador antes, 409 concurrency-conflict. Responde el rowVersion nuevo.
   @PUT('/admin/fares/{id}')
   @Headers({'Content-Type': 'application/json'})
   Future<FareTableResponse> updateFareTable({
@@ -193,6 +194,7 @@ abstract class FaresClient {
     CancelToken? cancelToken,
     Options? options,
     required String id,
+    required int rowVersion,
   }) async {
     final _options = (options ?? Options()).copyWith(
       method: "DELETE",
@@ -203,35 +205,45 @@ abstract class FaresClient {
     await _transport.request<dynamic>(
       "/admin/fares/" + id.toString(),
       options: _options,
+      queryParameters: <String, Object?>{"rowVersion": rowVersion},
       cancelToken: cancelToken,
     );
   }
 
   /// Elimina un borrador de tarifas
   ///
-  /// Solo TenantAdmin. Las tarifas publicadas o archivadas no se eliminan (409 conflict).
+  /// Solo TenantAdmin. Exige ?rowVersion= con el valor que devolvió el GET; si otro usuario modificó el borrador antes, 409 concurrency-conflict. Borra también sus categorías y montos. Las tarifas publicadas o archivadas no se eliminan (409 conflict).
   @DELETE('/admin/fares/{id}')
   Future<void> deleteFareTable({
     @Extras() Map<String, Object?> extra = const {},
     @CancelRequest() CancelToken? cancelToken,
     Options? options,
     @Path('id') required String id,
+    @Query('rowVersion') required int rowVersion,
   });
   Future<PublishFareTableResponse> _publishFareTableWithOptions({
     Map<String, Object?> extra = const {},
     CancelToken? cancelToken,
     Options? options,
     required String id,
+    required PublishFareTableRequest body,
   }) async {
     final _options = (options ?? Options()).copyWith(
       method: "POST",
       responseType: ResponseType.json,
       extra: {...?options?.extra, ...extra},
-      headers: {...?options?.headers, 'Accept': "application/json"},
+      contentType: "application/json",
+      headers: {
+        for (final entry
+            in (options?.headers ?? const <String, Object?>{}).entries)
+          if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
+        'Accept': "application/json",
+      },
     );
     final response = await _transport.request<dynamic>(
       "/admin/fares/" + id.toString() + "/publish",
       options: _options,
+      data: convert.jsonEncode(body),
       cancelToken: cancelToken,
     );
     return PublishFareTableResponse.fromJson(
@@ -241,13 +253,15 @@ abstract class FaresClient {
 
   /// Publica un borrador de tarifas
   ///
-  /// Solo TenantAdmin. 422 si no hay tramos, falta la tarifa general de un tramo, una zona está archivada o la vigencia es pasada. Calcula los descuentos (redondeados a 10 centavos, la mitad hacia arriba) y copia los nombres de zona. 409 si la línea ya tiene una tarifa programada. Las advertencias no impiden publicar.
+  /// Solo TenantAdmin. 422 si no hay tramos, falta la tarifa general de un tramo, una zona está archivada o la vigencia es pasada. Calcula los descuentos (redondeados a 10 centavos, la mitad hacia arriba) y copia los nombres de zona. 409 conflict si ya no es borrador o si la línea ya tiene una tarifa programada. Exige el rowVersion que devolvió el GET; si otro usuario modificó el borrador antes, 409 concurrency-conflict. Las advertencias no impiden publicar.
   @POST('/admin/fares/{id}/publish')
+  @Headers({'Content-Type': 'application/json'})
   Future<PublishFareTableResponse> publishFareTable({
     @Extras() Map<String, Object?> extra = const {},
     @CancelRequest() CancelToken? cancelToken,
     Options? options,
     @Path('id') required String id,
+    @Body() required PublishFareTableRequest body,
   });
   Future<FareTableResponse> _archiveFareTableWithOptions({
     Map<String, Object?> extra = const {},
@@ -390,6 +404,7 @@ class _FaresClientWithOptions extends _FaresClient {
     CancelToken? cancelToken,
     Options? options,
     required String id,
+    required int rowVersion,
   }) {
     return options == null
         ? super.deleteFareTable(
@@ -397,12 +412,14 @@ class _FaresClientWithOptions extends _FaresClient {
             cancelToken: cancelToken,
             options: options,
             id: id,
+            rowVersion: rowVersion,
           )
         : _deleteFareTableWithOptions(
             extra: extra,
             cancelToken: cancelToken,
             options: options,
             id: id,
+            rowVersion: rowVersion,
           );
   }
 
@@ -412,6 +429,7 @@ class _FaresClientWithOptions extends _FaresClient {
     CancelToken? cancelToken,
     Options? options,
     required String id,
+    required PublishFareTableRequest body,
   }) {
     return options == null
         ? super.publishFareTable(
@@ -419,12 +437,14 @@ class _FaresClientWithOptions extends _FaresClient {
             cancelToken: cancelToken,
             options: options,
             id: id,
+            body: body,
           )
         : _publishFareTableWithOptions(
             extra: extra,
             cancelToken: cancelToken,
             options: options,
             id: id,
+            body: body,
           );
   }
 

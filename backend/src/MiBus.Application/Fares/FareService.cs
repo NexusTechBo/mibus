@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MiBus.Application.Fares;
 
-public sealed class FareService(IAppDbContext db, ICurrentUser currentUser, TimeProvider timeProvider)
+public sealed class FareService(IAppDbContext db, IRowLocks rowLocks, ICurrentUser currentUser, TimeProvider timeProvider)
 {
     public async Task<PagedResult<FareTableSummaryResponse>> ListAsync(
         Guid? lineId,
@@ -33,6 +33,7 @@ public sealed class FareService(IAppDbContext db, ICurrentUser currentUser, Time
 
         var result = await (from table in tables
                             join tableLine in lines on table.LineId equals tableLine.Id
+                            from publisher in db.Users.AsNoTracking().Where(u => u.Id == table.PublishedBy).DefaultIfEmpty()
                             orderby tableLine.Code, table.Version descending, table.Id
                             select new
                             {
@@ -43,6 +44,7 @@ public sealed class FareService(IAppDbContext db, ICurrentUser currentUser, Time
                                 table.Status,
                                 table.EffectiveFrom,
                                 SegmentCount = table.Rules.Select(r => new { r.OriginZoneId, r.DestinationZoneId }).Distinct().Count(),
+                                PublishedByName = table.Status == FareTableStatus.Draft || publisher == null ? null : publisher.FullName,
                                 table.PublishedAt,
                                 table.CreatedAt,
                                 table.UpdatedAt,
@@ -65,6 +67,7 @@ public sealed class FareService(IAppDbContext db, ICurrentUser currentUser, Time
                     t.EffectiveFrom,
                     validity.EffectiveUntil,
                     t.SegmentCount,
+                    t.PublishedByName,
                     t.PublishedAt,
                     t.CreatedAt,
                     t.UpdatedAt);
@@ -76,8 +79,11 @@ public sealed class FareService(IAppDbContext db, ICurrentUser currentUser, Time
 
     public async Task<FareTableResponse?> GetAsync(Guid id, CancellationToken cancellationToken)
     {
-        var table = await Tables(tracking: false).SingleOrDefaultAsync(t => t.Id == id, cancellationToken);
-        return table is null ? null : await ToResponseAsync(table, cancellationToken);
+        var loaded = await Tables(tracking: false)
+            .Where(t => t.Id == id)
+            .Select(t => new { Table = t, RowVersion = EF.Property<uint>(t, ConcurrencyToken.RowVersionProperty) })
+            .SingleOrDefaultAsync(cancellationToken);
+        return loaded is null ? null : await ToResponseAsync(loaded.Table, loaded.RowVersion, cancellationToken);
     }
 
     public async Task<FareTableResponse> CreateAsync(CreateFareTableRequest request, CancellationToken cancellationToken)
@@ -99,54 +105,71 @@ public sealed class FareService(IAppDbContext db, ICurrentUser currentUser, Time
         var draft = source?.CopyAsDraft(request.LineId, version) ?? FareTable.CreateDraft(request.LineId, version);
         db.FareTables.Add(draft);
         await db.SaveChangesAsync(cancellationToken);
-        return await ToResponseAsync(draft, cancellationToken);
+        return await ToResponseAsync(draft, db.VersionOf(draft, ConcurrencyToken.RowVersionProperty), cancellationToken);
     }
 
     public async Task<FareTableResponse?> UpdateAsync(Guid id, UpdateFareTableRequest request, CancellationToken cancellationToken)
     {
-        var table = await Tables(tracking: true).SingleOrDefaultAsync(t => t.Id == id, cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var table = await LockDraftAsync(id, request.RowVersion, cancellationToken);
         if (table is null)
         {
             return null;
         }
 
-        EnsureDraft(table);
         await EnsureActiveZonesAsync(request.Rules, cancellationToken);
         table.Replace(
             request.EffectiveFrom,
             [.. request.Categories.Select(c => new FareCategorySetting(c.Category, c.Calculation, c.DiscountPercent))],
             [.. request.Rules.Select(r => new FareAmount(FareSegment.Between(r.OriginZoneId, r.DestinationZoneId), r.Category, r.AmountCents))]);
         db.Entry(table).Property(t => t.UpdatedAt).IsModified = true;
-        await db.SaveChangesAsync(cancellationToken);
-        return await ToResponseAsync(table, cancellationToken);
+        await db.SaveVersionedChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return await ToResponseAsync(table, db.VersionOf(table, ConcurrencyToken.RowVersionProperty), cancellationToken);
     }
 
-    public async Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken)
+    public async Task<bool> DeleteAsync(Guid id, uint? requestedRowVersion, CancellationToken cancellationToken)
     {
-        var table = await Tables(tracking: true).SingleOrDefaultAsync(t => t.Id == id, cancellationToken);
+        if (requestedRowVersion is not { } rowVersion || rowVersion == 0)
+        {
+            throw RequestErrors.Invalid("rowVersion", ConcurrencyRules.MissingVersionMessage);
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var table = await LockDraftAsync(id, rowVersion, cancellationToken);
         if (table is null)
         {
             return false;
         }
 
-        EnsureDraft(table);
         db.FareTables.Remove(table);
-        await db.SaveChangesAsync(cancellationToken);
+        await db.SaveVersionedChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return true;
     }
 
-    public async Task<PublishFareTableResponse?> PublishAsync(Guid id, CancellationToken cancellationToken)
+    public async Task<PublishFareTableResponse?> PublishAsync(Guid id, PublishFareTableRequest request, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(request);
         var now = timeProvider.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var locked = await db.FareTables
-            .Where(t => t.Id == id && t.Status == FareTableStatus.Draft)
+            .Where(t => t.Id == id
+                && t.Status == FareTableStatus.Draft
+                && EF.Property<uint>(t, ConcurrencyToken.RowVersionProperty) == request.RowVersion)
             .ExecuteUpdateAsync(setters => setters.SetProperty(t => t.UpdatedAt, now), cancellationToken);
         if (locked == 0)
         {
-            return await db.FareTables.AnyAsync(t => t.Id == id, cancellationToken)
-                ? throw new ConflictException("Esta tarifa ya fue publicada o archivada. Para cambiarla cree un borrador nuevo.")
-                : null;
+            var status = await db.FareTables
+                .Where(t => t.Id == id)
+                .Select(t => (FareTableStatus?)t.Status)
+                .SingleOrDefaultAsync(cancellationToken);
+            return status switch
+            {
+                null => null,
+                FareTableStatus.Draft => throw new ConcurrencyConflictException(),
+                _ => throw new ConflictException("Esta tarifa ya fue publicada o archivada. Para cambiarla cree un borrador nuevo."),
+            };
         }
 
         var draft = await Tables(tracking: true).SingleAsync(t => t.Id == id, cancellationToken);
@@ -176,7 +199,7 @@ public sealed class FareService(IAppDbContext db, ICurrentUser currentUser, Time
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
-        var response = await ToResponseAsync(draft, cancellationToken);
+        var response = await ToResponseAsync(draft, db.VersionOf(draft, ConcurrencyToken.RowVersionProperty), cancellationToken);
         return new PublishFareTableResponse(response, response.Warnings);
     }
 
@@ -199,7 +222,7 @@ public sealed class FareService(IAppDbContext db, ICurrentUser currentUser, Time
         table.Archive(now);
         db.AuditLogs.Add(AuditTrail.ByUser(currentUser.UserId, AuditActions.FareTableArchived, AuditEntities.FareTable, table.Id, Snapshot(table)));
         await db.SaveChangesAsync(cancellationToken);
-        return await ToResponseAsync(table, cancellationToken);
+        return await ToResponseAsync(table, db.VersionOf(table, ConcurrencyToken.RowVersionProperty), cancellationToken);
     }
 
     public static object Snapshot(FareTable table) => new
@@ -257,13 +280,27 @@ public sealed class FareService(IAppDbContext db, ICurrentUser currentUser, Time
         return PublicationSnapshot(table, previous?.Version, GeneralChanges(before, [.. table.Rules]));
     }
 
+    private async Task<FareTable?> LockDraftAsync(Guid id, uint rowVersion, CancellationToken cancellationToken)
+    {
+        await rowLocks.LockFareTableAsync(id, cancellationToken);
+        var table = await Tables(tracking: true).SingleOrDefaultAsync(t => t.Id == id, cancellationToken);
+        if (table is null)
+        {
+            return null;
+        }
+
+        EnsureDraft(table);
+        db.ExpectVersion(table, rowVersion, ConcurrencyToken.RowVersionProperty);
+        return table;
+    }
+
     private IQueryable<FareTable> Tables(bool tracking)
     {
         var tables = db.FareTables.Include(t => t.Categories).Include(t => t.Rules);
         return tracking ? tables : tables.AsNoTracking();
     }
 
-    private async Task<FareTableResponse> ToResponseAsync(FareTable table, CancellationToken cancellationToken)
+    private async Task<FareTableResponse> ToResponseAsync(FareTable table, uint rowVersion, CancellationToken cancellationToken)
     {
         var lineCode = await db.Lines.AsNoTracking()
             .Where(l => l.Id == table.LineId)
@@ -277,6 +314,14 @@ public sealed class FareService(IAppDbContext db, ICurrentUser currentUser, Time
         var names = zones.ToDictionary(z => z.Id, z => z.Name);
         var schedule = await FareQueries.ScheduleAsync(db, [table.LineId], timeProvider.GetUtcNow(), cancellationToken);
         var validity = schedule.ValidityOf(table.Id, table.Status);
+        string? publishedByName = null;
+        if (!table.IsDraft && table.PublishedBy is { } publisherId)
+        {
+            publishedByName = await db.Users.AsNoTracking()
+                .Where(u => u.Id == publisherId)
+                .Select(u => u.FullName)
+                .SingleOrDefaultAsync(cancellationToken);
+        }
 
         return new FareTableResponse(
             table.Id,
@@ -303,9 +348,11 @@ public sealed class FareService(IAppDbContext db, ICurrentUser currentUser, Time
                 .ThenBy(r => r.Category)],
             await FareQueries.WarningsAsync(db, table.LineId, zones, cancellationToken),
             table.PublishedBy,
+            publishedByName,
             table.PublishedAt,
             table.CreatedAt,
-            table.UpdatedAt);
+            table.UpdatedAt,
+            rowVersion);
     }
 
     private async Task EnsureActiveZonesAsync(IReadOnlyList<FareRuleInput> rules, CancellationToken cancellationToken)
