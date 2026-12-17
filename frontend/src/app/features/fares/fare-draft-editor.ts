@@ -205,7 +205,7 @@ const MARKED_ERRORS_MESSAGE = 'Revise los montos y tramos marcados.';
             } @else if (zonesLoaded() && activeZones().length === 0) {
               <p class="alert-warning">
                 Primero cree las zonas tarifarias en
-                <a routerLink="/rutas" class="font-semibold underline">Rutas y zonas</a>.
+                <a routerLink="/rutas/zonas" class="font-semibold underline">Rutas y zonas</a>.
               </p>
             }
             @if (model().zones.length > 0) {

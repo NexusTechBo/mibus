@@ -28,6 +28,8 @@
     "maplibre-gl": "^6.22.0",
     "qrcode-generator": "^2.0.4",
     "rxjs": "~7.8.0",
+    "terra-draw": "^1.41.0",
+    "terra-draw-maplibre-gl-adapter": "^1.5.0",
     "tslib": "^2.3.0"
   },
   "devDependencies": {

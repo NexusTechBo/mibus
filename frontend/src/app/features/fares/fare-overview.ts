@@ -113,7 +113,7 @@ export const DRAFT_EXISTS_MESSAGE =
         @if (noZones()) {
           <p class="alert-warning">
             Primero cree las zonas tarifarias en
-            <a routerLink="/rutas" class="font-semibold underline">Rutas y zonas</a>.
+            <a routerLink="/rutas/zonas" class="font-semibold underline">Rutas y zonas</a>.
           </p>
         }
 

@@ -1,5 +1,6 @@
 import { InjectionToken } from '@angular/core';
 import type { AddLayerObject } from 'maplibre-gl';
+import { DrawController, DrawOptions } from './drawing';
 import { Bounds, FeatureCollection, LngLat } from './geojson';
 
 export type MapLayer = AddLayerObject;
@@ -15,6 +16,7 @@ export interface MapAdapter {
   onFeatureClick(layerId: string, handler: (properties: Record<string, unknown>) => void): void;
   fitBounds(bounds: Bounds, padding: number): void;
   resize(): void;
+  startDrawing(options: DrawOptions): Promise<DrawController>;
   destroy(): void;
 }
 

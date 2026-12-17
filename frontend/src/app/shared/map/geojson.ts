@@ -10,7 +10,12 @@ export interface LineShape {
   coordinates: LngLat[];
 }
 
-export type Shape = PointShape | LineShape;
+export interface PolygonShape {
+  type: 'Polygon';
+  coordinates: LngLat[][];
+}
+
+export type Shape = PointShape | LineShape | PolygonShape;
 
 export interface Feature<S extends Shape = Shape, P = unknown> {
   type: 'Feature';
