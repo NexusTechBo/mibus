@@ -3,7 +3,6 @@ using MiBus.Application.Common;
 using MiBus.Application.Fares;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.OpenApi;
 
 namespace MiBus.Api.Fares;
 
@@ -11,7 +10,6 @@ internal static class FareEndpoints
 {
     public const string Tag = "Fares";
     public const long MaxBodyBytes = 1024 * 1024;
-    public const string RowVersionParameter = "rowVersion";
 
     public static RouteGroupBuilder MapFareEndpoints(this RouteGroupBuilder admin)
     {
@@ -63,18 +61,7 @@ internal static class FareEndpoints
                 "eliminan (409 conflict).")
             .WriteEndpoint()
             .ProducesValidationProblem()
-            .AddOpenApiOperationTransformer((operation, _, _) =>
-            {
-                foreach (var parameter in operation.Parameters ?? [])
-                {
-                    if (parameter is OpenApiParameter { Name: RowVersionParameter } rowVersion)
-                    {
-                        rowVersion.Required = true;
-                    }
-                }
-
-                return Task.CompletedTask;
-            });
+            .RequireQueryParameter(AdminEndpoints.RowVersionParameter);
 
         group.MapPost("/{id:guid}/publish", PublishAsync)
             .WithName("PublishFareTable")

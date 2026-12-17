@@ -24,9 +24,9 @@ public sealed class RouteRaceTests(PostgresFixture database)
     [Theory]
     [InlineData("DELETE")]
     [InlineData("PUT")]
-    public async Task ChangingADraftWithLandmarks_WhileItIsPublished_Is409NeverA500(string method)
+    public async Task ChangingADraftWithLandmarks_PublishedRightBeforeItIsLocked_Is409NeverA500(string method)
     {
-        var publisher = new PublishBeforeLandmarkChange(database);
+        var publisher = new PublishBeforeRouteLock(database);
         await using var api = new IdentityApiFactory(
             database,
             configureServices: services => services.ConfigureDbContext<MiBusDbContext>(options => options.AddInterceptors(publisher)));
@@ -47,8 +47,9 @@ public sealed class RouteRaceTests(PostgresFixture database)
 
         publisher.Arm(draft.Id);
         using var response = method == "DELETE"
-            ? await client.DeleteAsAsync($"/admin/routes/{draft.Id}", admin, _ct)
-            : await client.PutAsAsync($"/admin/routes/{draft.Id}", admin, _ct, new { body.geometry, landmarks = Array.Empty<object>() });
+            ? await client.DeleteAsAsync($"/admin/routes/{draft.Id}?rowVersion={draft.RowVersion}", admin, _ct)
+            : await client.PutAsAsync(
+                $"/admin/routes/{draft.Id}", admin, _ct, new { body.geometry, rowVersion = draft.RowVersion, landmarks = Array.Empty<object>() });
 
         Assert.True(publisher.Fired, "La publicación concurrente no se ejecutó.");
         var problem = await response.ExpectProblemAsync(HttpStatusCode.Conflict, _ct);
@@ -96,7 +97,7 @@ public sealed class RouteRaceTests(PostgresFixture database)
         return (await response.ExpectAsync<LineResponse>(HttpStatusCode.Created, _ct)).Id;
     }
 
-    private sealed class PublishBeforeLandmarkChange(PostgresFixture database) : DbCommandInterceptor
+    private sealed class PublishBeforeRouteLock(PostgresFixture database) : DbCommandInterceptor
     {
         private Guid _routeId;
         private int _armed;
@@ -131,7 +132,8 @@ public sealed class RouteRaceTests(PostgresFixture database)
 
         private async Task PublishIfArmedAsync(DbCommand command, CancellationToken cancellationToken)
         {
-            if (!command.CommandText.Contains("DELETE FROM route_landmarks", StringComparison.Ordinal)
+            if (!command.CommandText.Contains("FROM routes WHERE id", StringComparison.Ordinal)
+                || !command.CommandText.Contains("FOR UPDATE", StringComparison.Ordinal)
                 || Interlocked.Exchange(ref _armed, 0) == 0)
             {
                 return;

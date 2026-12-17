@@ -154,10 +154,11 @@ class _RoutesClient extends RoutesClient {
     CancelToken? cancelToken,
     Options? options,
     required String id,
+    required int rowVersion,
   }) async {
     final _extra = <String, dynamic>{};
     _extra.addAll(extra);
-    final queryParameters = <String, dynamic>{};
+    final queryParameters = <String, dynamic>{r'rowVersion': rowVersion};
     queryParameters.removeWhere((k, v) => v == null);
     final _headers = <String, dynamic>{r'Accept': 'application/json'};
     _headers.removeWhere((k, v) => v == null);
@@ -218,16 +219,26 @@ class _RoutesClient extends RoutesClient {
     CancelToken? cancelToken,
     Options? options,
     required String id,
+    required PublishRouteRequest body,
   }) async {
     final _extra = <String, dynamic>{};
     _extra.addAll(extra);
     final queryParameters = <String, dynamic>{};
     queryParameters.removeWhere((k, v) => v == null);
-    final _headers = <String, dynamic>{r'Accept': 'application/json'};
+    final _headers = <String, dynamic>{
+      r'Accept': 'application/json',
+      r'Content-Type': 'application/json',
+    };
     _headers.removeWhere((k, v) => v == null);
-    const Map<String, dynamic>? _data = null;
+    final _data = <String, dynamic>{};
+    _data.addAll(body.toJson());
     final _options = _setStreamType<PublishRouteResponse>(
-      Options(method: 'POST', headers: _headers, extra: _extra)
+      Options(
+            method: 'POST',
+            headers: _headers,
+            extra: _extra,
+            contentType: 'application/json',
+          )
           .compose(
             _dio.options,
             '/admin/routes/${id}/publish',

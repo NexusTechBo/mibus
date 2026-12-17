@@ -9,11 +9,14 @@ using MiBus.Api.Shifts;
 using MiBus.Api.Tracking;
 using MiBus.Api.Validation;
 using MiBus.Api.Zones;
+using Microsoft.OpenApi;
 
 namespace MiBus.Api.Administration;
 
 internal static class AdminEndpoints
 {
+    public const string RowVersionParameter = "rowVersion";
+
     public static IEndpointRouteBuilder MapAdministrationEndpoints(this IEndpointRouteBuilder app)
     {
         var admin = app.MapGroup("/admin").RequireAuthorization(AuthPolicies.TenantStaff);
@@ -45,6 +48,20 @@ internal static class AdminEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
+    public static RouteHandlerBuilder RequireQueryParameter(this RouteHandlerBuilder builder, string name) =>
+        builder.AddOpenApiOperationTransformer((operation, _, _) =>
+        {
+            foreach (var parameter in operation.Parameters ?? [])
+            {
+                if (parameter is OpenApiParameter openApiParameter && openApiParameter.Name == name)
+                {
+                    openApiParameter.Required = true;
+                }
+            }
+
+            return Task.CompletedTask;
+        });
 
     public static RouteHandlerBuilder WriteEndpoint<TRequest>(this RouteHandlerBuilder builder, string policy = AuthPolicies.TenantAdmin)
         where TRequest : class =>

@@ -121,6 +121,28 @@ public sealed class OpenApiDocumentTests
             schemas.GetProperty("GeoJsonLineStringInputType").GetProperty("enum").EnumerateArray().Select(value => value.GetString()));
     }
 
+    [Theory]
+    [InlineData("/admin/routes/{id}", "/admin/routes/{id}/publish", "PublishRouteRequest")]
+    [InlineData("/admin/fares/{id}", "/admin/fares/{id}/publish", "PublishFareTableRequest")]
+    public async Task CommittedDocument_RequiresTheRowVersionToDeleteAndPublishDrafts(string resource, string publish, string publishSchema)
+    {
+        var committed = await File.ReadAllTextAsync(FindCommittedDocument(), TestContext.Current.CancellationToken);
+        using var document = JsonDocument.Parse(committed);
+        var paths = document.RootElement.GetProperty("paths");
+        var schemas = document.RootElement.GetProperty("components").GetProperty("schemas");
+
+        var rowVersion = Assert.Single(
+            paths.GetProperty(resource).GetProperty("delete").GetProperty("parameters").EnumerateArray(),
+            parameter => parameter.GetProperty("name").GetString() == "rowVersion");
+        Assert.Equal("query", rowVersion.GetProperty("in").GetString());
+        Assert.True(rowVersion.GetProperty("required").GetBoolean());
+        Assert.Equal(
+            $"#/components/schemas/{publishSchema}",
+            paths.GetProperty(publish).GetProperty("post").GetProperty("requestBody").GetProperty("content")
+                .GetProperty("application/json").GetProperty("schema").GetProperty("$ref").GetString());
+        Assert.Contains("rowVersion", schemas.GetProperty(publishSchema).GetProperty("required").EnumerateArray().Select(value => value.GetString()));
+    }
+
     private static void AssertGeometry(JsonElement schemas, string name, string typeSchema, string typeValue, int depth)
     {
         var properties = schemas.GetProperty(name).GetProperty("properties");

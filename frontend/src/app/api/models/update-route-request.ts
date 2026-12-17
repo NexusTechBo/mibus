@@ -6,4 +6,9 @@ import { RouteLandmarkInput } from '../models/route-landmark-input';
 export interface UpdateRouteRequest {
   geometry: LineStringInput;
   landmarks?: Array<RouteLandmarkInput> | null;
+
+  /**
+   * Versión del registro (xmin de Postgres). Se envía tal cual al actualizar; si otro usuario lo modificó antes, la actualización responde 409 concurrency-conflict.
+   */
+  rowVersion: number;
 }

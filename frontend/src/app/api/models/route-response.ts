@@ -17,6 +17,12 @@ export interface RouteResponse {
   lineId: string;
   publishedAt: string | null;
   publishedBy: string | null;
+  publishedByName: string | null;
+
+  /**
+   * Versión del registro (xmin de Postgres). Se envía tal cual al actualizar; si otro usuario lo modificó antes, la actualización responde 409 concurrency-conflict.
+   */
+  rowVersion: number;
   status: RouteStatus;
   updatedAt: string;
   version: number;
