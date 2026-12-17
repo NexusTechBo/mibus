@@ -4,9 +4,9 @@ import { closeRing, openRing } from './geo-measure';
 export const MAX_GEO_FILE_BYTES = 10 * 1024 * 1024;
 export const MAX_GEO_CANDIDATES = 200;
 
-export type GeoCandidateKind = 'polygon';
+export type GeoCandidateKind = 'polygon' | 'line';
 
-export type GeoFormat = 'geojson' | 'kml';
+export type GeoFormat = 'geojson' | 'kml' | 'gpx';
 
 export interface GeoCandidate {
   kind: GeoCandidateKind;
@@ -27,9 +27,13 @@ export type GeoFile = Pick<File, 'name' | 'size' | 'text'>;
 
 export class GeoFileError extends Error {}
 
-export const GEO_FILE_ACCEPT = '.kml,.geojson,.json';
+export const GEO_FILE_ACCEPT: Record<GeoCandidateKind, string> = {
+  polygon: '.kml,.geojson,.json',
+  line: '.kml,.gpx,.geojson,.json',
+};
 
-const KIND_NAMES: Record<GeoCandidateKind, string> = { polygon: 'polígonos' };
+const KIND_NAMES: Record<GeoCandidateKind, string> = { polygon: 'polígonos', line: 'recorridos' };
+const KIND_LABELS: Record<GeoCandidateKind, string> = { polygon: 'Polígono', line: 'Recorrido' };
 const NAME_PROPERTIES = ['name', 'nombre', 'Name', 'NAME', 'Nombre'];
 const WGS84_CRS = /CRS84$|EPSG:{1,2}4326$/i;
 const BOLIVIA = { minLng: -70, maxLng: -57, minLat: -23, maxLat: -9 };
@@ -40,18 +44,39 @@ export const OUTSIDE_BOLIVIA_MESSAGE =
   'Las coordenadas del archivo caen fuera de Bolivia. Revise que sean longitud y latitud WGS84 (EPSG:4326).';
 export const SWAPPED_MESSAGE =
   'Las coordenadas del archivo caen fuera de Bolivia: la latitud y la longitud parecen invertidas. Corríjalas en el archivo y vuelva a importarlo.';
-export const TOO_MANY_CANDIDATES_MESSAGE = `El archivo tiene más de ${MAX_GEO_CANDIDATES} polígonos: se tomaron los primeros ${MAX_GEO_CANDIDATES}.`;
+
+function candidatesName(kinds: readonly GeoCandidateKind[]): string {
+  return kinds.length === 1 ? KIND_NAMES[kinds[0]] : 'elementos';
+}
+
+export function tooManyCandidatesMessage(kinds: readonly GeoCandidateKind[]): string {
+  return `El archivo tiene más de ${MAX_GEO_CANDIDATES} ${candidatesName(kinds)}: se tomaron los primeros ${MAX_GEO_CANDIDATES}.`;
+}
+
+export const TOO_MANY_CANDIDATES_MESSAGE = tooManyCandidatesMessage(['polygon']);
+
+export function unsupportedFormatMessage(kinds: readonly GeoCandidateKind[]): string {
+  return kinds.includes('line')
+    ? 'Use un archivo KML, GPX o GeoJSON (.kml, .gpx, .geojson o .json).'
+    : 'Use un archivo KML o GeoJSON (.kml, .geojson o .json).';
+}
 
 export function detectFormat(fileName: string, text: string): GeoFormat | null {
   const extension = fileName.toLowerCase().split('.').pop() ?? '';
   if (extension === 'kml') {
     return 'kml';
   }
+  if (extension === 'gpx') {
+    return 'gpx';
+  }
   if (extension === 'geojson' || extension === 'json') {
     return 'geojson';
   }
   const start = text.trimStart().charAt(0);
-  return start === '<' ? 'kml' : start === '{' ? 'geojson' : null;
+  if (start === '<') {
+    return /<(?:\w+:)?gpx[\s>]/.test(text) ? 'gpx' : 'kml';
+  }
+  return start === '{' ? 'geojson' : null;
 }
 
 type PositionCheck = LngLat | 'invalid' | 'projected';
@@ -88,37 +113,78 @@ export function locationWarning(candidates: readonly GeoCandidate[]): string | n
     : OUTSIDE_BOLIVIA_MESSAGE;
 }
 
+function withoutConsecutiveDuplicates(positions: readonly LngLat[]): LngLat[] {
+  return positions.filter(
+    (position, index) =>
+      index === 0 ||
+      position[0] !== positions[index - 1][0] ||
+      position[1] !== positions[index - 1][1],
+  );
+}
+
 class CandidateCollector {
   readonly candidates: GeoCandidate[] = [];
   readonly warnings: string[] = [];
-  private seen = 0;
+  private readonly seen: Record<GeoCandidateKind, number> = { polygon: 0, line: 0 };
   private projected = false;
   private truncated = false;
 
   constructor(private readonly kinds: readonly GeoCandidateKind[]) {}
 
-  addPolygon(rings: unknown, name: string | null): void {
-    if (!this.kinds.includes('polygon')) {
-      return;
+  private start(kind: GeoCandidateKind, name: string | null): string | null {
+    if (!this.kinds.includes(kind)) {
+      return null;
     }
     if (this.candidates.length >= MAX_GEO_CANDIDATES) {
       this.truncated = true;
-      return;
+      return null;
     }
-    this.seen++;
-    const label = name ?? `Polígono ${this.seen}`;
-    const ringList = Array.isArray(rings) ? rings : [];
-    const exterior = Array.isArray(ringList[0]) ? (ringList[0] as unknown[]).map(toPosition) : [];
-    if (exterior.includes('projected') && !exterior.includes('invalid')) {
+    this.seen[kind]++;
+    return name ?? `${KIND_LABELS[kind]} ${this.seen[kind]}`;
+  }
+
+  private validPositions(values: unknown, label: string): LngLat[] | null {
+    const checked = Array.isArray(values) ? values.map(toPosition) : [];
+    if (checked.includes('projected') && !checked.includes('invalid')) {
       this.projected = true;
       this.warnings.push(`Se omitió «${label}»: sus coordenadas no son longitud y latitud.`);
-      return;
+      return null;
     }
-    if (exterior.length === 0 || exterior.includes('invalid')) {
+    if (checked.length === 0 || checked.includes('invalid')) {
       this.warnings.push(`Se omitió «${label}»: sus coordenadas no son válidas.`);
+      return null;
+    }
+    return checked as LngLat[];
+  }
+
+  addLine(positions: unknown, name: string | null): void {
+    const label = this.start('line', name);
+    if (label === null) {
       return;
     }
-    const positions = closeRing(exterior as LngLat[]);
+    const valid = this.validPositions(positions, label);
+    if (!valid) {
+      return;
+    }
+    const line = withoutConsecutiveDuplicates(valid);
+    if (line.length < 2) {
+      this.warnings.push(`Se omitió «${label}»: tiene menos de 2 puntos distintos.`);
+      return;
+    }
+    this.candidates.push({ kind: 'line', name: label, coordinates: line });
+  }
+
+  addPolygon(rings: unknown, name: string | null): void {
+    const label = this.start('polygon', name);
+    if (label === null) {
+      return;
+    }
+    const ringList = Array.isArray(rings) ? rings : [];
+    const exterior = this.validPositions(ringList[0], label);
+    if (!exterior) {
+      return;
+    }
+    const positions = closeRing(exterior);
     if (openRing(positions).length < 3) {
       this.warnings.push(`Se omitió «${label}»: tiene menos de 3 puntos.`);
       return;
@@ -153,7 +219,7 @@ class CandidateCollector {
       warnings.push(location);
     }
     if (this.truncated) {
-      warnings.push(TOO_MANY_CANDIDATES_MESSAGE);
+      warnings.push(tooManyCandidatesMessage(this.kinds));
     }
     return { candidates: this.candidates, warnings };
   }
@@ -198,6 +264,16 @@ function collectGeoJson(value: unknown, name: string | null, collector: Candidat
       const geometries = Array.isArray(node['geometries']) ? node['geometries'] : [];
       geometries.forEach((geometry, index) =>
         collectGeoJson(geometry, partName(name, index, geometries.length), collector),
+      );
+      return;
+    }
+    case 'LineString':
+      collector.addLine(node['coordinates'], name);
+      return;
+    case 'MultiLineString': {
+      const lines = Array.isArray(node['coordinates']) ? node['coordinates'] : [];
+      lines.forEach((positions, index) =>
+        collector.addLine(positions, partName(name, index, lines.length)),
       );
       return;
     }
@@ -273,23 +349,93 @@ function kmlRings(polygon: Element): unknown[] {
   return [exterior, ...holes];
 }
 
-function parseKml(text: string, collector: CandidateCollector): void {
+function parseXml(text: string, invalidMessage: string): Document {
   const document = new DOMParser().parseFromString(text, 'application/xml');
   if (document.getElementsByTagName('parsererror').length > 0 || !document.documentElement) {
-    throw new GeoFileError('El archivo no es un KML válido.');
+    throw new GeoFileError(invalidMessage);
   }
+  return document;
+}
+
+function parseNumber(value: string | null | undefined): number {
+  return value === null || value === undefined || value.trim() === '' ? NaN : Number(value);
+}
+
+function trackCoordinates(track: Element): unknown[] {
+  return elementsByName(track, 'coord').map((coord) =>
+    (coord.textContent ?? '').trim().split(/\s+/).map(parseNumber),
+  );
+}
+
+const KML_GEOMETRIES: Record<string, GeoCandidateKind> = {
+  Polygon: 'polygon',
+  LineString: 'line',
+  Track: 'line',
+};
+
+function kmlGeometries(root: Document | Element, kinds: readonly GeoCandidateKind[]): Element[] {
+  return elementsByName(root, '*').filter((element) => {
+    const kind = KML_GEOMETRIES[element.localName];
+    return kind !== undefined && kinds.includes(kind);
+  });
+}
+
+function addKmlGeometry(geometry: Element, name: string | null, collector: CandidateCollector) {
+  switch (geometry.localName) {
+    case 'Polygon':
+      collector.addPolygon(kmlRings(geometry), name);
+      return;
+    case 'LineString':
+      collector.addLine(
+        kmlCoordinates(elementsByName(geometry, 'coordinates')[0]?.textContent),
+        name,
+      );
+      return;
+    case 'Track':
+      collector.addLine(trackCoordinates(geometry), name);
+      return;
+  }
+}
+
+function parseKml(
+  text: string,
+  kinds: readonly GeoCandidateKind[],
+  collector: CandidateCollector,
+): void {
+  const document = parseXml(text, 'El archivo no es un KML válido.');
   const placemarks = elementsByName(document, 'Placemark');
   const groups =
     placemarks.length > 0
       ? placemarks.map((placemark) => ({
           name: childText(placemark, 'name'),
-          polygons: elementsByName(placemark, 'Polygon'),
+          geometries: kmlGeometries(placemark, kinds),
         }))
-      : [{ name: null, polygons: elementsByName(document, 'Polygon') }];
+      : [{ name: null, geometries: kmlGeometries(document, kinds) }];
   for (const group of groups) {
-    group.polygons.forEach((polygon, index) =>
-      collector.addPolygon(kmlRings(polygon), partName(group.name, index, group.polygons.length)),
+    group.geometries.forEach((geometry, index) =>
+      addKmlGeometry(geometry, partName(group.name, index, group.geometries.length), collector),
     );
+  }
+}
+
+function gpxPoints(parent: Element, pointName: string): unknown[] {
+  return elementsByName(parent, pointName).map((point) => [
+    parseNumber(point.getAttribute('lon')),
+    parseNumber(point.getAttribute('lat')),
+  ]);
+}
+
+function parseGpx(text: string, collector: CandidateCollector): void {
+  const document = parseXml(text, 'El archivo no es un GPX válido.');
+  for (const track of elementsByName(document, 'trk')) {
+    const name = childText(track, 'name');
+    const segments = elementsByName(track, 'trkseg');
+    segments.forEach((segment, index) =>
+      collector.addLine(gpxPoints(segment, 'trkpt'), partName(name, index, segments.length)),
+    );
+  }
+  for (const route of elementsByName(document, 'rte')) {
+    collector.addLine(gpxPoints(route, 'rtept'), childText(route, 'name'));
   }
 }
 
@@ -299,29 +445,37 @@ export function parseGeoText(
   options: GeoFileOptions,
 ): GeoFileResult {
   const collector = new CandidateCollector(options.kinds);
-  switch (detectFormat(fileName, text)) {
-    case 'geojson':
-      parseGeoJson(text, collector);
-      break;
-    case 'kml':
-      parseKml(text, collector);
-      break;
-    default:
-      throw new GeoFileError('Use un archivo KML o GeoJSON (.kml, .geojson o .json).');
+  const format = detectFormat(fileName, text);
+  if (format === 'geojson') {
+    parseGeoJson(text, collector);
+  } else if (format === 'kml') {
+    parseKml(text, options.kinds, collector);
+  } else if (format === 'gpx' && options.kinds.includes('line')) {
+    parseGpx(text, collector);
+  } else {
+    throw new GeoFileError(unsupportedFormatMessage(options.kinds));
   }
   return collector.result();
 }
 
+export function kmzMessage(kinds: readonly GeoCandidateKind[]): string {
+  return kinds.includes('line')
+    ? 'Los archivos KMZ están comprimidos: descomprímalo y elija el archivo KML que trae adentro, o exporte el recorrido como GPX.'
+    : 'Los archivos KMZ están comprimidos: descomprímalo y elija el archivo KML que trae adentro.';
+}
+
+export function tooLargeMessage(kinds: readonly GeoCandidateKind[]): string {
+  return kinds.includes('line')
+    ? 'El archivo pesa más de 10 MB. Exporte solo el recorrido que necesita o simplifíquelo con menos puntos.'
+    : 'El archivo pesa más de 10 MB. Exporte solo la zona que necesita o simplifique el límite.';
+}
+
 export async function readGeoFile(file: GeoFile, options: GeoFileOptions): Promise<GeoFileResult> {
   if (file.name.toLowerCase().endsWith('.kmz')) {
-    throw new GeoFileError(
-      'Los archivos KMZ están comprimidos: descomprímalo y elija el archivo KML que trae adentro.',
-    );
+    throw new GeoFileError(kmzMessage(options.kinds));
   }
   if (file.size > MAX_GEO_FILE_BYTES) {
-    throw new GeoFileError(
-      'El archivo pesa más de 10 MB. Exporte solo la zona que necesita o simplifique el límite.',
-    );
+    throw new GeoFileError(tooLargeMessage(options.kinds));
   }
   return parseGeoText(await file.text(), file.name, options);
 }

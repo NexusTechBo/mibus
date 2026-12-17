@@ -16,6 +16,9 @@ class UpdateRouteRequest {
   const UpdateRouteRequest({
     /// GeoJSON de una línea: un LineString (type = LineString, coordinates) o un Feature cuya geometry es un LineString (type = Feature, geometry). Las propiedades del Feature se ignoran.
     required this.geometry,
+
+    /// Versión del registro (xmin de Postgres). Se envía tal cual al actualizar; si otro usuario lo modificó antes, la actualización responde 409 concurrency-conflict.
+    required this.rowVersion,
     this.landmarks,
     this.additionalProperties = const {},
   });
@@ -27,10 +30,19 @@ class UpdateRouteRequest {
   @JsonKey(required: true, disallowNullValue: true)
   final LineStringInput geometry;
 
+  /// Versión del registro (xmin de Postgres). Se envía tal cual al actualizar; si otro usuario lo modificó antes, la actualización responde 409 concurrency-conflict.
+  @JsonKey(
+    required: true,
+    disallowNullValue: true,
+    fromJson: UpdateRouteRequest._read_rowVersion,
+    toJson: UpdateRouteRequest._write_rowVersion,
+  )
+  final int rowVersion;
+
   @JsonKey(includeIfNull: false)
   final List<RouteLandmarkInput>? landmarks;
 
-  static const _knownKeys = <String>{"geometry", "landmarks"};
+  static const _knownKeys = <String>{"geometry", "rowVersion", "landmarks"};
 
   @JsonKey(
     readValue: UpdateRouteRequest._extras,
@@ -38,6 +50,10 @@ class UpdateRouteRequest {
     includeToJson: false,
   )
   final Map<String, Object?> additionalProperties;
+
+  static int _read_rowVersion(Object? value) => value as int;
+
+  static Object? _write_rowVersion(int value) => value;
 
   static Object? _extras(Map map, String _) => {
     for (final entry in map.entries)

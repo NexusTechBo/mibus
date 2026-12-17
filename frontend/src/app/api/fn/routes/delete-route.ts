@@ -10,12 +10,14 @@ import { RequestBuilder } from '../../request-builder';
 
 export interface DeleteRoute$Params {
   id: string;
+  rowVersion: number;
 }
 
 export function deleteRoute(http: HttpClient, rootUrl: string, params: DeleteRoute$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
   const rb = new RequestBuilder(rootUrl, deleteRoute.PATH, 'delete');
   if (params) {
     rb.path('id', params.id, {});
+    rb.query('rowVersion', params.rowVersion, {});
   }
 
   return http.request(

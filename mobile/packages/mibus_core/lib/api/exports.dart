@@ -140,6 +140,7 @@ export 'routes/models/line_string_geometry.dart';
 export 'routes/models/line_string_input.dart';
 export 'routes/models/paged_result_of_route_summary_response.dart';
 export 'routes/models/point_geometry.dart';
+export 'routes/models/publish_route_request.dart';
 export 'routes/models/publish_route_response.dart';
 export 'routes/models/route_landmark_input.dart';
 export 'routes/models/route_landmark_response.dart';

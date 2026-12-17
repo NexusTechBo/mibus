@@ -145,7 +145,7 @@ export class RoutesService extends BaseService {
   /**
    * Reemplaza la geometría y los puntos de referencia de un borrador.
    *
-   * Solo TenantAdmin. Solo los borradores se modifican (409 conflict si la ruta está publicada o archivada).
+   * Solo TenantAdmin. Solo los borradores se modifican (409 conflict si la ruta está publicada o archivada). Exige el rowVersion que devolvió el GET; si otro usuario modificó el borrador antes, 409 concurrency-conflict. Responde el rowVersion nuevo.
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
    * To access only the response body, use `updateRoute()` instead.
@@ -160,7 +160,7 @@ export class RoutesService extends BaseService {
   /**
    * Reemplaza la geometría y los puntos de referencia de un borrador.
    *
-   * Solo TenantAdmin. Solo los borradores se modifican (409 conflict si la ruta está publicada o archivada).
+   * Solo TenantAdmin. Solo los borradores se modifican (409 conflict si la ruta está publicada o archivada). Exige el rowVersion que devolvió el GET; si otro usuario modificó el borrador antes, 409 concurrency-conflict. Responde el rowVersion nuevo.
    *
    * This method provides access only to the response body.
    * To access the full response (for headers, for example), `updateRoute$Response()` instead.
@@ -180,7 +180,7 @@ export class RoutesService extends BaseService {
   /**
    * Elimina un borrador.
    *
-   * Solo TenantAdmin. Las rutas publicadas o archivadas no se eliminan (409 conflict).
+   * Solo TenantAdmin. Exige ?rowVersion= con el valor que devolvió el GET; si otro usuario modificó el borrador antes, 409 concurrency-conflict. Borra también sus puntos de referencia. Las rutas publicadas o archivadas no se eliminan (409 conflict).
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
    * To access only the response body, use `deleteRoute()` instead.
@@ -195,7 +195,7 @@ export class RoutesService extends BaseService {
   /**
    * Elimina un borrador.
    *
-   * Solo TenantAdmin. Las rutas publicadas o archivadas no se eliminan (409 conflict).
+   * Solo TenantAdmin. Exige ?rowVersion= con el valor que devolvió el GET; si otro usuario modificó el borrador antes, 409 concurrency-conflict. Borra también sus puntos de referencia. Las rutas publicadas o archivadas no se eliminan (409 conflict).
    *
    * This method provides access only to the response body.
    * To access the full response (for headers, for example), `deleteRoute$Response()` instead.
@@ -250,12 +250,12 @@ export class RoutesService extends BaseService {
   /**
    * Publica un borrador.
    *
-   * Solo TenantAdmin. Archiva la ruta publicada anterior de la misma línea y sentido en la misma transacción. Devuelve la ruta publicada y sus advertencias (no impiden publicar).
+   * Solo TenantAdmin. Archiva la ruta publicada anterior de la misma línea y sentido en la misma transacción. Exige el rowVersion que devolvió el GET; si otro usuario modificó el borrador antes, 409 concurrency-conflict; 409 conflict si ya no es borrador. Devuelve la ruta publicada y sus advertencias (no impiden publicar).
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
    * To access only the response body, use `publishRoute()` instead.
    *
-   * This method doesn't expect any request body.
+   * This method sends `application/json` and handles request body of type `application/json`.
    */
   publishRoute$Response(params: PublishRoute$Params, context?: HttpContext): Observable<StrictHttpResponse<PublishRouteResponse>> {
     const obs = publishRoute(this.http, this.rootUrl, params, context);
@@ -265,12 +265,12 @@ export class RoutesService extends BaseService {
   /**
    * Publica un borrador.
    *
-   * Solo TenantAdmin. Archiva la ruta publicada anterior de la misma línea y sentido en la misma transacción. Devuelve la ruta publicada y sus advertencias (no impiden publicar).
+   * Solo TenantAdmin. Archiva la ruta publicada anterior de la misma línea y sentido en la misma transacción. Exige el rowVersion que devolvió el GET; si otro usuario modificó el borrador antes, 409 concurrency-conflict; 409 conflict si ya no es borrador. Devuelve la ruta publicada y sus advertencias (no impiden publicar).
    *
    * This method provides access only to the response body.
    * To access the full response (for headers, for example), `publishRoute$Response()` instead.
    *
-   * This method doesn't expect any request body.
+   * This method sends `application/json` and handles request body of type `application/json`.
    */
   publishRoute(params: PublishRoute$Params, context?: HttpContext): Observable<PublishRouteResponse> {
     const resp = this.publishRoute$Response(params, context);

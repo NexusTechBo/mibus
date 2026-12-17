@@ -2,6 +2,7 @@ import {
   AttributionControl,
   GeoJSONSource,
   Map as MapLibreMap,
+  type MapMouseEvent,
   NavigationControl,
   setWorkerUrl,
 } from 'maplibre-gl';
@@ -12,7 +13,7 @@ import workerSource from '../../../../node_modules/maplibre-gl/dist/maplibre-gl-
   loader: 'text',
 };
 import { DrawController, DrawOptions } from './drawing';
-import { Bounds, FeatureCollection } from './geojson';
+import { Bounds, FeatureCollection, LngLat } from './geojson';
 import { MapAdapter, MapLayer, MapViewOptions } from './map-adapter';
 import { MAP_STYLE_URL, MAX_ZOOM, MIN_ZOOM } from './map-style';
 
@@ -60,6 +61,14 @@ class MapLibreAdapter implements MapAdapter {
     });
     this.map.on('mouseenter', layerId, () => (this.map.getCanvas().style.cursor = 'pointer'));
     this.map.on('mouseleave', layerId, () => (this.map.getCanvas().style.cursor = ''));
+  }
+
+  onMapClick(handler: (position: LngLat) => void): () => void {
+    const listener = (event: MapMouseEvent) => handler([event.lngLat.lng, event.lngLat.lat]);
+    this.map.on('click', listener);
+    return () => {
+      this.map.off('click', listener);
+    };
   }
 
   fitBounds(bounds: Bounds, padding: number): void {

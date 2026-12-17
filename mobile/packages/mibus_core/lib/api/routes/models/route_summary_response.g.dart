@@ -18,6 +18,7 @@ RouteSummaryResponse _$RouteSummaryResponseFromJson(Map<String, dynamic> json) {
       'status',
       'lengthM',
       'landmarkCount',
+      'publishedByName',
       'publishedAt',
       'createdAt',
       'updatedAt',
@@ -46,6 +47,7 @@ RouteSummaryResponse _$RouteSummaryResponseFromJson(Map<String, dynamic> json) {
     landmarkCount: RouteSummaryResponse._read_landmarkCount(
       json['landmarkCount'],
     ),
+    publishedByName: json['publishedByName'] as String?,
     publishedAt: RouteSummaryResponse._read_publishedAt(json['publishedAt']),
     createdAt: RouteSummaryResponse._read_createdAt(json['createdAt']),
     updatedAt: RouteSummaryResponse._read_updatedAt(json['updatedAt']),
@@ -71,6 +73,7 @@ Map<String, dynamic> _$RouteSummaryResponseToJson(
   'landmarkCount': ?RouteSummaryResponse._write_landmarkCount(
     instance.landmarkCount,
   ),
+  'publishedByName': instance.publishedByName,
   'publishedAt': RouteSummaryResponse._write_publishedAt(instance.publishedAt),
   'createdAt': ?RouteSummaryResponse._write_createdAt(instance.createdAt),
   'updatedAt': ?RouteSummaryResponse._write_updatedAt(instance.updatedAt),

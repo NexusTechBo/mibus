@@ -9,13 +9,14 @@ part of 'update_route_request.dart';
 UpdateRouteRequest _$UpdateRouteRequestFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
-    requiredKeys: const ['geometry'],
-    disallowNullValues: const ['geometry'],
+    requiredKeys: const ['geometry', 'rowVersion'],
+    disallowNullValues: const ['geometry', 'rowVersion'],
   );
   return UpdateRouteRequest(
     geometry: LineStringInput.fromJson(
       json['geometry'] as Map<String, dynamic>,
     ),
+    rowVersion: UpdateRouteRequest._read_rowVersion(json['rowVersion']),
     landmarks: (json['landmarks'] as List<dynamic>?)
         ?.map((e) => RouteLandmarkInput.fromJson(e as Map<String, dynamic>))
         .toList(),
@@ -31,5 +32,6 @@ UpdateRouteRequest _$UpdateRouteRequestFromJson(Map<String, dynamic> json) {
 Map<String, dynamic> _$UpdateRouteRequestToJson(UpdateRouteRequest instance) =>
     <String, dynamic>{
       'geometry': instance.geometry.toJson(),
+      'rowVersion': ?UpdateRouteRequest._write_rowVersion(instance.rowVersion),
       'landmarks': ?instance.landmarks?.map((e) => e.toJson()).toList(),
     };

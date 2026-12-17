@@ -16,13 +16,15 @@ import 'package:retrofit/retrofit.dart'
         ParseErrorLogger,
         Body,
         Headers,
-        Path;
+        Path,
+        Query;
 
 import '../driver_shifts/models/direction.dart' as models show Direction;
 import 'models/create_route_request.dart' show CreateRouteRequest;
 import 'models/paged_result_of_route_summary_response.dart'
     as models
     show PagedResultOfRouteSummaryResponse;
+import 'models/publish_route_request.dart' show PublishRouteRequest;
 import 'models/publish_route_response.dart' show PublishRouteResponse;
 import 'models/route_response.dart' show RouteResponse;
 import 'models/route_status.dart' as models show RouteStatus;
@@ -175,7 +177,7 @@ abstract class RoutesClient {
 
   /// Reemplaza la geometría y los puntos de referencia de un borrador
   ///
-  /// Solo TenantAdmin. Solo los borradores se modifican (409 conflict si la ruta está publicada o archivada).
+  /// Solo TenantAdmin. Solo los borradores se modifican (409 conflict si la ruta está publicada o archivada). Exige el rowVersion que devolvió el GET; si otro usuario modificó el borrador antes, 409 concurrency-conflict. Responde el rowVersion nuevo.
   @PUT('/admin/routes/{id}')
   @Headers({'Content-Type': 'application/json'})
   Future<RouteResponse> updateRoute({
@@ -190,6 +192,7 @@ abstract class RoutesClient {
     CancelToken? cancelToken,
     Options? options,
     required String id,
+    required int rowVersion,
   }) async {
     final _options = (options ?? Options()).copyWith(
       method: "DELETE",
@@ -200,19 +203,21 @@ abstract class RoutesClient {
     await _transport.request<dynamic>(
       "/admin/routes/" + id.toString(),
       options: _options,
+      queryParameters: <String, Object?>{"rowVersion": rowVersion},
       cancelToken: cancelToken,
     );
   }
 
   /// Elimina un borrador
   ///
-  /// Solo TenantAdmin. Las rutas publicadas o archivadas no se eliminan (409 conflict).
+  /// Solo TenantAdmin. Exige ?rowVersion= con el valor que devolvió el GET; si otro usuario modificó el borrador antes, 409 concurrency-conflict. Borra también sus puntos de referencia. Las rutas publicadas o archivadas no se eliminan (409 conflict).
   @DELETE('/admin/routes/{id}')
   Future<void> deleteRoute({
     @Extras() Map<String, Object?> extra = const {},
     @CancelRequest() CancelToken? cancelToken,
     Options? options,
     @Path('id') required String id,
+    @Query('rowVersion') required int rowVersion,
   });
   Future<RouteResponse> _createRouteDraftFromWithOptions({
     Map<String, Object?> extra = const {},
@@ -249,16 +254,24 @@ abstract class RoutesClient {
     CancelToken? cancelToken,
     Options? options,
     required String id,
+    required PublishRouteRequest body,
   }) async {
     final _options = (options ?? Options()).copyWith(
       method: "POST",
       responseType: ResponseType.json,
       extra: {...?options?.extra, ...extra},
-      headers: {...?options?.headers, 'Accept': "application/json"},
+      contentType: "application/json",
+      headers: {
+        for (final entry
+            in (options?.headers ?? const <String, Object?>{}).entries)
+          if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
+        'Accept': "application/json",
+      },
     );
     final response = await _transport.request<dynamic>(
       "/admin/routes/" + id.toString() + "/publish",
       options: _options,
+      data: convert.jsonEncode(body),
       cancelToken: cancelToken,
     );
     return PublishRouteResponse.fromJson(response.data as Map<String, Object?>);
@@ -266,13 +279,15 @@ abstract class RoutesClient {
 
   /// Publica un borrador
   ///
-  /// Solo TenantAdmin. Archiva la ruta publicada anterior de la misma línea y sentido en la misma transacción. Devuelve la ruta publicada y sus advertencias (no impiden publicar).
+  /// Solo TenantAdmin. Archiva la ruta publicada anterior de la misma línea y sentido en la misma transacción. Exige el rowVersion que devolvió el GET; si otro usuario modificó el borrador antes, 409 concurrency-conflict; 409 conflict si ya no es borrador. Devuelve la ruta publicada y sus advertencias (no impiden publicar).
   @POST('/admin/routes/{id}/publish')
+  @Headers({'Content-Type': 'application/json'})
   Future<PublishRouteResponse> publishRoute({
     @Extras() Map<String, Object?> extra = const {},
     @CancelRequest() CancelToken? cancelToken,
     Options? options,
     @Path('id') required String id,
+    @Body() required PublishRouteRequest body,
   });
 }
 
@@ -354,6 +369,7 @@ class _RoutesClientWithOptions extends _RoutesClient {
     CancelToken? cancelToken,
     Options? options,
     required String id,
+    required int rowVersion,
   }) {
     return options == null
         ? super.deleteRoute(
@@ -361,12 +377,14 @@ class _RoutesClientWithOptions extends _RoutesClient {
             cancelToken: cancelToken,
             options: options,
             id: id,
+            rowVersion: rowVersion,
           )
         : _deleteRouteWithOptions(
             extra: extra,
             cancelToken: cancelToken,
             options: options,
             id: id,
+            rowVersion: rowVersion,
           );
   }
 
@@ -398,6 +416,7 @@ class _RoutesClientWithOptions extends _RoutesClient {
     CancelToken? cancelToken,
     Options? options,
     required String id,
+    required PublishRouteRequest body,
   }) {
     return options == null
         ? super.publishRoute(
@@ -405,12 +424,14 @@ class _RoutesClientWithOptions extends _RoutesClient {
             cancelToken: cancelToken,
             options: options,
             id: id,
+            body: body,
           )
         : _publishRouteWithOptions(
             extra: extra,
             cancelToken: cancelToken,
             options: options,
             id: id,
+            body: body,
           );
   }
 }

@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using FluentValidation;
 using MiBus.Application.Geography;
+using MiBus.Application.Persistence;
 using MiBus.Domain;
 using MiBus.Domain.Routes;
 
@@ -14,7 +15,12 @@ public sealed record CreateRouteRequest(
     LineStringInput Geometry,
     IReadOnlyList<RouteLandmarkInput>? Landmarks = null);
 
-public sealed record UpdateRouteRequest(LineStringInput Geometry, IReadOnlyList<RouteLandmarkInput>? Landmarks = null);
+public sealed record UpdateRouteRequest(
+    LineStringInput Geometry,
+    [property: Description(ConcurrencyToken.Description)] uint RowVersion,
+    IReadOnlyList<RouteLandmarkInput>? Landmarks = null);
+
+public sealed record PublishRouteRequest([property: Description(ConcurrencyToken.Description)] uint RowVersion);
 
 public sealed record RouteSummaryResponse(
     Guid Id,
@@ -25,6 +31,7 @@ public sealed record RouteSummaryResponse(
     RouteStatus Status,
     int LengthM,
     int LandmarkCount,
+    string? PublishedByName,
     DateTimeOffset? PublishedAt,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt);
@@ -46,9 +53,11 @@ public sealed record RouteResponse(
     IReadOnlyList<RouteLandmarkResponse> Landmarks,
     IReadOnlyList<RouteWarning> Warnings,
     Guid? PublishedBy,
+    string? PublishedByName,
     DateTimeOffset? PublishedAt,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    [property: Description(ConcurrencyToken.Description)] uint RowVersion);
 
 public sealed record PublishRouteResponse(RouteResponse Route, IReadOnlyList<RouteWarning> Warnings);
 
@@ -70,11 +79,20 @@ public sealed class UpdateRouteRequestValidator : AbstractValidator<UpdateRouteR
 {
     public UpdateRouteRequestValidator()
     {
+        RuleFor(r => r.RowVersion).VersionRequired();
         RuleFor(r => r.Geometry).RouteGeometry();
         RuleFor(r => r.Landmarks).RouteLandmarks();
         RuleForEach(r => r.Landmarks)
             .NotNull().WithMessage("Cada punto de referencia debe tener nombre y ubicación.")
             .SetValidator(new RouteLandmarkInputValidator());
+    }
+}
+
+public sealed class PublishRouteRequestValidator : AbstractValidator<PublishRouteRequest>
+{
+    public PublishRouteRequestValidator()
+    {
+        RuleFor(r => r.RowVersion).VersionRequired();
     }
 }
 

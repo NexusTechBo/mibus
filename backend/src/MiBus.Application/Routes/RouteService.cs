@@ -12,6 +12,7 @@ namespace MiBus.Application.Routes;
 
 public sealed class RouteService(
     IAppDbContext db,
+    IRowLocks rowLocks,
     ICurrentUser currentUser,
     RoutePlanner planner,
     RouteWarnings routeWarnings,
@@ -51,6 +52,7 @@ public sealed class RouteService(
 
         return (from route in routes
                 join routeLine in lines on route.LineId equals routeLine.Id
+                from publisher in db.Users.AsNoTracking().Where(u => u.Id == route.PublishedBy).DefaultIfEmpty()
                 orderby routeLine.Code, route.Direction descending, route.Version descending, route.Id
                 select new RouteSummaryResponse(
                     route.Id,
@@ -61,6 +63,7 @@ public sealed class RouteService(
                     route.Status,
                     route.LengthM,
                     route.Landmarks.Count,
+                    route.Status == RouteStatus.Draft || publisher == null ? null : publisher.FullName,
                     route.PublishedAt,
                     route.CreatedAt,
                     route.UpdatedAt))
@@ -69,10 +72,12 @@ public sealed class RouteService(
 
     public async Task<RouteResponse?> GetAsync(Guid id, CancellationToken cancellationToken)
     {
-        var route = await db.Routes.AsNoTracking()
+        var loaded = await db.Routes.AsNoTracking()
             .Include(r => r.Landmarks)
-            .SingleOrDefaultAsync(r => r.Id == id, cancellationToken);
-        return route is null ? null : await ToResponseAsync(route, cancellationToken);
+            .Where(r => r.Id == id)
+            .Select(r => new { Route = r, RowVersion = EF.Property<uint>(r, ConcurrencyToken.RowVersionProperty) })
+            .SingleOrDefaultAsync(cancellationToken);
+        return loaded is null ? null : await ToResponseAsync(loaded.Route, loaded.RowVersion, cancellationToken);
     }
 
     public async Task<RouteResponse> CreateAsync(CreateRouteRequest request, CancellationToken cancellationToken)
@@ -88,7 +93,7 @@ public sealed class RouteService(
         var route = Route.CreateDraft(request.LineId, request.Direction, version, plan.Path, plan.Landmarks);
         db.Routes.Add(route);
         await db.SaveChangesAsync(cancellationToken);
-        return await ToResponseAsync(route, cancellationToken);
+        return await ToResponseAsync(route, RowVersionOf(route), cancellationToken);
     }
 
     public async Task<RouteResponse?> CreateDraftFromAsync(Guid id, CancellationToken cancellationToken)
@@ -110,58 +115,73 @@ public sealed class RouteService(
         var draft = source.CopyAsDraft(await NextVersionAsync(source.LineId, source.Direction, cancellationToken));
         db.Routes.Add(draft);
         await db.SaveChangesAsync(cancellationToken);
-        return await ToResponseAsync(draft, cancellationToken);
+        return await ToResponseAsync(draft, RowVersionOf(draft), cancellationToken);
     }
 
     public async Task<RouteResponse?> UpdateAsync(Guid id, UpdateRouteRequest request, CancellationToken cancellationToken)
     {
-        var route = await db.Routes
-            .Include(r => r.Landmarks)
-            .SingleOrDefaultAsync(r => r.Id == id, cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var route = await LockDraftAsync(id, request.RowVersion, cancellationToken);
         if (route is null)
         {
             return null;
         }
 
-        EnsureDraft(route);
         var plan = planner.Plan(request.Geometry, request.Landmarks);
         route.ReplacePath(plan.Path, plan.Landmarks);
-        await db.SaveChangesAsync(cancellationToken);
-        return await ToResponseAsync(route, cancellationToken);
+        db.Entry(route).Property(r => r.UpdatedAt).IsModified = true;
+        await db.SaveVersionedChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return await ToResponseAsync(route, RowVersionOf(route), cancellationToken);
     }
 
-    public async Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken)
+    public async Task<bool> DeleteAsync(Guid id, uint? requestedRowVersion, CancellationToken cancellationToken)
     {
-        var route = await db.Routes
-            .Include(r => r.Landmarks)
-            .SingleOrDefaultAsync(r => r.Id == id, cancellationToken);
+        if (requestedRowVersion is not { } rowVersion || rowVersion == 0)
+        {
+            throw RequestErrors.Invalid("rowVersion", ConcurrencyRules.MissingVersionMessage);
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var route = await LockDraftAsync(id, rowVersion, cancellationToken);
         if (route is null)
         {
             return false;
         }
 
-        EnsureDraft(route);
         db.Routes.Remove(route);
-        await db.SaveChangesAsync(cancellationToken);
+        await db.SaveVersionedChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return true;
     }
 
-    public async Task<PublishRouteResponse?> PublishAsync(Guid id, CancellationToken cancellationToken)
+    public async Task<PublishRouteResponse?> PublishAsync(Guid id, PublishRouteRequest request, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(request);
+        var now = timeProvider.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var locked = await db.Routes
+            .Where(r => r.Id == id
+                && r.Status == RouteStatus.Draft
+                && EF.Property<uint>(r, ConcurrencyToken.RowVersionProperty) == request.RowVersion)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(r => r.UpdatedAt, now), cancellationToken);
+        if (locked == 0)
+        {
+            var status = await db.Routes
+                .Where(r => r.Id == id)
+                .Select(r => (RouteStatus?)r.Status)
+                .SingleOrDefaultAsync(cancellationToken);
+            return status switch
+            {
+                null => null,
+                RouteStatus.Draft => throw new ConcurrencyConflictException(),
+                _ => throw new ConflictException("Esta ruta ya fue publicada o archivada. Para cambiarla cree un borrador nuevo."),
+            };
+        }
+
         var draft = await db.Routes
             .Include(r => r.Landmarks)
-            .SingleOrDefaultAsync(r => r.Id == id, cancellationToken);
-        if (draft is null)
-        {
-            return null;
-        }
-
-        if (!draft.IsDraft)
-        {
-            throw new ConflictException("Esta ruta ya fue publicada o archivada. Para cambiarla cree un borrador nuevo.");
-        }
-
+            .SingleAsync(r => r.Id == id, cancellationToken);
         var actor = currentUser.UserId;
         var previous = await db.Routes.SingleOrDefaultAsync(
             r => r.Id != draft.Id && r.LineId == draft.LineId && r.Direction == draft.Direction && r.Status == RouteStatus.Published,
@@ -173,12 +193,12 @@ public sealed class RouteService(
             await db.SaveChangesAsync(cancellationToken);
         }
 
-        draft.Publish(actor, timeProvider.GetUtcNow());
+        draft.Publish(actor, now);
         db.AuditLogs.Add(AuditTrail.ByUser(actor, AuditActions.RoutePublished, AuditEntities.Route, draft.Id, Snapshot(draft)));
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
-        var response = await ToResponseAsync(draft, cancellationToken);
+        var response = await ToResponseAsync(draft, RowVersionOf(draft), cancellationToken);
         return new PublishRouteResponse(response, response.Warnings);
     }
 
@@ -190,13 +210,40 @@ public sealed class RouteService(
         lengthM = route.LengthM,
     };
 
-    private async Task<RouteResponse> ToResponseAsync(Route route, CancellationToken cancellationToken)
+    private async Task<Route?> LockDraftAsync(Guid id, uint rowVersion, CancellationToken cancellationToken)
+    {
+        await rowLocks.LockRouteAsync(id, cancellationToken);
+        var route = await db.Routes
+            .Include(r => r.Landmarks)
+            .SingleOrDefaultAsync(r => r.Id == id, cancellationToken);
+        if (route is null)
+        {
+            return null;
+        }
+
+        EnsureDraft(route);
+        db.ExpectVersion(route, rowVersion, ConcurrencyToken.RowVersionProperty);
+        return route;
+    }
+
+    private uint RowVersionOf(Route route) => db.VersionOf(route, ConcurrencyToken.RowVersionProperty);
+
+    private async Task<RouteResponse> ToResponseAsync(Route route, uint rowVersion, CancellationToken cancellationToken)
     {
         var lineCode = await db.Lines.AsNoTracking()
             .Where(l => l.Id == route.LineId)
             .Select(l => l.Code)
             .SingleAsync(cancellationToken);
         var opposite = await OppositeGeometryAsync(route, cancellationToken);
+        string? publishedByName = null;
+        if (!route.IsDraft && route.PublishedBy is { } publisherId)
+        {
+            publishedByName = await db.Users.AsNoTracking()
+                .Where(u => u.Id == publisherId)
+                .Select(u => u.FullName)
+                .SingleOrDefaultAsync(cancellationToken);
+        }
+
         return new RouteResponse(
             route.Id,
             route.LineId,
@@ -212,9 +259,11 @@ public sealed class RouteService(
                 .Select(l => new RouteLandmarkResponse(l.Id, l.Name, GeoJsonGeometry.FromPoint(l.Geometry), l.ProgressM))],
             routeWarnings.For(route.Direction, route.Geometry, opposite),
             route.PublishedBy,
+            publishedByName,
             route.PublishedAt,
             route.CreatedAt,
-            route.UpdatedAt);
+            route.UpdatedAt,
+            rowVersion);
     }
 
     private Task<LineString?> OppositeGeometryAsync(Route route, CancellationToken cancellationToken) =>

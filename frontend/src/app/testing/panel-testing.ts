@@ -11,8 +11,12 @@ import { FareTableResponse } from '../api/models/fare-table-response';
 import { FareTableSummaryResponse } from '../api/models/fare-table-summary-response';
 import { LineResponse } from '../api/models/line-response';
 import { PagedResultOfBusResponse } from '../api/models/paged-result-of-bus-response';
+import { RouteResponse } from '../api/models/route-response';
+import { RouteSummaryResponse } from '../api/models/route-summary-response';
 import { ShiftDetailResponse } from '../api/models/shift-detail-response';
 import { ShiftSummaryResponse } from '../api/models/shift-summary-response';
+import { ShiftTrackResponse } from '../api/models/shift-track-response';
+import { ShiftTripResponse } from '../api/models/shift-trip-response';
 import { UserRole } from '../api/models/user-role';
 import { ZoneResponse } from '../api/models/zone-response';
 import { provideApiClient } from '../core/api/provide-api-client';
@@ -242,16 +246,8 @@ export function shiftDetailResponse(
     closedByUserId: null,
     closeNote: null,
     trips: [
-      {
-        id: 'vuelta-1',
-        sequence: 1,
-        direction: 'Outbound',
-        routeId: 'ruta-ida',
-        startedAt: '2026-12-15T12:00:00Z',
-        endedAt: '2026-12-15T13:10:00Z',
-        distanceM: 12345,
-      },
-      {
+      tripResponse(),
+      tripResponse({
         id: 'vuelta-2',
         sequence: 2,
         direction: 'Inbound',
@@ -259,8 +255,39 @@ export function shiftDetailResponse(
         startedAt: '2026-12-15T13:10:00Z',
         endedAt: null,
         distanceM: null,
-      },
+      }),
     ],
+    ...overrides,
+  };
+}
+
+export function tripResponse(overrides: Partial<ShiftTripResponse> = {}): ShiftTripResponse {
+  return {
+    id: 'vuelta-1',
+    sequence: 1,
+    direction: 'Outbound',
+    routeId: 'ruta-ida',
+    startedAt: '2026-12-15T12:00:00Z',
+    endedAt: '2026-12-15T13:10:00Z',
+    distanceM: 12345,
+    ...overrides,
+  };
+}
+
+export function shiftTrack(overrides: Partial<ShiftTrackResponse> = {}): ShiftTrackResponse {
+  return {
+    shiftId: 'turno-1',
+    tripId: null,
+    from: '2026-12-15T12:00:00Z',
+    to: '2026-12-15T14:00:00Z',
+    pointCount: 3,
+    geometry: {
+      type: 'LineString',
+      coordinates: [
+        [-66.15, -17.39],
+        [-66.16, -17.4],
+      ],
+    },
     ...overrides,
   };
 }
@@ -356,6 +383,66 @@ export function fareSummary(
     segmentCount: 3,
     publishedByName: null,
     publishedAt: null,
+    createdAt: '2026-12-10T14:00:00Z',
+    updatedAt: '2026-12-10T14:00:00Z',
+    ...overrides,
+  };
+}
+
+export const ROUTE_LINE: [number, number][] = [
+  [-66.17, -17.39],
+  [-66.165, -17.39],
+  [-66.16, -17.39],
+  [-66.155, -17.39],
+];
+
+export function routeResponse(overrides: Partial<RouteResponse> = {}): RouteResponse {
+  return {
+    id: 'ruta-ida-2',
+    lineId: LINE_105.id,
+    lineCode: '105',
+    direction: 'Outbound',
+    version: 2,
+    status: 'Draft',
+    geometry: { type: 'LineString', coordinates: ROUTE_LINE.map(([lng, lat]) => [lng, lat]) },
+    lengthM: 1590,
+    landmarks: [
+      {
+        id: 'punto-1',
+        name: 'Plaza Colón',
+        point: { type: 'Point', coordinates: [-66.168, -17.3901] },
+        progressM: 210,
+      },
+      {
+        id: 'punto-2',
+        name: 'La Cancha',
+        point: { type: 'Point', coordinates: [-66.158, -17.3899] },
+        progressM: 1270,
+      },
+    ],
+    warnings: [],
+    publishedAt: null,
+    publishedBy: null,
+    publishedByName: null,
+    createdAt: '2026-12-10T14:00:00Z',
+    updatedAt: '2026-12-10T14:00:00Z',
+    rowVersion: 31,
+    ...overrides,
+  };
+}
+
+export function routeSummary(overrides: Partial<RouteSummaryResponse> = {}): RouteSummaryResponse {
+  return {
+    id: 'ruta-ida-2',
+    lineId: LINE_105.id,
+    lineCode: '105',
+    direction: 'Outbound',
+    version: 2,
+    status: 'Draft',
+    lengthM: 1590,
+    landmarkCount: 2,
+    publishedAt: null,
+    publishedByName: null,
     createdAt: '2026-12-10T14:00:00Z',
     updatedAt: '2026-12-10T14:00:00Z',
     ...overrides,

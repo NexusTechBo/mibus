@@ -21,9 +21,11 @@ RouteResponse _$RouteResponseFromJson(Map<String, dynamic> json) {
       'landmarks',
       'warnings',
       'publishedBy',
+      'publishedByName',
       'publishedAt',
       'createdAt',
       'updatedAt',
+      'rowVersion',
     ],
     disallowNullValues: const [
       'id',
@@ -38,6 +40,7 @@ RouteResponse _$RouteResponseFromJson(Map<String, dynamic> json) {
       'warnings',
       'createdAt',
       'updatedAt',
+      'rowVersion',
     ],
   );
   return RouteResponse(
@@ -58,9 +61,11 @@ RouteResponse _$RouteResponseFromJson(Map<String, dynamic> json) {
         .map((e) => RouteWarning.fromJson(e as Map<String, dynamic>))
         .toList(),
     publishedBy: json['publishedBy'] as String?,
+    publishedByName: json['publishedByName'] as String?,
     publishedAt: RouteResponse._read_publishedAt(json['publishedAt']),
     createdAt: RouteResponse._read_createdAt(json['createdAt']),
     updatedAt: RouteResponse._read_updatedAt(json['updatedAt']),
+    rowVersion: RouteResponse._read_rowVersion(json['rowVersion']),
     additionalProperties:
         RouteResponse._extras(json, 'additionalProperties') == null
         ? const {}
@@ -83,7 +88,9 @@ Map<String, dynamic> _$RouteResponseToJson(RouteResponse instance) =>
       'landmarks': instance.landmarks.map((e) => e.toJson()).toList(),
       'warnings': instance.warnings.map((e) => e.toJson()).toList(),
       'publishedBy': instance.publishedBy,
+      'publishedByName': instance.publishedByName,
       'publishedAt': RouteResponse._write_publishedAt(instance.publishedAt),
       'createdAt': ?RouteResponse._write_createdAt(instance.createdAt),
       'updatedAt': ?RouteResponse._write_updatedAt(instance.updatedAt),
+      'rowVersion': ?RouteResponse._write_rowVersion(instance.rowVersion),
     };

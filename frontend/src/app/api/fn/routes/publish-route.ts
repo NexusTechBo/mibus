@@ -7,16 +7,19 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
+import { PublishRouteRequest } from '../../models/publish-route-request';
 import { PublishRouteResponse } from '../../models/publish-route-response';
 
 export interface PublishRoute$Params {
   id: string;
+      body: PublishRouteRequest
 }
 
 export function publishRoute(http: HttpClient, rootUrl: string, params: PublishRoute$Params, context?: HttpContext): Observable<StrictHttpResponse<PublishRouteResponse>> {
   const rb = new RequestBuilder(rootUrl, publishRoute.PATH, 'post');
   if (params) {
     rb.path('id', params.id, {});
+    rb.body(params.body, 'application/json');
   }
 
   return http.request(

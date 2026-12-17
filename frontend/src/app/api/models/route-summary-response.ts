@@ -12,6 +12,7 @@ export interface RouteSummaryResponse {
   lineCode: string;
   lineId: string;
   publishedAt: string | null;
+  publishedByName: string | null;
   status: RouteStatus;
   updatedAt: string;
   version: number;

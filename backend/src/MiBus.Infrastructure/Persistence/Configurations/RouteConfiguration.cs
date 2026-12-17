@@ -1,3 +1,4 @@
+using MiBus.Application.Persistence;
 using MiBus.Domain.Identity;
 using MiBus.Domain.Routes;
 using MiBus.Domain.Tenancy;
@@ -30,6 +31,10 @@ internal sealed class RouteConfiguration : IEntityTypeConfiguration<Route>
         builder.Property(r => r.Id).ValueGeneratedNever();
         builder.HasTextEnum(r => r.Direction, "direction");
         builder.HasTextEnum(r => r.Status, "status").IsConcurrencyToken();
+        builder.Property<uint>(ConcurrencyToken.RowVersionProperty)
+            .HasColumnName("xmin")
+            .HasColumnType("xid")
+            .IsRowVersion();
         builder.Property(r => r.Geometry).HasColumnName("geom").HasColumnType(LineStringColumnType);
         builder.Property(r => r.DisplayGeometry).HasColumnName("display_geom").HasColumnType(LineStringColumnType);
         builder.Ignore(r => r.IsDraft);

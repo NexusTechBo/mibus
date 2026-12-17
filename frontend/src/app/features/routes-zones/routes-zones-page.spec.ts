@@ -5,10 +5,10 @@ import { bodyText, providePanelTesting } from '../../testing/panel-testing';
 import { routesZonesRoutes } from './routes-zones.routes';
 
 describe('Rutas y zonas', () => {
-  it('redirige a Recorridos, que sigue pendiente, y ofrece la pestaña Zonas', async () => {
+  it('redirige a Recorridos y ofrece la pestaña Zonas', async () => {
     TestBed.configureTestingModule({
       providers: [
-        ...providePanelTesting(),
+        ...providePanelTesting('TenantAdmin', null),
         provideRouter([{ path: 'rutas', children: routesZonesRoutes }]),
       ],
     });
@@ -16,7 +16,7 @@ describe('Rutas y zonas', () => {
     await harness.navigateByUrl('/rutas');
     expect(TestBed.inject(Router).url).toBe('/rutas/recorridos');
     expect(bodyText()).toContain('Rutas y zonas');
-    expect(bodyText()).toContain('llega en la próxima versión del panel');
+    expect(bodyText()).toContain('Elija una línea');
     const tabs = [...document.querySelectorAll('nav a')].map((link) => [
       link.textContent?.trim(),
       link.getAttribute('href'),

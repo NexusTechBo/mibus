@@ -22,6 +22,7 @@ class RouteSummaryResponse {
     required this.status,
     required this.lengthM,
     required this.landmarkCount,
+    required this.publishedByName,
     required this.publishedAt,
     required this.createdAt,
     required this.updatedAt,
@@ -80,6 +81,9 @@ class RouteSummaryResponse {
   )
   final int landmarkCount;
 
+  @JsonKey(required: true)
+  final String? publishedByName;
+
   @JsonKey(
     required: true,
     fromJson: RouteSummaryResponse._read_publishedAt,
@@ -112,6 +116,7 @@ class RouteSummaryResponse {
     "status",
     "lengthM",
     "landmarkCount",
+    "publishedByName",
     "publishedAt",
     "createdAt",
     "updatedAt",

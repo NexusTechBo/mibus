@@ -25,7 +25,7 @@ Es **multi-tenant**: cada central es un tenant con una o más líneas; sus datos
 ## Estructura del repositorio
 ```
 mibus/
-├─ global.json     SDK de .NET fijado (11.0.100) y runner de pruebas Microsoft.Testing.Platform
+├─ global.json     SDK de .NET fijado (11.0.101) y runner de pruebas Microsoft.Testing.Platform
 ├─ backend/        MiBus.slnx → src/{Api, Application, Domain, Infrastructure, Worker},
 │                  tests/{MiBus.UnitTests, MiBus.IntegrationTests}, tools/MiBus.LoadSim; Directory.{Build,Packages}.props
 ├─ frontend/       Panel web Angular (src/app/{core, shared, api, features}); Node en .nvmrc
@@ -35,7 +35,7 @@ mibus/
 ├─ .github/        CI: workflows backend, frontend, mobile y contracts (clientes al día)
 └─ docs/           Decisiones del proyecto (leer antes de cada módulo)
 ```
-Versiones fijadas: .NET SDK 11.0.100 · Node 26 · Flutter 3.50.1 / Dart 3.14 · PostgreSQL 18 + PostGIS 3.6 · Redis 8.12.
+Versiones fijadas: .NET SDK 11.0.101 · Node 26 · Flutter 3.50.1 / Dart 3.14 · PostgreSQL 18 + PostGIS 3.6 · Redis 8.12.
 
 ## Documentación (leer según la tarea)
 - `docs/01-alcance-mvp.md`: producto, roles, contexto de Cochabamba, modelo de tarifas
@@ -63,7 +63,7 @@ Versiones fijadas: .NET SDK 11.0.100 · Node 26 · Flutter 3.50.1 / Dart 3.14 ·
 - **Comentarios:** por ahora el código va **sin comentarios ni documentación en métodos** (XML `///`, `///` de Dart, JSDoc, `//`), por preferencia del equipo para leerlo con claridad. Nombres claros en lugar de comentarios; las decisiones y el porqué van en `docs/`. Solo se permiten directivas funcionales (`#pragma`, `// ignore:`, `// eslint-disable`). Esta regla manda sobre las skills que recomiendan documentar. El código **generado** (`frontend/src/app/api/`, `mobile/packages/mibus_core/lib/api/`) queda como lo produce el generador.
 
 ## Comandos
-Requisitos: Docker Desktop, .NET SDK 11.0.100, Node 26, Flutter 3.50.1.
+Requisitos: Docker Desktop, .NET SDK 11.0.101, Node 26, Flutter 3.50.1.
 ```bash
 # Infra local (la primera vez: cp infra/.env.example infra/.env)
 docker compose -f infra/docker-compose.yml up -d      # Postgres+PostGIS (5432) y Redis (6379)

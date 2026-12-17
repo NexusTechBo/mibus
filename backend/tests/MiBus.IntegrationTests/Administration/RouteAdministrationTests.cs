@@ -50,19 +50,20 @@ public sealed class RouteAdministrationTests(PostgresFixture database)
 
         var longer = RouteTestData.NorthwardLine(Longitude, Latitude, 1500);
         var middle = Landmark("Medio", Longitude, Latitude + (750 / RouteTestData.MetersPerDegreeLatitude));
-        using var updated = await client.PutAsAsync($"/admin/routes/{draft.Id}", admin, _ct, new { geometry = LineString(longer), landmarks = new[] { middle } });
+        using var updated = await client.PutAsAsync($"/admin/routes/{draft.Id}", admin, _ct, new { geometry = LineString(longer), rowVersion = draft.RowVersion, landmarks = new[] { middle } });
         var edited = await updated.ExpectAsync<RouteResponse>(HttpStatusCode.OK, _ct);
         Assert.InRange(edited.LengthM, 1480, 1505);
         Assert.Equal("Medio", Assert.Single(edited.Landmarks).Name);
         Assert.InRange(edited.Landmarks[0].ProgressM, 740, 760);
 
-        using var publishResponse = await client.PostAsAsync($"/admin/routes/{draft.Id}/publish", admin, _ct);
+        using var publishResponse = await client.PostAsAsync($"/admin/routes/{draft.Id}/publish", admin, _ct, new { rowVersion = edited.RowVersion });
         var published = await publishResponse.ExpectAsync<PublishRouteResponse>(HttpStatusCode.OK, _ct);
         Assert.Equal((RouteStatus.Published, (Guid?)admin.User.Id), (published.Route.Status, published.Route.PublishedBy));
         Assert.NotNull(published.Route.PublishedAt);
 
-        using var editPublished = await client.PutAsAsync($"/admin/routes/{draft.Id}", admin, _ct, new { geometry = LineString(first) });
-        using var deletePublished = await client.DeleteAsAsync($"/admin/routes/{draft.Id}", admin, _ct);
+        using var editPublished = await client.PutAsAsync(
+            $"/admin/routes/{draft.Id}", admin, _ct, new { geometry = LineString(first), rowVersion = published.Route.RowVersion });
+        using var deletePublished = await client.DeleteAsAsync($"/admin/routes/{draft.Id}?rowVersion={published.Route.RowVersion}", admin, _ct);
         Assert.Equal("conflict", (await editPublished.ExpectProblemAsync(HttpStatusCode.Conflict, _ct)).GetProperty("type").GetString());
         Assert.Equal("conflict", (await deletePublished.ExpectProblemAsync(HttpStatusCode.Conflict, _ct)).GetProperty("type").GetString());
 
@@ -75,7 +76,7 @@ public sealed class RouteAdministrationTests(PostgresFixture database)
         Assert.Equal(published.Route.Geometry.Coordinates.Select(c => (c[0], c[1])), version2.Geometry.Coordinates.Select(c => (c[0], c[1])));
         Assert.Equal(HttpStatusCode.Conflict, copiedAgain.StatusCode);
 
-        using var publishSecond = await client.PostAsAsync($"/admin/routes/{version2.Id}/publish", admin, _ct);
+        using var publishSecond = await client.PostAsAsync($"/admin/routes/{version2.Id}/publish", admin, _ct, new { rowVersion = version2.RowVersion });
         await publishSecond.ExpectAsync<PublishRouteResponse>(HttpStatusCode.OK, _ct);
         using var archivedResponse = await client.GetAsAsync($"/admin/routes/{draft.Id}", admin, _ct);
         Assert.Equal(RouteStatus.Archived, (await archivedResponse.ExpectAsync<RouteResponse>(HttpStatusCode.OK, _ct)).Status);
@@ -85,7 +86,7 @@ public sealed class RouteAdministrationTests(PostgresFixture database)
 
         using var restored = await client.PostAsAsync($"/admin/routes/{draft.Id}/draft", admin, _ct);
         var version3 = await restored.ExpectAsync<RouteResponse>(HttpStatusCode.Created, _ct);
-        using var deleted = await client.DeleteAsAsync($"/admin/routes/{version3.Id}", admin, _ct);
+        using var deleted = await client.DeleteAsAsync($"/admin/routes/{version3.Id}?rowVersion={version3.RowVersion}", admin, _ct);
         using var afterDelete = await client.GetAsAsync($"/admin/routes/{version3.Id}", admin, _ct);
         Assert.Equal(3, version3.Version);
         Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
@@ -155,7 +156,7 @@ public sealed class RouteAdministrationTests(PostgresFixture database)
         var racketRoute = await outbound.ExpectAsync<RouteResponse>(HttpStatusCode.Created, _ct);
         using var inbound = await client.PostAsAsync("/admin/routes", admin, _ct, new { lineId, direction = "Inbound", geometry = LineString(farInbound) });
         var inboundRoute = await inbound.ExpectAsync<RouteResponse>(HttpStatusCode.Created, _ct);
-        using var publish = await client.PostAsAsync($"/admin/routes/{racketRoute.Id}/publish", admin, _ct);
+        using var publish = await client.PostAsAsync($"/admin/routes/{racketRoute.Id}/publish", admin, _ct, new { rowVersion = racketRoute.RowVersion });
         var published = await publish.ExpectAsync<PublishRouteResponse>(HttpStatusCode.OK, _ct);
 
         Assert.Contains(racketRoute.Warnings, w => w.Code == RouteWarningCodes.SelfIntersection);
@@ -181,9 +182,9 @@ public sealed class RouteAdministrationTests(PostgresFixture database)
         var foreignRequests = new (HttpMethod Method, string Path, object? Body)[]
         {
             (HttpMethod.Get, $"/admin/routes/{route.Id}", null),
-            (HttpMethod.Put, $"/admin/routes/{route.Id}", new { geometry }),
-            (HttpMethod.Delete, $"/admin/routes/{route.Id}", null),
-            (HttpMethod.Post, $"/admin/routes/{route.Id}/publish", new { }),
+            (HttpMethod.Put, $"/admin/routes/{route.Id}", new { geometry, rowVersion = route.RowVersion }),
+            (HttpMethod.Delete, $"/admin/routes/{route.Id}?rowVersion={route.RowVersion}", null),
+            (HttpMethod.Post, $"/admin/routes/{route.Id}/publish", new { rowVersion = route.RowVersion }),
             (HttpMethod.Post, $"/admin/routes/{route.Id}/draft", new { }),
         };
         foreach (var (method, path, body) in foreignRequests)
@@ -197,12 +198,23 @@ public sealed class RouteAdministrationTests(PostgresFixture database)
         using var operatorList = await client.GetAsAsync("/admin/routes", operatorUser, _ct);
         using var operatorDetail = await client.GetAsAsync($"/admin/routes/{route.Id}", operatorUser, _ct);
         using var operatorCreate = await client.PostAsAsync("/admin/routes", operatorUser, _ct, new { lineId, direction = "Outbound", geometry });
+        using var operatorUpdate = await client.PutAsAsync($"/admin/routes/{route.Id}", operatorUser, _ct, new { geometry, rowVersion = route.RowVersion });
+        using var operatorDelete = await client.DeleteAsAsync($"/admin/routes/{route.Id}?rowVersion={route.RowVersion}", operatorUser, _ct);
+        using var operatorPublish = await client.PostAsAsync($"/admin/routes/{route.Id}/publish", operatorUser, _ct, new { rowVersion = route.RowVersion });
+        using var operatorCopy = await client.PostAsAsync($"/admin/routes/{route.Id}/draft", operatorUser, _ct);
 
         Assert.True((await foreignLine.ExpectProblemAsync(HttpStatusCode.BadRequest, _ct)).GetProperty("errors").TryGetProperty("lineId", out _));
         Assert.Equal(0, (await foreignList.ExpectAsync<PagedResult<RouteSummaryResponse>>(HttpStatusCode.OK, _ct)).Total);
         Assert.Equal(HttpStatusCode.Forbidden, operatorList.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, operatorDetail.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, operatorCreate.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, operatorUpdate.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, operatorDelete.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, operatorPublish.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, operatorCopy.StatusCode);
+        using var after = await client.GetAsAsync($"/admin/routes/{route.Id}", admin, _ct);
+        var unchanged = await after.ExpectAsync<RouteResponse>(HttpStatusCode.OK, _ct);
+        Assert.Equal((RouteStatus.Draft, route.RowVersion), (unchanged.Status, unchanged.RowVersion));
     }
 
     [Fact]
@@ -215,17 +227,21 @@ public sealed class RouteAdministrationTests(PostgresFixture database)
         using var created = await client.PostAsAsync(
             "/admin/routes", admin, _ct, new { lineId, direction = "Outbound", geometry = LineString(RouteTestData.NorthwardLine(Longitude, Latitude, 1000)) });
         var first = await created.ExpectAsync<RouteResponse>(HttpStatusCode.Created, _ct);
-        (await client.PostAsAsync($"/admin/routes/{first.Id}/publish", admin, _ct)).Dispose();
+        (await client.PostAsAsync($"/admin/routes/{first.Id}/publish", admin, _ct, new { rowVersion = first.RowVersion })).Dispose();
         using var copied = await client.PostAsAsync($"/admin/routes/{first.Id}/draft", admin, _ct);
         var second = await copied.ExpectAsync<RouteResponse>(HttpStatusCode.Created, _ct);
 
         var responses = await Task.WhenAll(Enumerable.Range(0, 4)
-            .Select(_ => client.PostAsAsync($"/admin/routes/{second.Id}/publish", admin, _ct)));
+            .Select(_ => client.PostAsAsync($"/admin/routes/{second.Id}/publish", admin, _ct, new { rowVersion = second.RowVersion })));
 
         try
         {
             Assert.Single(responses, r => r.StatusCode == HttpStatusCode.OK);
-            Assert.All(responses.Where(r => r.StatusCode != HttpStatusCode.OK), r => Assert.Equal(HttpStatusCode.Conflict, r.StatusCode));
+            foreach (var response in responses.Where(r => r.StatusCode != HttpStatusCode.OK))
+            {
+                var type = (await response.ExpectProblemAsync(HttpStatusCode.Conflict, _ct)).GetProperty("type").GetString();
+                Assert.Contains(type, new[] { "conflict", "concurrency-conflict" });
+            }
         }
         finally
         {

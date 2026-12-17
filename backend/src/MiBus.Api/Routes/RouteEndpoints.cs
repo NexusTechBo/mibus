@@ -52,7 +52,10 @@ internal static class RouteEndpoints
         group.MapPut("/{id:guid}", UpdateAsync)
             .WithName("UpdateRoute")
             .WithSummary("Reemplaza la geometría y los puntos de referencia de un borrador")
-            .WithDescription("Solo TenantAdmin. Solo los borradores se modifican (409 conflict si la ruta está publicada o archivada).")
+            .WithDescription(
+                "Solo TenantAdmin. Solo los borradores se modifican (409 conflict si la ruta está publicada o archivada). Exige el " +
+                "rowVersion que devolvió el GET; si otro usuario modificó el borrador antes, 409 concurrency-conflict. Responde el " +
+                "rowVersion nuevo.")
             .WriteEndpoint<UpdateRouteRequest>()
             .WithMetadata(new RequestSizeLimitAttribute(MaxBodyBytes))
             .ProducesProblem(StatusCodes.Status413PayloadTooLarge);
@@ -60,16 +63,22 @@ internal static class RouteEndpoints
         group.MapDelete("/{id:guid}", DeleteAsync)
             .WithName("DeleteRoute")
             .WithSummary("Elimina un borrador")
-            .WithDescription("Solo TenantAdmin. Las rutas publicadas o archivadas no se eliminan (409 conflict).")
-            .WriteEndpoint();
+            .WithDescription(
+                "Solo TenantAdmin. Exige ?rowVersion= con el valor que devolvió el GET; si otro usuario modificó el borrador antes, " +
+                "409 concurrency-conflict. Borra también sus puntos de referencia. Las rutas publicadas o archivadas no se " +
+                "eliminan (409 conflict).")
+            .WriteEndpoint()
+            .ProducesValidationProblem()
+            .RequireQueryParameter(AdminEndpoints.RowVersionParameter);
 
         group.MapPost("/{id:guid}/publish", PublishAsync)
             .WithName("PublishRoute")
             .WithSummary("Publica un borrador")
             .WithDescription(
                 "Solo TenantAdmin. Archiva la ruta publicada anterior de la misma línea y sentido en la misma transacción. " +
-                "Devuelve la ruta publicada y sus advertencias (no impiden publicar).")
-            .WriteEndpoint();
+                "Exige el rowVersion que devolvió el GET; si otro usuario modificó el borrador antes, 409 concurrency-conflict; 409 " +
+                "conflict si ya no es borrador. Devuelve la ruta publicada y sus advertencias (no impiden publicar).")
+            .WriteEndpoint<PublishRouteRequest>();
 
         return admin;
     }
@@ -117,13 +126,15 @@ internal static class RouteEndpoints
 
     private static async Task<Results<NoContent, NotFound>> DeleteAsync(
         Guid id,
+        uint? rowVersion,
         RouteService service,
         CancellationToken cancellationToken) =>
-        await service.DeleteAsync(id, cancellationToken) ? TypedResults.NoContent() : TypedResults.NotFound();
+        await service.DeleteAsync(id, rowVersion, cancellationToken) ? TypedResults.NoContent() : TypedResults.NotFound();
 
     private static async Task<Results<Ok<PublishRouteResponse>, NotFound>> PublishAsync(
         Guid id,
+        PublishRouteRequest request,
         RouteService service,
         CancellationToken cancellationToken) =>
-        await service.PublishAsync(id, cancellationToken) is { } published ? TypedResults.Ok(published) : TypedResults.NotFound();
+        await service.PublishAsync(id, request, cancellationToken) is { } published ? TypedResults.Ok(published) : TypedResults.NotFound();
 }
