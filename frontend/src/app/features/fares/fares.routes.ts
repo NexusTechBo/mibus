@@ -1,14 +1,16 @@
 import { Routes } from '@angular/router';
-import { SectionPlaceholder } from '../../core/layout/section-placeholder';
+import { pendingChangesGuard } from '../../shared/forms/pending-changes.guard';
 
 export const faresRoutes: Routes = [
   {
     path: '',
     title: 'Tarifas · MiBus',
-    component: SectionPlaceholder,
-    data: {
-      heading: 'Tarifas',
-      description: 'Matriz de tramos y categorías: borrador, publicación con vigencia e historial.',
-    },
+    loadComponent: () => import('./fare-overview').then((m) => m.FareOverview),
+  },
+  {
+    path: ':id',
+    title: 'Tarifa · MiBus',
+    canDeactivate: [pendingChangesGuard],
+    loadComponent: () => import('./fare-table-page').then((m) => m.FareTablePage),
   },
 ];

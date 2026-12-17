@@ -6,11 +6,15 @@ import { provideRouter } from '@angular/router';
 import { BusResponse } from '../api/models/bus-response';
 import { DriverDetailResponse } from '../api/models/driver-detail-response';
 import { DriverResponse } from '../api/models/driver-response';
+import { FareRuleResponse } from '../api/models/fare-rule-response';
+import { FareTableResponse } from '../api/models/fare-table-response';
+import { FareTableSummaryResponse } from '../api/models/fare-table-summary-response';
 import { LineResponse } from '../api/models/line-response';
 import { PagedResultOfBusResponse } from '../api/models/paged-result-of-bus-response';
 import { ShiftDetailResponse } from '../api/models/shift-detail-response';
 import { ShiftSummaryResponse } from '../api/models/shift-summary-response';
 import { UserRole } from '../api/models/user-role';
+import { ZoneResponse } from '../api/models/zone-response';
 import { provideApiClient } from '../core/api/provide-api-client';
 import { SessionStore } from '../core/auth/session.store';
 import { API_BASE_URL } from '../core/config/api-base-url';
@@ -61,6 +65,7 @@ export function providePanelTesting(
         user: signal({ ...SESSION_USER, role, tenant: role === 'PlatformAdmin' ? null : TENANT }),
         tenant: signal(role === 'PlatformAdmin' ? null : TENANT),
         isTenantStaff: signal(role !== 'PlatformAdmin'),
+        isAuthenticated: signal(true),
         reloadProfile: () => Promise.resolve(),
       },
     },
@@ -268,4 +273,90 @@ export function pressEscape(): void {
 
 export function clickBackdrop(): void {
   (document.querySelector('.cdk-overlay-backdrop') as HTMLElement | null)?.click();
+}
+
+export const ZONE_CBBA = { id: 'zona-cbba', name: 'Cochabamba' };
+export const ZONE_QUILLA = { id: 'zona-quilla', name: 'Quillacollo' };
+export const ZONE_SACABA = { id: 'zona-sacaba', name: 'Sacaba' };
+
+export function zoneResponse(zone: { id: string; name: string }): ZoneResponse {
+  return {
+    ...zone,
+    areaM2: 1_000_000,
+    status: 'Active',
+    geometry: { type: 'Polygon', coordinates: [] },
+    createdAt: '2026-12-01T14:00:00Z',
+    updatedAt: '2026-12-01T14:00:00Z',
+  };
+}
+
+export function fareRule(
+  origin: { id: string; name: string },
+  destination: { id: string; name: string },
+  category: FareRuleResponse['category'],
+  amountCents: number | null,
+): FareRuleResponse {
+  return {
+    originZoneId: origin.id,
+    originZoneName: origin.name,
+    destinationZoneId: destination.id,
+    destinationZoneName: destination.name,
+    category,
+    amountCents,
+  };
+}
+
+export function fareTable(overrides: Partial<FareTableResponse> = {}): FareTableResponse {
+  return {
+    id: 'tarifa-3',
+    lineId: LINE_105.id,
+    lineCode: '105',
+    version: 3,
+    status: 'Draft',
+    state: 'Draft',
+    effectiveFrom: null,
+    effectiveUntil: null,
+    categories: [
+      { category: 'General', calculation: 'FixedAmount', discountPercent: null },
+      { category: 'Student', calculation: 'FixedAmount', discountPercent: null },
+      { category: 'Senior', calculation: 'DiscountPercent', discountPercent: 50 },
+    ],
+    rules: [
+      fareRule(ZONE_CBBA, ZONE_CBBA, 'General', 300),
+      fareRule(ZONE_CBBA, ZONE_CBBA, 'Student', 200),
+      fareRule(ZONE_CBBA, ZONE_QUILLA, 'General', 400),
+      fareRule(ZONE_CBBA, ZONE_QUILLA, 'Student', null),
+      fareRule(ZONE_QUILLA, ZONE_QUILLA, 'General', 290),
+      fareRule(ZONE_QUILLA, ZONE_QUILLA, 'Student', 150),
+    ],
+    warnings: [],
+    publishedBy: null,
+    publishedByName: null,
+    publishedAt: null,
+    createdAt: '2026-12-10T14:00:00Z',
+    updatedAt: '2026-12-10T14:00:00Z',
+    rowVersion: 11,
+    ...overrides,
+  };
+}
+
+export function fareSummary(
+  overrides: Partial<FareTableSummaryResponse> = {},
+): FareTableSummaryResponse {
+  return {
+    id: 'tarifa-3',
+    lineId: LINE_105.id,
+    lineCode: '105',
+    version: 3,
+    status: 'Draft',
+    state: 'Draft',
+    effectiveFrom: null,
+    effectiveUntil: null,
+    segmentCount: 3,
+    publishedByName: null,
+    publishedAt: null,
+    createdAt: '2026-12-10T14:00:00Z',
+    updatedAt: '2026-12-10T14:00:00Z',
+    ...overrides,
+  };
 }

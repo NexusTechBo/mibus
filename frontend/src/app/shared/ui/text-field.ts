@@ -37,7 +37,7 @@ let nextTextFieldId = 0;
 export class TextField {
   readonly field = input.required<FieldTree<string>>();
   readonly label = input.required<string>();
-  readonly type = input<'text' | 'email' | 'password' | 'tel' | 'date'>('text');
+  readonly type = input<'text' | 'email' | 'password' | 'tel' | 'date' | 'time'>('text');
   readonly autocomplete = input<string | null>(null);
   readonly inputMode = input<'text' | 'numeric' | 'email' | 'tel' | null>(null);
   readonly placeholder = input<string | null>(null);

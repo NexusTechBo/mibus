@@ -10,12 +10,14 @@ import { RequestBuilder } from '../../request-builder';
 
 export interface DeleteFareTable$Params {
   id: string;
+  rowVersion: number;
 }
 
 export function deleteFareTable(http: HttpClient, rootUrl: string, params: DeleteFareTable$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
   const rb = new RequestBuilder(rootUrl, deleteFareTable.PATH, 'delete');
   if (params) {
     rb.path('id', params.id, {});
+    rb.query('rowVersion', params.rowVersion, {});
   }
 
   return http.request(

@@ -29,7 +29,7 @@ let nextNumberFieldId = 0;
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class NumberField {
-  readonly field = input.required<FieldTree<number>>();
+  readonly field = input.required<FieldTree<number> | FieldTree<number | null>>();
   readonly label = input.required<string>();
   readonly hint = input<string | null>(null);
 

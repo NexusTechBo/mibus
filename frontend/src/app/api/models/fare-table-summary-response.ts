@@ -15,6 +15,7 @@ export interface FareTableSummaryResponse {
   lineCode: string;
   lineId: string;
   publishedAt: string | null;
+  publishedByName: string | null;
   segmentCount: number;
   state: FareTableState;
   status: FareTableStatus;
