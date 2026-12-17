@@ -17,7 +17,7 @@ Alcance actual: **MVP de ubicación y tarifas** (sin pagos). Detalle en [`docs/`
 ## Requisitos
 
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/) (también lo usan las pruebas de integración del backend)
-- .NET SDK **11.0.100** (fijado en `global.json`)
+- .NET SDK **11.0.101** (fijado en `global.json`)
 - Node **26** (`frontend/.nvmrc`)
 - Flutter **3.50.1** (Dart 3.14) y, para compilar Android, el SDK de Android
 
