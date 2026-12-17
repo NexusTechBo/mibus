@@ -22,7 +22,7 @@ CI, placa, número interno y categoría de licencia se guardan como texto libre 
 
 Los buses no se borran: pasan a `Retired` para conservar su historial. Un bus retirado libera su placa y su número interno (índices únicos parciales `WHERE status <> 'Retired'`), por ejemplo si el vehículo se vende a otra central.
 
-**Versión de fila (Hitos 7c y 7d):** `buses`, `drivers`, `owners` (7c) y `lines`, `users`, `tenants` (7d) exponen la columna de sistema `xmin` de Postgres como `version` en la API, **sin columnas nuevas** (las migraciones `BusDriverOwnerVersions` y `LineUserTenantVersions` no generan DDL). En las tres primeras y en `lines` es token de concurrencia de EF Core (`IsRowVersion`); en `users` y `tenants` es de solo lectura (`ValueGeneratedOnAddOrUpdate`) y la comparación la hace el servicio tras `FOR UPDATE` (ver `02-arquitectura.md` → Concurrencia optimista).
+**Versión de fila (Hitos 7c y 7d):** `buses`, `drivers`, `owners` (7c) y `lines`, `users`, `tenants` (7d) y `fare_tables` (7e, como `rowVersion`) exponen la columna de sistema `xmin` de Postgres como `version` en la API, **sin columnas nuevas** (las migraciones `BusDriverOwnerVersions` y `LineUserTenantVersions` no generan DDL). En las tres primeras y en `lines` es token de concurrencia de EF Core (`IsRowVersion`); en `users` y `tenants` es de solo lectura (`ValueGeneratedOnAddOrUpdate`) y la comparación la hace el servicio tras `FOR UPDATE` (ver `02-arquitectura.md` → Concurrencia optimista).
 
 ## Rutas y zonas
 | Tabla | Columnas clave |
@@ -36,7 +36,7 @@ Como máximo una ruta `Published` y una `Draft` por línea y sentido (índices �
 ## Tarifas
 | Tabla | Columnas clave |
 |---|---|
-| `fare_tables` | id, tenant_id, line_id, version (único por línea), status (`Draft`/`Published`/`Archived`; un borrador por línea), effective_from, published_by, published_at, created_at, updated_at |
+| `fare_tables` | id, tenant_id, line_id, version (único por línea), status (`Draft`/`Published`/`Archived`; un borrador por línea), effective_from, published_by, published_at, created_at, updated_at. Concurrencia por `xmin` (token de EF Core junto a `status`), expuesto como `rowVersion` porque `version` ya es el número de versión (Hito 7e, migración `FareTableRowVersion` sin DDL) |
 | `fare_categories` | tenant_id, fare_table_id, category (`General`/`Student`/`Senior`), calculation (`FixedAmount`/`DiscountPercent`; General siempre fijo), discount_percent (1–100) |
 | `fare_rules` | id, tenant_id, fare_table_id, origin_zone_id, destination_zone_id (`origin <= destination`: tramo simétrico), origin_zone_name, destination_zone_name (copiados al publicar), category, amount_cents (`int`, null si por definir; ≥ 0). Único por (tabla, par de zonas, categoría) |
 
