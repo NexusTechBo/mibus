@@ -11,8 +11,19 @@ export const routesZonesRoutes: Routes = [
       {
         path: 'recorridos',
         title: 'Recorridos · MiBus',
-        loadComponent: () =>
-          import('./route-editor-placeholder').then((m) => m.RouteEditorPlaceholder),
+        loadComponent: () => import('./routes/route-overview').then((m) => m.RouteOverview),
+      },
+      {
+        path: 'recorridos/nueva',
+        title: 'Nuevo recorrido · MiBus',
+        canDeactivate: [pendingChangesGuard],
+        loadComponent: () => import('./routes/route-page').then((m) => m.RoutePage),
+      },
+      {
+        path: 'recorridos/:id',
+        title: 'Recorrido · MiBus',
+        canDeactivate: [pendingChangesGuard],
+        loadComponent: () => import('./routes/route-page').then((m) => m.RoutePage),
       },
       {
         path: 'zonas',

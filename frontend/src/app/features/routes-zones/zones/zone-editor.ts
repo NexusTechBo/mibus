@@ -251,7 +251,7 @@ export class ZoneEditor implements OnInit, PendingChanges {
   readonly highlightZone = output<string | null>();
   readonly reviewRing = output<LngLat[] | null>();
 
-  protected readonly fileAccept = GEO_FILE_ACCEPT;
+  protected readonly fileAccept = GEO_FILE_ACCEPT.polygon;
   protected readonly effectNotice = ZONE_EFFECT_NOTICE;
   protected readonly reviewNotice = REVIEW_BOUNDARY_NOTICE;
   protected readonly readOnlyNotice = READ_ONLY_EDITOR_NOTICE;

@@ -10,6 +10,7 @@ import {
   queryButton,
   settle,
   shiftDetailResponse,
+  shiftTrack,
   TEST_API,
   typeInto,
 } from '../../testing/panel-testing';
@@ -33,20 +34,7 @@ describe('ShiftDetail', () => {
   function flushTrack(tripId?: string) {
     const request = http.expectOne((req) => req.url === `${TEST_API}/admin/shifts/turno-1/track`);
     expect(request.request.params.get('tripId')).toBe(tripId ?? null);
-    request.flush({
-      shiftId: 'turno-1',
-      tripId: tripId ?? null,
-      from: '2026-12-15T12:00:00Z',
-      to: '2026-12-15T14:00:00Z',
-      pointCount: 3,
-      geometry: {
-        type: 'LineString',
-        coordinates: [
-          [-66.15, -17.39],
-          [-66.16, -17.4],
-        ],
-      },
-    });
+    request.flush(shiftTrack({ tripId: tripId ?? null }));
   }
 
   afterEach(() => http.verify());

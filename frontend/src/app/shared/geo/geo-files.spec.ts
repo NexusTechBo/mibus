@@ -1,5 +1,6 @@
 import {
   detectFormat,
+  GEO_FILE_ACCEPT,
   GeoFileError,
   MAX_GEO_CANDIDATES,
   MAX_GEO_FILE_BYTES,
@@ -8,10 +9,12 @@ import {
   readGeoFile,
   SWAPPED_MESSAGE,
   TOO_MANY_CANDIDATES_MESSAGE,
+  tooManyCandidatesMessage,
   WGS84_MESSAGE,
 } from './geo-files';
 
 const POLYGONS = { kinds: ['polygon'] as const };
+const LINES = { kinds: ['line'] as const };
 
 const SQUARE = [
   [-66.16, -17.4],
@@ -208,6 +211,20 @@ describe('geo-files', () => {
     await expect(readGeoFile(file('zona.kmz', ''), POLYGONS)).rejects.toThrow('KMZ');
   });
 
+  it('adapta los mensajes de KMZ y del límite de 10 MB a recorridos o polígonos', async () => {
+    const text = vi.fn(() => Promise.resolve(''));
+    const big = { name: 'ruta.gpx', size: MAX_GEO_FILE_BYTES + 1, text };
+    await expect(readGeoFile(big, LINES)).rejects.toThrow(
+      'Exporte solo el recorrido que necesita o simplifíquelo con menos puntos.',
+    );
+    await expect(readGeoFile(big, POLYGONS)).rejects.toThrow('simplifique el límite');
+    await expect(readGeoFile(file('ruta.kmz', ''), LINES)).rejects.toThrow(
+      'o exporte el recorrido como GPX',
+    );
+    await expect(readGeoFile(file('zona.kmz', ''), POLYGONS)).rejects.not.toThrow('GPX');
+    expect(text).not.toHaveBeenCalled();
+  });
+
   it('acepta tuplas KML con espacios después de la coma', () => {
     const result = parseGeoText(
       kml(`<Placemark><name>Cercado</name><Polygon><outerBoundaryIs><LinearRing><coordinates>
@@ -306,5 +323,230 @@ describe('geo-files', () => {
     expect(TOO_MANY_CANDIDATES_MESSAGE).toBe(
       'El archivo tiene más de 200 polígonos: se tomaron los primeros 200.',
     );
+  });
+
+  describe('recorridos', () => {
+    const ROUTE = [
+      [-66.16, -17.4],
+      [-66.155, -17.398],
+      [-66.15, -17.395],
+    ];
+
+    function gpx(body: string): string {
+      return `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="prueba" xmlns="http://www.topografix.com/GPX/1/1">${body}</gpx>`;
+    }
+
+    function gpxPoints(tag: string, positions: number[][]): string {
+      return positions
+        .map(([lng, lat]) => `<${tag} lat="${lat}" lon="${lng}"><ele>2560</ele></${tag}>`)
+        .join('');
+    }
+
+    function geoJson(value: unknown): string {
+      return JSON.stringify(value);
+    }
+
+    it('acepta .gpx solo para recorridos', () => {
+      expect(GEO_FILE_ACCEPT.polygon).toBe('.kml,.geojson,.json');
+      expect(GEO_FILE_ACCEPT.line).toBe('.kml,.gpx,.geojson,.json');
+    });
+
+    it('detecta GPX por la extensión o por el contenido', () => {
+      expect(detectFormat('RUTA.GPX', '')).toBe('gpx');
+      expect(detectFormat('ruta', gpx(''))).toBe('gpx');
+      expect(detectFormat('ruta', kml(''))).toBe('kml');
+    });
+
+    it('lee cada segmento de un trk de GPX y las rutas rte, sin la altura', () => {
+      const second = ROUTE.map(([lng, lat]) => [lng + 0.01, lat]);
+      const result = parseGeoText(
+        gpx(`
+          <trk><name>Ida 105</name>
+            <trkseg>${gpxPoints('trkpt', ROUTE)}</trkseg>
+            <trkseg>${gpxPoints('trkpt', second)}</trkseg>
+          </trk>
+          <trk><trkseg>${gpxPoints('trkpt', second)}</trkseg></trk>
+          <rte><name>Planificada</name>${gpxPoints('rtept', ROUTE)}</rte>
+          <wpt lat="-17.4" lon="-66.16"><name>Parada</name></wpt>`),
+        'ruta.gpx',
+        LINES,
+      );
+      expect(result.warnings).toEqual([]);
+      expect(result.candidates).toEqual([
+        { kind: 'line', name: 'Ida 105 (1 de 2)', coordinates: ROUTE },
+        { kind: 'line', name: 'Ida 105 (2 de 2)', coordinates: second },
+        { kind: 'line', name: 'Recorrido 3', coordinates: second },
+        { kind: 'line', name: 'Planificada', coordinates: ROUTE },
+      ]);
+    });
+
+    it('quita los puntos repetidos seguidos y omite los que no llegan a 2 puntos distintos', () => {
+      const repeated = [ROUTE[0], ROUTE[0], ROUTE[1], ROUTE[1], ROUTE[2], ROUTE[0]];
+      const result = parseGeoText(
+        gpx(`
+          <trk><name>Parado</name><trkseg>${gpxPoints('trkpt', [ROUTE[0], ROUTE[0], ROUTE[0]])}</trkseg></trk>
+          <trk><name>Con pausas</name><trkseg>${gpxPoints('trkpt', repeated)}</trkseg></trk>
+          <trk><name>Sin lon</name><trkseg><trkpt lat="-17.4"/><trkpt lat="-17.39" lon="-66.1"/></trkseg></trk>`),
+        'ruta.gpx',
+        LINES,
+      );
+      expect(result.candidates).toEqual([
+        { kind: 'line', name: 'Con pausas', coordinates: [...ROUTE, ROUTE[0]] },
+      ]);
+      expect(result.warnings).toEqual([
+        'Se omitió «Parado»: tiene menos de 2 puntos distintos.',
+        'Se omitió «Sin lon»: sus coordenadas no son válidas.',
+      ]);
+    });
+
+    it('rechaza un GPX inválido, uno sin recorridos y un GPX donde se esperan polígonos', () => {
+      expect(() => parseGeoText('<gpx><trk></gpx>', 'ruta.gpx', LINES)).toThrow(
+        new GeoFileError('El archivo no es un GPX válido.'),
+      );
+      expect(() => parseGeoText(gpx('<wpt lat="-17.4" lon="-66.1"/>'), 'ruta.gpx', LINES)).toThrow(
+        new GeoFileError('El archivo no tiene recorridos.'),
+      );
+      expect(() => parseGeoText(gpx(''), 'zona.gpx', POLYGONS)).toThrow(
+        'Use un archivo KML o GeoJSON (.kml, .geojson o .json).',
+      );
+      expect(() => parseGeoText('lat,lng', 'ruta.csv', LINES)).toThrow(
+        'Use un archivo KML, GPX o GeoJSON (.kml, .gpx, .geojson o .json).',
+      );
+    });
+
+    it('lee LineString y gx:Track de KML, también dentro de MultiGeometry', () => {
+      const track = ROUTE.map(([lng, lat]) => `<gx:coord>${lng} ${lat} 2560</gx:coord>`).join('');
+      const result = parseGeoText(
+        `<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2" xmlns:gx="http://www.google.com/kml/ext/2.2"><Document>
+  <Placemark><name>Ida</name><LineString><coordinates>${kmlCoordinates(ROUTE)}</coordinates></LineString></Placemark>
+  <Placemark><name>Vuelta</name><MultiGeometry>
+    ${kmlPolygon(SQUARE)}
+    <gx:Track><when>2026-12-15T12:00:00Z</when>${track}</gx:Track>
+    <LineString><coordinates>${kmlCoordinates([...ROUTE].reverse())}</coordinates></LineString>
+  </MultiGeometry></Placemark>
+</Document></kml>`,
+        'rutas.kml',
+        LINES,
+      );
+      expect(result.warnings).toEqual([]);
+      expect(result.candidates).toEqual([
+        { kind: 'line', name: 'Ida', coordinates: ROUTE },
+        { kind: 'line', name: 'Vuelta (1 de 2)', coordinates: ROUTE },
+        { kind: 'line', name: 'Vuelta (2 de 2)', coordinates: [...ROUTE].reverse() },
+      ]);
+    });
+
+    it('lee LineString y MultiLineString de GeoJSON sin la altura', () => {
+      const withAltitude = ROUTE.map(([lng, lat]) => [lng, lat, 2560]);
+      const result = parseGeoText(
+        geoJson({
+          type: 'FeatureCollection',
+          features: [
+            {
+              type: 'Feature',
+              properties: { nombre: 'Ida' },
+              geometry: { type: 'LineString', coordinates: withAltitude },
+            },
+            {
+              type: 'Feature',
+              properties: { name: 'Tramos' },
+              geometry: { type: 'MultiLineString', coordinates: [ROUTE, withAltitude] },
+            },
+            {
+              type: 'Feature',
+              properties: {},
+              geometry: { type: 'Polygon', coordinates: [SQUARE] },
+            },
+          ],
+        }),
+        'rutas.geojson',
+        LINES,
+      );
+      expect(result.candidates.map((candidate) => [candidate.name, candidate.coordinates])).toEqual(
+        [
+          ['Ida', ROUTE],
+          ['Tramos (1 de 2)', ROUTE],
+          ['Tramos (2 de 2)', ROUTE],
+        ],
+      );
+    });
+
+    it('lee polígonos y recorridos a la vez si se piden los dos', () => {
+      const result = parseGeoText(
+        geoJson({
+          type: 'GeometryCollection',
+          geometries: [
+            { type: 'Polygon', coordinates: [SQUARE] },
+            { type: 'LineString', coordinates: ROUTE },
+          ],
+        }),
+        'mixto.geojson',
+        { kinds: ['polygon', 'line'] },
+      );
+      expect(result.candidates.map((candidate) => [candidate.kind, candidate.name])).toEqual([
+        ['polygon', 'Polígono 1'],
+        ['line', 'Recorrido 1'],
+      ]);
+      expect(() =>
+        parseGeoText(geoJson({ type: 'Point', coordinates: [-66.1, -17.4] }), 'x.geojson', {
+          kinds: ['polygon', 'line'],
+        }),
+      ).toThrow('El archivo no tiene polígonos ni recorridos.');
+    });
+
+    it('pide WGS84 si un recorrido viene en coordenadas proyectadas', () => {
+      const projected = [
+        [800000, 8075000],
+        [801000, 8076000],
+      ];
+      expect(() =>
+        parseGeoText(geoJson({ type: 'LineString', coordinates: projected }), 'r.geojson', LINES),
+      ).toThrow(new GeoFileError(WGS84_MESSAGE));
+      const mixed = parseGeoText(
+        geoJson({ type: 'MultiLineString', coordinates: [projected, ROUTE] }),
+        'r.geojson',
+        LINES,
+      );
+      expect(mixed.candidates).toHaveLength(1);
+      expect(mixed.warnings).toEqual([
+        'Se omitió «Recorrido 1»: sus coordenadas no son longitud y latitud.',
+        WGS84_MESSAGE,
+      ]);
+    });
+
+    it('avisa si las coordenadas de un GPX parecen invertidas', () => {
+      const swapped = ROUTE.map(([lng, lat]) => `<trkpt lat="${lng}" lon="${lat}"/>`).join('');
+      const result = parseGeoText(gpx(`<trk><trkseg>${swapped}</trkseg></trk>`), 'ruta.gpx', LINES);
+      expect(result.candidates).toHaveLength(1);
+      expect(result.warnings).toEqual([SWAPPED_MESSAGE]);
+    });
+
+    it(`toma como máximo ${MAX_GEO_CANDIDATES} recorridos y avisa`, () => {
+      const result = parseGeoText(
+        geoJson({
+          type: 'MultiLineString',
+          coordinates: Array.from({ length: MAX_GEO_CANDIDATES + 1 }, () => ROUTE),
+        }),
+        'rutas.geojson',
+        LINES,
+      );
+      expect(result.candidates).toHaveLength(MAX_GEO_CANDIDATES);
+      expect(result.warnings).toEqual([tooManyCandidatesMessage(['line'])]);
+      expect(tooManyCandidatesMessage(['line'])).toBe(
+        'El archivo tiene más de 200 recorridos: se tomaron los primeros 200.',
+      );
+    });
+
+    it('lee un archivo .gpx', async () => {
+      const text = gpx(`<rte>${gpxPoints('rtept', ROUTE)}</rte>`);
+      const result = await readGeoFile(file('ruta.gpx', text), LINES);
+      expect(result.candidates[0]).toEqual({
+        kind: 'line',
+        name: 'Recorrido 1',
+        coordinates: ROUTE,
+      });
+    });
   });
 });

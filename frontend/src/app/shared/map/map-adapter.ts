@@ -14,6 +14,7 @@ export interface MapAdapter {
   setSource(id: string, data: FeatureCollection): void;
   addLayer(layer: MapLayer): void;
   onFeatureClick(layerId: string, handler: (properties: Record<string, unknown>) => void): void;
+  onMapClick(handler: (position: LngLat) => void): () => void;
   fitBounds(bounds: Bounds, padding: number): void;
   resize(): void;
   startDrawing(options: DrawOptions): Promise<DrawController>;
