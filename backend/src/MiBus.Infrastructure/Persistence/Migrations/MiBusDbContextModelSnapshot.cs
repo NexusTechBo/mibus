@@ -17,7 +17,7 @@ partial class MiBusDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261217174122_RouteRowVersion";
+    public override string LastMigrationId => "20261218002812_Alerts";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -28,6 +28,234 @@ partial class MiBusDbContextModelSnapshot : ModelSnapshot
 
         NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "postgis");
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+        modelBuilder.Entity("MiBus.Domain.Alerts.Alert", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset?>("AcknowledgedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("acknowledged_at");
+
+                b.Property<Guid?>("AcknowledgedByUserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("acknowledged_by_user_id");
+
+                b.Property<Guid>("BusId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("bus_id");
+
+                b.Property<string>("CloseReason")
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("close_reason");
+
+                b.Property<DateTimeOffset?>("ClosedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("closed_at");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("Direction")
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("direction");
+
+                b.Property<Guid>("DriverId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("driver_id");
+
+                b.Property<string>("LandmarkName")
+                    .HasMaxLength(120)
+                    .HasColumnType("character varying(120)")
+                    .HasColumnName("landmark_name");
+
+                b.Property<Guid>("LineId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("line_id");
+
+                b.Property<Point>("Location")
+                    .HasColumnType("geometry(Point,4326)")
+                    .HasColumnName("geom");
+
+                b.Property<string>("Note")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("note");
+
+                b.Property<DateTimeOffset>("OpenedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("opened_at");
+
+                b.Property<int?>("PeakOffRouteM")
+                    .HasColumnType("integer")
+                    .HasColumnName("peak_off_route_m");
+
+                b.Property<Guid>("ShiftId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("shift_id");
+
+                b.Property<DateTimeOffset>("StartedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("started_at");
+
+                b.Property<int?>("StoppedProgressM")
+                    .HasColumnType("integer")
+                    .HasColumnName("stopped_progress_m");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<Guid?>("TripId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("trip_id");
+
+                b.Property<string>("Type")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("type");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.HasKey("Id")
+                    .HasName("pk_alerts");
+
+                b.HasIndex("AcknowledgedByUserId")
+                    .HasDatabaseName("ix_alerts_acknowledged_by_user_id");
+
+                b.HasIndex("TenantId", "DriverId")
+                    .HasDatabaseName("ix_alerts_tenant_id_driver_id");
+
+                b.HasIndex("TenantId", "ShiftId")
+                    .HasDatabaseName("ix_alerts_tenant_id_shift_id");
+
+                b.HasIndex("TenantId", "TripId")
+                    .HasDatabaseName("ix_alerts_tenant_id_trip_id");
+
+                b.HasIndex(new[] { "ShiftId", "Type" }, "ix_alerts_shift_id_type_open")
+                    .IsUnique()
+                    .HasDatabaseName("ix_alerts_shift_id_type_open")
+                    .HasFilter("closed_at IS NULL");
+
+                b.HasIndex(new[] { "TenantId", "BusId", "OpenedAt" }, "ix_alerts_tenant_id_bus_id_opened_at")
+                    .HasDatabaseName("ix_alerts_tenant_id_bus_id_opened_at");
+
+                b.HasIndex(new[] { "TenantId", "LineId" }, "ix_alerts_tenant_id_line_id_open")
+                    .HasDatabaseName("ix_alerts_tenant_id_line_id_open")
+                    .HasFilter("closed_at IS NULL");
+
+                b.HasIndex(new[] { "TenantId", "OpenedAt" }, "ix_alerts_tenant_id_opened_at")
+                    .IsDescending(false, true)
+                    .HasDatabaseName("ix_alerts_tenant_id_opened_at");
+
+                b.ToTable("alerts", t =>
+                    {
+                        t.HasCheckConstraint("ck_alerts_acknowledged", "(acknowledged_at IS NULL) = (acknowledged_by_user_id IS NULL)");
+
+                        t.HasCheckConstraint("ck_alerts_close_reason", "close_reason IS NULL OR close_reason IN ('Resolved', 'ShiftEnded')");
+
+                        t.HasCheckConstraint("ck_alerts_closed", "(closed_at IS NULL) = (close_reason IS NULL)");
+
+                        t.HasCheckConstraint("ck_alerts_direction", "direction IS NULL OR direction IN ('Outbound', 'Inbound')");
+
+                        t.HasCheckConstraint("ck_alerts_note", "note IS NULL OR char_length(note) <= 500");
+
+                        t.HasCheckConstraint("ck_alerts_peak_off_route_m", "peak_off_route_m IS NULL OR peak_off_route_m >= 0");
+
+                        t.HasCheckConstraint("ck_alerts_period", "closed_at IS NULL OR closed_at >= opened_at");
+
+                        t.HasCheckConstraint("ck_alerts_started_at", "started_at <= opened_at");
+
+                        t.HasCheckConstraint("ck_alerts_stopped_progress_m", "stopped_progress_m IS NULL OR stopped_progress_m >= 0");
+
+                        t.HasCheckConstraint("ck_alerts_type", "type IN ('OffRoute', 'Stopped', 'NoSignal')");
+                    });
+            });
+
+        modelBuilder.Entity("MiBus.Domain.Alerts.AlertSettings", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<bool>("NoSignalEnabled")
+                    .HasColumnType("boolean")
+                    .HasColumnName("no_signal_enabled");
+
+                b.Property<int>("NoSignalMinutes")
+                    .HasColumnType("integer")
+                    .HasColumnName("no_signal_minutes");
+
+                b.Property<bool>("OffRouteEnabled")
+                    .HasColumnType("boolean")
+                    .HasColumnName("off_route_enabled");
+
+                b.Property<int>("OffRouteM")
+                    .HasColumnType("integer")
+                    .HasColumnName("off_route_m");
+
+                b.Property<int>("OffRouteMinutes")
+                    .HasColumnType("integer")
+                    .HasColumnName("off_route_minutes");
+
+                b.Property<bool>("StoppedEnabled")
+                    .HasColumnType("boolean")
+                    .HasColumnName("stopped_enabled");
+
+                b.Property<int>("StoppedMinutes")
+                    .HasColumnType("integer")
+                    .HasColumnName("stopped_minutes");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("tenant_id");
+
+                b.Property<int>("TerminalRadiusM")
+                    .HasColumnType("integer")
+                    .HasColumnName("terminal_radius_m");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
+                b.HasKey("Id")
+                    .HasName("pk_alert_settings");
+
+                b.HasIndex(new[] { "TenantId" }, "ix_alert_settings_tenant_id")
+                    .IsUnique()
+                    .HasDatabaseName("ix_alert_settings_tenant_id");
+
+                b.ToTable("alert_settings", t =>
+                    {
+                        t.HasCheckConstraint("ck_alert_settings_no_signal_minutes", "no_signal_minutes BETWEEN 1 AND 30");
+
+                        t.HasCheckConstraint("ck_alert_settings_off_route_m", "off_route_m BETWEEN 100 AND 2000");
+
+                        t.HasCheckConstraint("ck_alert_settings_off_route_minutes", "off_route_minutes BETWEEN 1 AND 30");
+
+                        t.HasCheckConstraint("ck_alert_settings_stopped_minutes", "stopped_minutes BETWEEN 3 AND 60");
+
+                        t.HasCheckConstraint("ck_alert_settings_terminal_radius_m", "terminal_radius_m BETWEEN 100 AND 1000");
+                    });
+            });
 
         modelBuilder.Entity("MiBus.Domain.Auditing.AuditLog", b =>
             {
@@ -1194,6 +1422,9 @@ partial class MiBusDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id")
                     .HasName("pk_trips");
 
+                b.HasAlternateKey("TenantId", "Id")
+                    .HasName("ak_trips_tenant_id_id");
+
                 b.HasIndex("ShiftId", "Sequence")
                     .IsUnique()
                     .HasDatabaseName("ix_trips_shift_id_sequence");
@@ -1392,6 +1623,71 @@ partial class MiBusDbContextModelSnapshot : ModelSnapshot
 
                         t.HasCheckConstraint("ck_zones_status", "status IN ('Active', 'Archived')");
                     });
+            });
+
+        modelBuilder.Entity("MiBus.Domain.Alerts.Alert", b =>
+            {
+                b.HasOne("MiBus.Domain.Identity.User", null)
+                    .WithMany()
+                    .HasForeignKey("AcknowledgedByUserId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .HasConstraintName("fk_alerts_users_acknowledged_by_user_id");
+
+                b.HasOne("MiBus.Domain.Tenancy.Tenant", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_alerts_tenants_tenant_id");
+
+                b.HasOne("MiBus.Domain.Fleet.Bus", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "BusId")
+                    .HasPrincipalKey("TenantId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_alerts_buses_tenant_id_bus_id");
+
+                b.HasOne("MiBus.Domain.Fleet.Driver", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "DriverId")
+                    .HasPrincipalKey("TenantId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_alerts_drivers_tenant_id_driver_id");
+
+                b.HasOne("MiBus.Domain.Tenancy.Line", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "LineId")
+                    .HasPrincipalKey("TenantId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_alerts_lines_tenant_id_line_id");
+
+                b.HasOne("MiBus.Domain.Shifts.Shift", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "ShiftId")
+                    .HasPrincipalKey("TenantId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_alerts_shifts_tenant_id_shift_id");
+
+                b.HasOne("MiBus.Domain.Shifts.Trip", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "TripId")
+                    .HasPrincipalKey("TenantId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .HasConstraintName("fk_alerts_trips_tenant_id_trip_id");
+            });
+
+        modelBuilder.Entity("MiBus.Domain.Alerts.AlertSettings", b =>
+            {
+                b.HasOne("MiBus.Domain.Tenancy.Tenant", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_alert_settings_tenants_tenant_id");
             });
 
         modelBuilder.Entity("MiBus.Domain.Auditing.AuditLog", b =>

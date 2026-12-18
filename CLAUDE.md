@@ -84,7 +84,7 @@ dotnet test backend/MiBus.slnx                        # requiere Docker (Testcon
 dotnet format backend/MiBus.slnx --verify-no-changes
 dotnet run --project backend/src/MiBus.Api            # http://localhost:5080 (/health, /health/ready, /openapi/v1.json); necesita Redis levantado (sin él arranca en modo degradado: confirma posiciones pero no hay estado vivo ni difusión)
 dotnet run --project backend/src/MiBus.Api --launch-profile lan   # escucha en la LAN (0.0.0.0:5080) para Android físico
-dotnet run --project backend/src/MiBus.Worker      # particiones, purga de tokens, cierre automático de turnos y distancias; necesita las conexiones App, Platform y Redis (Development: appsettings.Development.json del Worker)
+dotnet run --project backend/src/MiBus.Worker      # particiones, purga de tokens, cierre automático de turnos, distancias y alertas (cada 30 s); necesita las conexiones App, Platform y Redis (Development: appsettings.Development.json del Worker)
 cloudflared tunnel --url http://localhost:5080        # HTTPS público para pruebas de campo con datos móviles
 
 # Panel web
@@ -105,7 +105,7 @@ cd mobile/pasajero && flutter run --dart-define=MIBUS_API_URL=http://10.0.2.2:50
 cd mobile/chofer && flutter run --dart-define=MIBUS_API_URL=http://10.0.2.2:5080   # login con CI + PIN (seed: CI 7000001, PIN 111111); Diagnóstico: toque largo en el indicador de En ruta
 # Carga: tokens de todos los choferes de una central (ci;busId;jwt por línea) y simulador por SignalR
 dotnet run --project backend/src/MiBus.Api -- dev-driver-token --tenant central-carga --all --hours 2 --out tokens-carga.txt
-dotnet run --project backend/tools/MiBus.LoadSim -c Release -- --tokens tokens-carga.txt --buses 2000 --interval 5s --duration 15m   # --offline-every 20 --offline-for 2m; métricas: dotnet-counters monitor -n MiBus.Api --counters MiBus.Tracking
+dotnet run --project backend/tools/MiBus.LoadSim -c Release -- --tokens tokens-carga.txt --buses 2000 --interval 5s --duration 15m   # --offline-every 20 --offline-for 2m; alertas: --detour-every 50 --detour-for 5m (fuera de ruta a 800 m) y --stop-every 50 --stop-for 12m (detenido a mitad del recorrido); métricas: dotnet-counters monitor -n MiBus.Api --counters MiBus.Tracking (Worker: -n MiBus.Worker --counters MiBus.Alerts)
 # Consumo del pasajero: N conexiones anónimas que siguen una línea (JoinLine) y miden bytes y mensajes del WebSocket; con --tokens además mueve buses (seed-load: la línea C01 es 00000000-0000-0000-00ca-000000000001)
 dotnet run --project backend/tools/MiBus.LoadSim -c Release -- --tokens tokens-carga.txt --buses 15 --offline-every 0 --duration 3m --listen 00000000-0000-0000-00ca-000000000001 --listen-dir Outbound --listeners 5
 # Pruebas de campo: --profile y --dart-define=MIBUS_API_URL=https://<túnel>.trycloudflare.com

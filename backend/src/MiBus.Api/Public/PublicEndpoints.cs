@@ -1,4 +1,5 @@
 using FluentValidation;
+using MiBus.Api.Http;
 using MiBus.Application.Public;
 using MiBus.Application.Tracking.Eta;
 using MiBus.Domain;
@@ -30,7 +31,7 @@ internal static class PublicEndpoints
                 "publicadas); se pueden combinar. Sin paginación: máximo 50 líneas. distanceM es null cuando la búsqueda es solo " +
                 "por texto; toName es el último punto de referencia de la ruta de ese sentido. ETag débil y Cache-Control public, " +
                 "max-age=60.")
-            .AddEndpointFilter(new PublicCacheFilter(LinesMaxAgeSeconds))
+            .AddEndpointFilter(EntityTagFilter.Public(LinesMaxAgeSeconds))
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
@@ -54,7 +55,7 @@ internal static class PublicEndpoints
                 "tarifas (fares): la vigente y, si hay, la programada, con montos en centavos por tramo y categoría (null = por " +
                 "definir). 404 si la línea no existe, está inactiva o su central está suspendida. ETag débil y Cache-Control " +
                 "public, max-age=300.")
-            .AddEndpointFilter(new PublicCacheFilter(LineDetailMaxAgeSeconds))
+            .AddEndpointFilter(EntityTagFilter.Public(LineDetailMaxAgeSeconds))
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         group.MapGet("/lines/{id:guid}/fare-quote", QuoteFareAsync)
@@ -65,7 +66,7 @@ internal static class PublicEndpoints
                 "zonas que contienen cada punto (null si está fuera de toda zona) y el tramo con sus montos; sin destino, los " +
                 "tramos posibles desde la zona de origen. Es una sugerencia: en la frontera entre zonas puede no ser exacta. " +
                 "404 si la línea no es pública. Cache-Control public, max-age=60.")
-            .AddEndpointFilter(new PublicCacheFilter(FareQuoteMaxAgeSeconds))
+            .AddEndpointFilter(EntityTagFilter.Public(FareQuoteMaxAgeSeconds))
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
 

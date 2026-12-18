@@ -1,15 +1,10 @@
-using System.Buffers.Text;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Sockets;
-using System.Security.Cryptography;
-using System.Text.Json;
 using System.Threading.RateLimiting;
-using Microsoft.AspNetCore.Http.Json;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.Extensions.Options;
-using Microsoft.Net.Http.Headers;
 
 namespace MiBus.Api.Public;
 
@@ -81,46 +76,5 @@ internal static class PublicAccess
             QueueLimit = 0,
             AutoReplenishment = true,
         });
-    }
-}
-
-internal sealed class PublicCacheFilter(int maxAgeSeconds) : IEndpointFilter
-{
-    public async ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
-    {
-        var result = await next(context);
-        var inner = result is INestedHttpResult nested ? nested.Result : result;
-        if (inner is not IValueHttpResult { Value: { } value }
-            || inner is IStatusCodeHttpResult { StatusCode: not (null or StatusCodes.Status200OK) })
-        {
-            return result;
-        }
-
-        var httpContext = context.HttpContext;
-        var serializer = httpContext.RequestServices.GetRequiredService<IOptions<JsonOptions>>().Value.SerializerOptions;
-        var body = JsonSerializer.SerializeToUtf8Bytes(value, value.GetType(), serializer);
-        var etag = new EntityTagHeaderValue($"\"{Base64Url.EncodeToString(SHA256.HashData(body))}\"", isWeak: true);
-
-        var headers = httpContext.Response.Headers;
-        headers.ETag = etag.ToString();
-        headers.CacheControl = $"public, max-age={maxAgeSeconds}";
-        return Matches(httpContext.Request, etag)
-            ? TypedResults.StatusCode(StatusCodes.Status304NotModified)
-            : new JsonBodyResult(body);
-    }
-
-    private static bool Matches(HttpRequest request, EntityTagHeaderValue etag) =>
-        request.GetTypedHeaders().IfNoneMatch is { Count: > 0 } candidates
-        && candidates.Any(candidate => candidate.Equals(EntityTagHeaderValue.Any) || candidate.Compare(etag, useStrongComparison: false));
-
-    private sealed class JsonBodyResult(byte[] body) : IResult
-    {
-        public Task ExecuteAsync(HttpContext httpContext)
-        {
-            httpContext.Response.StatusCode = StatusCodes.Status200OK;
-            httpContext.Response.ContentType = "application/json; charset=utf-8";
-            httpContext.Response.ContentLength = body.Length;
-            return httpContext.Response.Body.WriteAsync(body, httpContext.RequestAborted).AsTask();
-        }
     }
 }

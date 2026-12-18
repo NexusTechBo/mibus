@@ -14,5 +14,6 @@ export { ZonesService } from './services/zones.service';
 export { FaresService } from './services/fares.service';
 export { ShiftsService } from './services/shifts.service';
 export { LiveService } from './services/live.service';
+export { AlertsService } from './services/alerts.service';
 export { PlatformTenantsService } from './services/platform-tenants.service';
 export { PublicService } from './services/public.service';

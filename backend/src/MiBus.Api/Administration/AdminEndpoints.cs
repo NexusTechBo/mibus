@@ -1,3 +1,4 @@
+using MiBus.Api.Alerts;
 using MiBus.Api.Auth;
 using MiBus.Api.Fares;
 using MiBus.Api.Fleet;
@@ -30,6 +31,7 @@ internal static class AdminEndpoints
         admin.MapFareEndpoints();
         admin.MapShiftEndpoints();
         admin.MapLiveEndpoints();
+        admin.MapAlertEndpoints();
 
         app.MapGroup("/platform").RequireAuthorization(AuthPolicies.Platform).MapTenantEndpoints();
         return app;

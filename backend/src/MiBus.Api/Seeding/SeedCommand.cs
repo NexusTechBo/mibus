@@ -80,6 +80,9 @@ internal static class SeedCommand
         await output.WriteLineAsync(result.FaresCreated
             ? "Tarifa de la línea 105 publicada y vigente: Cercado Bs 3,00 y Cercado ↔ Quillacollo Bs 4,50 (Estudiante 50 %, Adulto mayor por definir)."
             : "La línea 105 ya tenía tarifas: no se cambiaron.");
+        await output.WriteLineAsync(result.AlertSettingsCreated
+            ? "Umbrales de alertas de la central creados con los valores por defecto (fuera de ruta 300 m · 3 min, detenido 10 min, sin señal 2 min)."
+            : "La central ya tenía umbrales de alertas: no se cambiaron.");
         foreach (var warning in result.FareWarnings)
         {
             await output.WriteLineAsync($"  Advertencia de la tarifa ({warning.Code}): {warning.Message}");

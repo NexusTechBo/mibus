@@ -10,6 +10,10 @@ internal sealed record LoadSimOptions(
     TimeSpan Duration,
     int OfflineEvery,
     TimeSpan OfflineFor,
+    int DetourEvery,
+    TimeSpan DetourFor,
+    int StopEvery,
+    TimeSpan StopFor,
     int StartConcurrency,
     Guid? Listen,
     string ListenDirection,
@@ -28,6 +32,10 @@ internal sealed record LoadSimOptions(
           --duration <dur>         duración de la corrida (por defecto 15m)
           --offline-every <n>      1 de cada n buses pierde la señal una vez (0 = nunca; por defecto 20 = 5 %)
           --offline-for <dur>      cuánto dura el corte de señal (por defecto 2m)
+          --detour-every <n>       1 de cada n buses se sale de la ruta una vez, a 800 m (0 = nunca, por defecto)
+          --detour-for <dur>       cuánto dura el desvío (por defecto 5m)
+          --stop-every <n>         1 de cada n buses se detiene una vez en mitad del recorrido (0 = nunca, por defecto)
+          --stop-for <dur>         cuánto dura la parada (por defecto 12m)
           --start-concurrency <n>  turnos que se abren en paralelo al empezar (por defecto 20)
         Duraciones: 500ms, 5s, 2m, 1h.
         """;
@@ -68,11 +76,20 @@ internal sealed record LoadSimOptions(
                 ParseDuration(values.GetValueOrDefault("duration", "15m")),
                 int.Parse(values.GetValueOrDefault("offline-every", "20"), CultureInfo.InvariantCulture),
                 ParseDuration(values.GetValueOrDefault("offline-for", "2m")),
+                int.Parse(values.GetValueOrDefault("detour-every", "0"), CultureInfo.InvariantCulture),
+                ParseDuration(values.GetValueOrDefault("detour-for", "5m")),
+                int.Parse(values.GetValueOrDefault("stop-every", "0"), CultureInfo.InvariantCulture),
+                ParseDuration(values.GetValueOrDefault("stop-for", "12m")),
                 int.Parse(values.GetValueOrDefault("start-concurrency", "20"), CultureInfo.InvariantCulture),
                 listen is null ? null : Guid.Parse(listen),
                 listenDirection,
                 int.Parse(values.GetValueOrDefault("listeners", "5"), CultureInfo.InvariantCulture));
-            return options.Listeners >= 1 && options.Interval > TimeSpan.Zero && options.Duration > TimeSpan.Zero
+            return options.Listeners >= 1
+                && options.Interval > TimeSpan.Zero
+                && options.Duration > TimeSpan.Zero
+                && options is { OfflineEvery: >= 0, DetourEvery: >= 0, StopEvery: >= 0 }
+                && options.DetourFor > TimeSpan.Zero
+                && options.StopFor > TimeSpan.Zero
                 ? options
                 : null;
         }

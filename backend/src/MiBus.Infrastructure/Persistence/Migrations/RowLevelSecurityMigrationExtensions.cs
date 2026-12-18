@@ -61,6 +61,28 @@ internal static class RowLevelSecurityMigrationExtensions
         migrationBuilder.Sql($"GRANT SELECT, INSERT ON {table} TO {App};");
     }
 
+    public static void EnableTenantRlsWithColumnUpdates(
+        this MigrationBuilder migrationBuilder,
+        string table,
+        params string[] updatableColumns)
+    {
+        if (updatableColumns.Length == 0
+            || updatableColumns.Any(column => ProtectedColumns.Contains(column, StringComparer.Ordinal)))
+        {
+            throw new ArgumentException(
+                $"La actualización por columnas necesita columnas concretas y nunca {string.Join(", ", ProtectedColumns)}.",
+                nameof(updatableColumns));
+        }
+
+        migrationBuilder.ForceRls(table);
+        migrationBuilder.Sql($"CREATE POLICY tenant_isolation_select ON {table} FOR SELECT TO {App} USING ({TenantMatches});");
+        migrationBuilder.Sql($"CREATE POLICY tenant_isolation_insert ON {table} FOR INSERT TO {App} WITH CHECK ({TenantMatches});");
+        migrationBuilder.Sql(
+            $"CREATE POLICY tenant_isolation_update ON {table} FOR UPDATE TO {App} USING ({TenantMatches}) WITH CHECK ({TenantMatches});");
+        migrationBuilder.Sql($"GRANT SELECT, INSERT ON {table} TO {App};");
+        migrationBuilder.Sql($"GRANT UPDATE ({string.Join(", ", updatableColumns)}) ON {table} TO {App};");
+    }
+
     public static void EnableTenantSelfRls(this MigrationBuilder migrationBuilder, string table)
     {
         migrationBuilder.ForceRls(table);

@@ -6,6 +6,8 @@ using Microsoft.AspNetCore.SignalR.Client;
 
 namespace MiBus.LoadSim;
 
+internal sealed record BusIncidents(bool GoesOffline, bool Detours, bool Stops);
+
 internal sealed class SimulatedBus(
     DriverToken token,
     LoadSimOptions options,
@@ -13,10 +15,12 @@ internal sealed class SimulatedBus(
     RouteCatalog routes,
     LoadStats stats,
     int seed,
-    bool goesOffline) : IAsyncDisposable
+    BusIncidents incidents) : IAsyncDisposable
 {
     private const double SpeedKmh = 20;
     private const double NoiseM = 5;
+    private const double DetourOffsetM = 800;
+    private const double TerminalMarginM = 600;
     private const int MaxBatch = 500;
 
     private readonly Random _random = new(seed);
@@ -27,6 +31,9 @@ internal sealed class SimulatedBus(
     private Guid? _shiftId;
     private double _distanceM;
     private long _seq;
+    private Window _detour = Window.Never;
+    private Window _stop = Window.Never;
+    private DateTimeOffset? _stoppedUntil;
 
     public async Task<bool> StartAsync(CancellationToken cancellationToken)
     {
@@ -67,14 +74,9 @@ internal sealed class SimulatedBus(
 
     public async Task RunAsync(DateTimeOffset startedAt, CancellationToken cancellationToken)
     {
-        var offlineFrom = DateTimeOffset.MaxValue;
-        var offlineTo = DateTimeOffset.MaxValue;
-        if (goesOffline)
-        {
-            var latest = Math.Max(options.Interval.TotalSeconds, (options.Duration - options.OfflineFor - options.Interval).TotalSeconds);
-            offlineFrom = startedAt + TimeSpan.FromSeconds(options.Interval.TotalSeconds + (_random.NextDouble() * (latest - options.Interval.TotalSeconds)));
-            offlineTo = offlineFrom + options.OfflineFor;
-        }
+        var offline = incidents.GoesOffline ? RandomWindow(startedAt, options.OfflineFor) : Window.Never;
+        _detour = incidents.Detours ? RandomWindow(startedAt, options.DetourFor) : Window.Never;
+        _stop = incidents.Stops ? RandomWindow(startedAt, options.StopFor) : Window.Never;
 
         try
         {
@@ -84,7 +86,7 @@ internal sealed class SimulatedBus(
             {
                 var now = DateTimeOffset.UtcNow;
                 _queue.Add(NextPosition(now));
-                if (now >= offlineFrom && now < offlineTo)
+                if (offline.Contains(now))
                 {
                     continue;
                 }
@@ -121,9 +123,46 @@ internal sealed class SimulatedBus(
 
     private PositionDto NextPosition(DateTimeOffset now)
     {
-        _distanceM += SpeedKmh / 3.6 * options.Interval.TotalSeconds;
-        var (lat, lng, heading) = _route!.At(_distanceM, _random, NoiseM);
-        return new PositionDto(++_seq, lat, lng, 5 + (_random.NextDouble() * 5), now, SpeedKmh, Math.Round(heading, 1));
+        var stopped = IsStopped(now);
+        if (!stopped)
+        {
+            _distanceM += SpeedKmh / 3.6 * options.Interval.TotalSeconds;
+        }
+
+        var offsetM = _detour.Contains(now) ? DetourOffsetM : 0;
+        var (lat, lng, heading) = _route!.At(_distanceM, _random, stopped ? 1 : NoiseM, offsetM);
+        return new PositionDto(++_seq, lat, lng, 5 + (_random.NextDouble() * 5), now, stopped ? 0 : SpeedKmh, Math.Round(heading, 1));
+    }
+
+    private bool IsStopped(DateTimeOffset now)
+    {
+        if (_stoppedUntil is { } until)
+        {
+            return now < until;
+        }
+
+        if (!_stop.Contains(now) || !_route!.IsMidRoute(_distanceM, TerminalMarginM))
+        {
+            return false;
+        }
+
+        _stoppedUntil = now + options.StopFor;
+        return true;
+    }
+
+    private Window RandomWindow(DateTimeOffset startedAt, TimeSpan length)
+    {
+        var earliest = options.Interval.TotalSeconds;
+        var latest = Math.Max(earliest, (options.Duration - length - options.Interval).TotalSeconds);
+        var from = startedAt + TimeSpan.FromSeconds(earliest + (_random.NextDouble() * (latest - earliest)));
+        return new Window(from, from + length);
+    }
+
+    private readonly record struct Window(DateTimeOffset From, DateTimeOffset To)
+    {
+        public static Window Never => new(DateTimeOffset.MaxValue, DateTimeOffset.MaxValue);
+
+        public bool Contains(DateTimeOffset at) => at >= From && at < To;
     }
 
     private async Task FlushAsync(CancellationToken cancellationToken)
