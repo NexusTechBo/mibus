@@ -11,6 +11,7 @@ export interface NavSection {
 
 export const NAV_SECTIONS: readonly NavSection[] = [
   { path: 'monitoreo', label: 'Monitoreo', icon: 'map', roles: TENANT_STAFF_ROLES },
+  { path: 'alertas', label: 'Alertas', icon: 'alert', roles: TENANT_STAFF_ROLES },
   { path: 'flota', label: 'Flota', icon: 'bus', roles: TENANT_STAFF_ROLES },
   { path: 'turnos', label: 'Turnos', icon: 'clock', roles: TENANT_STAFF_ROLES },
   { path: 'rutas', label: 'Rutas y zonas', icon: 'route', roles: TENANT_ADMIN_ROLES },

@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { pendingChangesGuard } from '../../shared/forms/pending-changes.guard';
 import { SettingsPage } from './settings-page';
 
 export const settingsRoutes: Routes = [
@@ -21,6 +22,13 @@ export const settingsRoutes: Routes = [
         path: 'usuarios',
         title: 'Usuarios · MiBus',
         loadComponent: () => import('./users/user-list').then((m) => m.UserList),
+      },
+      {
+        path: 'alertas',
+        title: 'Umbrales de alertas · MiBus',
+        canDeactivate: [pendingChangesGuard],
+        loadComponent: () =>
+          import('./alerts/alert-settings-form').then((m) => m.AlertSettingsForm),
       },
     ],
   },

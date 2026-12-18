@@ -1,6 +1,7 @@
 import { Direction } from '../../api/models/direction';
 import { OccupancyLevel } from '../../api/models/occupancy-level';
 import { BusStatus } from './live-indicators';
+import { MarkerStatus } from './monitoring-map';
 
 export const DIRECTION_LABELS: Record<Direction, string> = { Outbound: 'Ida', Inbound: 'Vuelta' };
 
@@ -22,11 +23,14 @@ export const OCCUPANCY_CLASSES: Record<OccupancyLevel, string> = {
   Full: 'bg-occupancy-full-bg text-occupancy-full',
 };
 
-export const STATUS_CHIP_CLASSES: Record<BusStatus, string> = {
+export const STATUS_CHIP_CLASSES: Record<MarkerStatus, string> = {
   onRoute: 'bg-bus text-bus-ink',
   offRoute: 'bg-occupancy-full-accent text-white',
   stale: 'bg-[#8A9590] text-white',
+  alert: 'bg-danger text-white',
 };
+
+export const ALERT_STATUS_LABEL = 'Con alerta';
 
 export function busLabel(internalNumber: string | null): string {
   return internalNumber ? `Int. ${internalNumber}` : 'Bus sin interno';

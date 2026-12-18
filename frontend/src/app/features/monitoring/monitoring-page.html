@@ -76,6 +76,7 @@
           <option value="onRoute">{{ statusLabels.onRoute }}</option>
           <option value="offRoute">{{ statusLabels.offRoute }}</option>
           <option value="stale">{{ statusLabels.stale }}</option>
+          <option value="alert">{{ alertStatusLabel }}</option>
         </select>
         <button
           type="button"
@@ -153,7 +154,7 @@
       }
     </div>
 
-    <section aria-label="Indicadores" class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <section aria-label="Indicadores" class="grid grid-cols-2 gap-3 sm:grid-cols-3">
       <div class="card flex flex-col gap-1 p-4">
         <span class="text-muted" [class]="tvMode() ? 'text-base' : 'text-[13px]'"
           >Buses en ruta</span
@@ -203,6 +204,26 @@
           counts().stale
         }}</span>
       </div>
+      <div
+        class="card flex flex-col gap-1 p-4"
+        [class.border-danger-border]="alertCounts().total > 0"
+      >
+        <span
+          [class]="tvMode() ? 'text-base' : 'text-[13px]'"
+          [class.text-danger]="alertCounts().total > 0"
+          [class.text-muted]="alertCounts().total === 0"
+          >Alertas activas</span
+        >
+        <span
+          class="font-display font-bold"
+          [class]="tvMode() ? 'text-5xl' : 'text-3xl'"
+          [class.text-danger]="alertCounts().total > 0"
+          >{{ alertCounts().total }}
+          @if (alertCounts().pending > 0) {
+            <span class="text-base font-medium">{{ alertCounts().pending }} sin atender</span>
+          }
+        </span>
+      </div>
     </section>
 
     <div class="flex flex-wrap items-stretch gap-4">
@@ -222,6 +243,10 @@
           >
             <li class="flex items-center gap-1.5">
               <span class="size-3 rounded-full bg-bus" aria-hidden="true"></span>En ruta
+            </li>
+            <li class="flex items-center gap-1.5">
+              <span class="size-3 rounded-full bg-danger" aria-hidden="true"></span
+              >{{ alertStatusLabel }}
             </li>
             <li class="flex items-center gap-1.5">
               <span class="size-3 rounded-full bg-occupancy-full-accent" aria-hidden="true"></span
@@ -264,6 +289,7 @@
             [clockOffsetMs]="live.clockOffsetMs()"
             [destinations]="destinations()"
             [trackState]="trackState()"
+            [alerts]="selectedAlerts()"
             (closed)="closeDetails()"
           />
         } @else if (selectedBusId()) {
@@ -272,6 +298,80 @@
             <button type="button" class="btn-link" (click)="closeDetails()">Cerrar</button>
           </div>
         }
+
+        <section class="card flex flex-col gap-3 p-4" aria-labelledby="alertas-linea">
+          <div class="flex items-center justify-between gap-2">
+            <h2 id="alertas-linea" class="text-[15px] font-semibold" tabindex="-1">
+              Alertas
+              @if (alertCounts().total > 0) {
+                <span class="text-muted">({{ alertCounts().total }})</span>
+              }
+            </h2>
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              [attr.aria-pressed]="soundEnabled()"
+              (click)="toggleSound()"
+            >
+              <app-icon [name]="soundEnabled() ? 'volume' : 'volumeOff'" [size]="16" />
+              {{ soundEnabled() ? 'Sonido activado' : 'Sonido desactivado' }}
+            </button>
+          </div>
+          <div aria-live="polite">
+            @if (alertNotice(); as message) {
+              <p class="alert-info" role="status">{{ message }}</p>
+            }
+            @if (soundEnabled() && soundBlocked()) {
+              <p class="alert-warning" role="status">Toque la pantalla para habilitar el sonido.</p>
+            }
+          </div>
+          @switch (alertsFeed.status()) {
+            @case ('loading') {
+              <p class="text-sm text-muted">Cargando alertas…</p>
+            }
+            @case ('error') {
+              <p class="text-sm text-muted">
+                No se pudieron actualizar las alertas. Se reintentará en unos segundos.
+              </p>
+            }
+          }
+          @if (alertsFeed.status() === 'ready' && openAlerts().length === 0) {
+            <p class="text-sm text-muted">Sin alertas activas en esta línea.</p>
+          }
+          @if (openAlerts().length > 0) {
+            <ul class="flex max-h-72 flex-col gap-2 overflow-y-auto">
+              @for (alert of openAlerts(); track alert.id) {
+                <li>
+                  <app-alert-item [alert]="alert" [now]="alertsNow()">
+                    <button
+                      type="button"
+                      class="btn btn-secondary btn-sm"
+                      [id]="'alerta-' + alert.id + '-mapa'"
+                      [attr.aria-label]="'Ver en el mapa el Int. ' + alert.internalNumber"
+                      (click)="showAlertBus(alert)"
+                    >
+                      Ver en el mapa
+                    </button>
+                    @if (!alert.acknowledgedAt) {
+                      <button
+                        type="button"
+                        class="btn btn-primary btn-sm"
+                        [id]="'alerta-' + alert.id + '-atender'"
+                        [attr.aria-label]="'Atender la alerta del Int. ' + alert.internalNumber"
+                        (click)="acknowledgeAlert(alert)"
+                      >
+                        Atender
+                      </button>
+                    }
+                  </app-alert-item>
+                </li>
+              }
+            </ul>
+          }
+          @if (!tvMode()) {
+            <a class="btn-link self-start" routerLink="/alertas">Ver todas las alertas</a>
+          }
+        </section>
 
         <section class="card flex flex-col gap-3 p-4" aria-labelledby="espaciamiento">
           <h2 id="espaciamiento" class="text-[15px] font-semibold">Espaciamiento</h2>

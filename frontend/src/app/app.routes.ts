@@ -39,6 +39,11 @@ export const routes: Routes = [
           import('./features/monitoring/monitoring.routes').then((m) => m.monitoringRoutes),
       },
       {
+        path: 'alertas',
+        canMatch: [roleGuard(sectionRoles('alertas'))],
+        loadChildren: () => import('./features/alerts/alerts.routes').then((m) => m.alertsRoutes),
+      },
+      {
         path: 'flota',
         canMatch: [roleGuard(sectionRoles('flota'))],
         loadChildren: () => import('./features/fleet/fleet.routes').then((m) => m.fleetRoutes),

@@ -1,14 +1,25 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { Dialog } from '@angular/cdk/dialog';
 import { computed, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { Subject } from 'rxjs';
+import { AlertResponse } from '../../api/models/alert-response';
 import { provideApiClient } from '../../core/api/provide-api-client';
 import { API_BASE_URL } from '../../core/config/api-base-url';
 import { SessionStore } from '../../core/auth/session.store';
 import { LineSelectionStore } from '../../core/lines/line-selection.store';
 import { MAP_ADAPTER_FACTORY } from '../../shared/map/map-adapter';
 import { FakeMapAdapter } from '../../testing/fake-map-adapter';
+import {
+  alertResponse,
+  fakeLineSelection,
+  findButton,
+  LINE_105,
+} from '../../testing/panel-testing';
+import { ALERT_SOUND, ALERT_SOUND_STORAGE_KEY } from '../alerts/alert-sound';
+import { OpenAlertsFeed, OpenAlertsStatus } from '../alerts/open-alerts-feed';
 import { LiveBus } from './live-bus';
 import { MonitoringPage } from './monitoring-page';
 import { HubStatus, SnapshotStatus, TenantLiveService } from './tenant-live.service';
@@ -78,8 +89,42 @@ class FakeLive {
   }
 }
 
+class FakeAlertsFeed {
+  readonly alerts = signal<AlertResponse[]>([]);
+  readonly status = signal<OpenAlertsStatus>('ready');
+  readonly opened = new Subject<AlertResponse[]>();
+  readonly watched: (string | null)[] = [];
+  readonly keepPolling: boolean[] = [];
+  refreshed = 0;
+  readonly byBus = computed(() => {
+    const result = new Map<string, AlertResponse[]>();
+    for (const alert of this.alerts()) {
+      result.set(alert.busId, [...(result.get(alert.busId) ?? []), alert]);
+    }
+    return result;
+  });
+
+  watch(lineId: string | null): void {
+    this.watched.push(lineId);
+  }
+  stop(): void {
+    this.watched.push(null);
+  }
+  refresh(): void {
+    this.refreshed += 1;
+  }
+  keepPollingWhenHidden(keep: boolean): void {
+    this.keepPolling.push(keep);
+  }
+  replace(alert: AlertResponse): void {
+    this.alerts.update((items) => items.map((item) => (item.id === alert.id ? alert : item)));
+  }
+}
+
 describe('MonitoringPage', () => {
   let live: FakeLive;
+  let alertsFeed: FakeAlertsFeed;
+  let sound: { play: ReturnType<typeof vi.fn> };
   let adapter: FakeMapAdapter;
   let http: HttpTestingController;
   let fixture: ComponentFixture<MonitoringPage>;
@@ -94,31 +139,29 @@ describe('MonitoringPage', () => {
 
   beforeEach(async () => {
     live = new FakeLive();
+    alertsFeed = new FakeAlertsFeed();
+    sound = { play: vi.fn().mockResolvedValue(true) };
     adapter = new FakeMapAdapter();
-    const line = { id: 'linea-105', code: '105', name: 'Sindicato Central' };
     TestBed.configureTestingModule({
       providers: [
+        provideRouter([]),
+        { provide: ALERT_SOUND, useValue: sound },
         provideHttpClient(),
         provideHttpClientTesting(),
         provideApiClient(),
         { provide: API_BASE_URL, useValue: API },
         { provide: MAP_ADAPTER_FACTORY, useValue: () => Promise.resolve(adapter) },
         { provide: SessionStore, useValue: { role: signal('TenantAdmin') } },
-        {
-          provide: LineSelectionStore,
-          useValue: {
-            lines: signal([line]),
-            isLoading: signal(false),
-            hasError: signal(false),
-            selectedLineId: signal(line.id),
-            selectedLine: signal(line),
-            reload: () => undefined,
-          },
-        },
+        { provide: LineSelectionStore, useValue: fakeLineSelection(LINE_105) },
       ],
     });
     TestBed.overrideComponent(MonitoringPage, {
-      set: { providers: [{ provide: TenantLiveService, useValue: live }] },
+      set: {
+        providers: [
+          { provide: TenantLiveService, useValue: live },
+          { provide: OpenAlertsFeed, useValue: alertsFeed },
+        ],
+      },
     });
     http = TestBed.inject(HttpTestingController);
     live.set([
@@ -274,6 +317,302 @@ describe('MonitoringPage', () => {
     expect(reload).toHaveBeenCalled();
   });
 
+  describe('alertas de la línea', () => {
+    const offRoute = () =>
+      alertResponse({ id: 'alerta-27', busId: '27', internalNumber: '27', peakOffRouteM: 1150 });
+    const stopped = () =>
+      alertResponse({
+        id: 'alerta-12',
+        type: 'Stopped',
+        busId: '12',
+        internalNumber: '12',
+        startedAt: new Date(NOW - 14 * 60_000).toISOString(),
+        peakOffRouteM: null,
+        landmarkName: 'Plaza 14 de Septiembre',
+        acknowledgedAt: new Date(NOW - 60_000).toISOString(),
+        acknowledgedByName: 'Ana Rojas',
+      });
+
+    beforeEach(() => localStorage.removeItem(ALERT_SOUND_STORAGE_KEY));
+    afterEach(() => {
+      localStorage.removeItem(ALERT_SOUND_STORAGE_KEY);
+      TestBed.inject(Dialog).closeAll();
+    });
+
+    it('sigue las alertas de la línea elegida', () => {
+      expect(alertsFeed.watched).toEqual(['linea-105']);
+    });
+
+    it('muestra el indicador, la tarjeta y el marcador "Con alerta" con prioridad', async () => {
+      alertsFeed.alerts.set([offRoute(), stopped()]);
+      await settle();
+
+      const cards = [
+        ...(fixture.nativeElement as HTMLElement).querySelectorAll(
+          '[aria-label="Indicadores"] > div',
+        ),
+      ].map((card) => card.textContent?.replace(/\s+/g, ' ').trim());
+      expect(cards[2]).toMatch(/^Fuera de ruta ?1$/);
+      expect(cards[4]).toMatch(/^Alertas activas ?2 1 sin atender$/);
+
+      const card = (fixture.nativeElement as HTMLElement).querySelector(
+        '[aria-labelledby="alertas-linea"]',
+      )!;
+      const cardText = card.textContent?.replace(/\s+/g, ' ') ?? '';
+      expect(cardText).toContain('Int. 27 fuera de ruta');
+      expect(cardText).toContain('A 1,2 km del recorrido');
+      expect(cardText).toContain('Int. 12 detenido 14 min');
+      expect(cardText).toContain('Cerca de Plaza 14 de Septiembre');
+      expect(cardText).toContain('Atendida por Ana Rojas');
+      expect(text()).toContain('Con alerta');
+      expect(text()).toContain('Ida · Con alerta: fuera de ruta');
+      expect(text()).toContain('Ida · Con alerta: detenido');
+
+      await new Promise((resolve) => setTimeout(resolve, 1100));
+      const buses = adapter.sources.get('buses') as {
+        features: { properties: { busId: string; status: string } }[];
+      };
+      const statusOf = (busId: string) =>
+        buses.features.find((feature) => feature.properties.busId === busId)?.properties.status;
+      expect(statusOf('27')).toBe('alert');
+      expect(statusOf('12')).toBe('alert');
+      expect(statusOf('08')).toBe('stale');
+      expect(statusOf('33')).toBe('onRoute');
+
+      const select = (fixture.nativeElement as HTMLElement).querySelector('select')!;
+      select.value = 'alert';
+      select.dispatchEvent(new Event('change'));
+      await settle();
+      expect(text()).toContain('Buses (2)');
+    });
+
+    it('sin alertas lo dice en la tarjeta', async () => {
+      expect(text()).toContain('Sin alertas activas en esta línea.');
+      alertsFeed.status.set('error');
+      await settle();
+      expect(text()).toContain('No se pudieron actualizar las alertas');
+    });
+
+    it('el detalle del bus muestra sus alertas', async () => {
+      alertsFeed.alerts.set([offRoute()]);
+      await settle();
+      findButton('Ver en el mapa', fixture.nativeElement).click();
+      await settle();
+      http
+        .expectOne((r) => r.url === `${API}/admin/shifts/turno-27/track`)
+        .flush({
+          shiftId: 'turno-27',
+          tripId: null,
+          from: '',
+          to: '',
+          pointCount: 0,
+          geometry: null,
+        });
+      await settle();
+      const details = (fixture.nativeElement as HTMLElement).querySelector('app-bus-details')!;
+      expect(details.textContent).toContain('Con alerta · Fuera de ruta');
+      expect(details.textContent).toContain('Fuera de ruta desde las 09:54 (sin atender)');
+    });
+
+    it('avisa si el bus de la alerta no está en el mapa', async () => {
+      alertsFeed.alerts.set([offRoute()]);
+      live.set([...live.buses()].filter((item) => item.busId !== '27'));
+      await settle();
+      findButton('Ver en el mapa', fixture.nativeElement).click();
+      await settle();
+      expect(text()).toContain('El Int. 27 no aparece ahora en el mapa');
+    });
+
+    it('suena solo con el sonido activado, por alertas nuevas, y recuerda la preferencia', async () => {
+      alertsFeed.opened.next([offRoute()]);
+      expect(sound.play).not.toHaveBeenCalled();
+
+      findButton('Sonido desactivado', fixture.nativeElement).click();
+      await settle();
+      expect(localStorage.getItem(ALERT_SOUND_STORAGE_KEY)).toBe('on');
+      expect(sound.play).toHaveBeenCalledTimes(1);
+      expect(
+        findButton('Sonido activado', fixture.nativeElement).getAttribute('aria-pressed'),
+      ).toBe('true');
+
+      alertsFeed.opened.next([offRoute()]);
+      expect(sound.play).toHaveBeenCalledTimes(2);
+
+      findButton('Sonido activado', fixture.nativeElement).click();
+      await settle();
+      expect(localStorage.getItem(ALERT_SOUND_STORAGE_KEY)).toBe('off');
+      alertsFeed.opened.next([offRoute()]);
+      expect(sound.play).toHaveBeenCalledTimes(2);
+    });
+
+    it('atiende una alerta desde la tarjeta', async () => {
+      alertsFeed.alerts.set([offRoute()]);
+      await settle();
+      (fixture.nativeElement as HTMLElement)
+        .querySelector<HTMLButtonElement>('[aria-label="Atender la alerta del Int. 27"]')!
+        .click();
+      await settle();
+      const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+      findButton('Marcar como atendida', dialog).click();
+      await settle();
+      const request = http.expectOne(`${API}/admin/alerts/alerta-27/acknowledge`);
+      expect(request.request.body).toEqual({ note: null });
+      request.flush({
+        ...offRoute(),
+        acknowledgedAt: new Date(NOW).toISOString(),
+        acknowledgedByName: 'Ana Rojas',
+      });
+      await settle();
+      await settle();
+      expect(alertsFeed.refreshed).toBe(1);
+      expect(alertsFeed.alerts()[0].acknowledgedByName).toBe('Ana Rojas');
+      const indicator = (fixture.nativeElement as HTMLElement).querySelector(
+        '[aria-label="Indicadores"] > div:last-child',
+      );
+      expect(indicator?.textContent?.replace(/\s+/g, ' ').trim()).toMatch(/^Alertas activas ?1$/);
+    });
+
+    const flushTrack = (busId: string) =>
+      http
+        .expectOne((r) => r.url === `${API}/admin/shifts/turno-${busId}/track`)
+        .flush({
+          shiftId: `turno-${busId}`,
+          tripId: null,
+          from: '',
+          to: '',
+          pointCount: 0,
+          geometry: null,
+        });
+    const detailsText = () =>
+      (fixture.nativeElement as HTMLElement).querySelector('app-bus-details')?.textContent ?? '';
+
+    it('con ?linea y ?bus cambia la línea del selector y abre el bus', async () => {
+      const lines = TestBed.inject(LineSelectionStore);
+      const select = vi.spyOn(lines, 'select');
+      fixture.componentRef.setInput('linea', 'linea-210');
+      fixture.componentRef.setInput('bus', '27');
+      await settle();
+      expect(select).toHaveBeenCalledWith('linea-210');
+      expect(live.lines).toEqual(['linea-105', 'linea-210']);
+      expect(alertsFeed.watched).toEqual(['linea-105', 'linea-210']);
+      http.expectOne(`${API}/public/lines/linea-210`).flush({
+        id: 'linea-210',
+        code: '210',
+        name: 'Cooperativa Norte',
+        color: '#0E6B55',
+        centralName: 'Central',
+        fares: { current: null, scheduled: null },
+        routes: [],
+      });
+      flushTrack('27');
+      await settle();
+      expect(detailsText()).toContain('Int. 27');
+    });
+
+    it('con una ?linea que no existe no abre el bus de la línea actual', async () => {
+      fixture.componentRef.setInput('linea', 'linea-999');
+      fixture.componentRef.setInput('bus', '27');
+      await settle();
+      expect(live.lines).toEqual(['linea-105']);
+      expect((fixture.nativeElement as HTMLElement).querySelector('app-bus-details')).toBeNull();
+      expect(text()).not.toContain('no aparece ahora en el mapa');
+    });
+
+    it('con ?bus espera la foto viva y avisa si el bus no está', async () => {
+      live.snapshotStatus.set('loading');
+      fixture.componentRef.setInput('bus', '50');
+      await settle();
+      expect(text()).not.toContain('no aparece ahora en el mapa');
+
+      live.set([...live.buses(), bus('50')]);
+      await settle();
+      flushTrack('50');
+      await settle();
+      expect(detailsText()).toContain('Int. 50');
+
+      fixture.componentRef.setInput('bus', '77');
+      await settle();
+      expect(text()).not.toContain('no aparece ahora en el mapa');
+      live.snapshotStatus.set('ready');
+      await settle();
+      expect(text()).toContain(
+        'El bus de la alerta no aparece ahora en el mapa: puede estar sin señal o fuera de servicio.',
+      );
+    });
+
+    it('con ?bus abre también un bus estacionado', async () => {
+      live.park('27');
+      fixture.componentRef.setInput('bus', '27');
+      await settle();
+      flushTrack('27');
+      await settle();
+      expect(detailsText()).toContain('Int. 27');
+    });
+
+    it('con el sonido activado el feed sigue consultando con la pestaña oculta', async () => {
+      expect(alertsFeed.keepPolling.at(-1)).toBe(false);
+      findButton('Sonido desactivado', fixture.nativeElement).click();
+      await settle();
+      expect(alertsFeed.keepPolling.at(-1)).toBe(true);
+      findButton('Sonido activado', fixture.nativeElement).click();
+      await settle();
+      expect(alertsFeed.keepPolling.at(-1)).toBe(false);
+    });
+
+    it('si el navegador bloquea el sonido pide tocar la pantalla', async () => {
+      sound.play.mockResolvedValue(false);
+      findButton('Sonido desactivado', fixture.nativeElement).click();
+      await settle();
+      expect(text()).toContain('Toque la pantalla para habilitar el sonido.');
+
+      document.dispatchEvent(new Event('pointerdown'));
+      await settle();
+      expect(text()).not.toContain('Toque la pantalla');
+
+      alertsFeed.opened.next([offRoute()]);
+      await settle();
+      expect(text()).toContain('Toque la pantalla para habilitar el sonido.');
+
+      sound.play.mockResolvedValue(true);
+      alertsFeed.opened.next([offRoute()]);
+      await settle();
+      expect(text()).not.toContain('Toque la pantalla');
+    });
+
+    it('tras atender o cancelar deja el foco en un control que sigue existiendo', async () => {
+      alertsFeed.alerts.set([offRoute()]);
+      await settle();
+      const attend = () =>
+        (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+          '[aria-label="Atender la alerta del Int. 27"]',
+        );
+
+      attend()!.click();
+      await settle();
+      findButton('Cancelar', document.querySelector<HTMLElement>('[role="dialog"]')!).click();
+      await settle();
+      await settle();
+      expect(document.activeElement).toBe(attend());
+
+      attend()!.click();
+      await settle();
+      findButton(
+        'Marcar como atendida',
+        document.querySelector<HTMLElement>('[role="dialog"]')!,
+      ).click();
+      await settle();
+      http.expectOne(`${API}/admin/alerts/alerta-27/acknowledge`).flush({
+        ...offRoute(),
+        acknowledgedAt: new Date(NOW).toISOString(),
+        acknowledgedByName: 'Ana Rojas',
+      });
+      await settle();
+      await settle();
+      expect(attend()).toBeNull();
+      expect(document.activeElement?.getAttribute('aria-label')).toBe('Ver en el mapa el Int. 27');
+    });
+  });
+
   describe('detalle del bus y foco', () => {
     const root = () => fixture.nativeElement as HTMLElement;
     const flushTracks = () =>
@@ -378,7 +717,12 @@ describe('MonitoringPage sin líneas', () => {
       ],
     });
     TestBed.overrideComponent(MonitoringPage, {
-      set: { providers: [{ provide: TenantLiveService, useValue: new FakeLive() }] },
+      set: {
+        providers: [
+          { provide: TenantLiveService, useValue: new FakeLive() },
+          { provide: OpenAlertsFeed, useValue: new FakeAlertsFeed() },
+        ],
+      },
     });
     const fixture = TestBed.createComponent(MonitoringPage);
     for (let i = 0; i < 3; i++) {

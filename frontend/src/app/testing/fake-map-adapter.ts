@@ -7,6 +7,7 @@ export class FakeMapAdapter implements MapAdapter {
   readonly sources = new Map<string, unknown>();
   readonly sourceUpdates: string[] = [];
   readonly layers: string[] = [];
+  readonly layerSpecs = new Map<string, Record<string, unknown>>();
   readonly clickHandlers = new Map<string, (properties: Record<string, unknown>) => void>();
   readonly mapClickHandlers = new Set<(position: LngLat) => void>();
   readonly fitted: unknown[] = [];
@@ -23,6 +24,7 @@ export class FakeMapAdapter implements MapAdapter {
   }
   addLayer(layer: { id: string }): void {
     this.layers.push(layer.id);
+    this.layerSpecs.set(layer.id, layer as Record<string, unknown>);
   }
   onFeatureClick(layerId: string, handler: (properties: Record<string, unknown>) => void): void {
     this.clickHandlers.set(layerId, handler);

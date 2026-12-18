@@ -5,6 +5,7 @@ import localeEsBo from '@angular/common/locales/es-BO';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { routes } from './app.routes';
 import { apiCredentialsInterceptor } from './core/api/api-credentials.interceptor';
+import { conditionalRequestInterceptor } from './core/api/conditional-request';
 import { provideApiClient } from './core/api/provide-api-client';
 import { sessionRefreshInterceptor } from './core/auth/session-refresh.interceptor';
 
@@ -17,7 +18,11 @@ export const appConfig: ApplicationConfig = {
     provideRouter(routes, withComponentInputBinding()),
     provideHttpClient(
       withFetch(),
-      withInterceptors([apiCredentialsInterceptor, sessionRefreshInterceptor]),
+      withInterceptors([
+        apiCredentialsInterceptor,
+        conditionalRequestInterceptor,
+        sessionRefreshInterceptor,
+      ]),
     ),
     provideApiClient(),
   ],

@@ -57,6 +57,44 @@ describe('MonitoringMap', () => {
     expect(clicked).toEqual(['b1']);
   });
 
+  it('oculta los números que chocan, nunca los círculos, y prioriza el elegido y los con alerta', () => {
+    const adapter = new FakeMapAdapter();
+    new MonitoringMap(adapter, () => undefined);
+
+    const labels = adapter.layerSpecs.get('bus-labels') as {
+      type: string;
+      source: string;
+      layout: Record<string, unknown>;
+    };
+    expect(labels.type).toBe('symbol');
+    expect(labels.source).toBe('buses');
+    expect(labels.layout['text-allow-overlap']).toBe(false);
+    expect(labels.layout['text-ignore-placement']).toBe(false);
+    expect(labels.layout['symbol-sort-key']).toEqual([
+      'case',
+      ['get', 'selected'],
+      0,
+      ['==', ['get', 'status'], 'alert'],
+      1,
+      2,
+    ]);
+
+    const circles = adapter.layerSpecs.get('buses') as {
+      type: string;
+      layout: Record<string, unknown>;
+    };
+    expect(circles.type).toBe('circle');
+    expect(circles.layout['circle-sort-key']).toEqual([
+      'case',
+      ['get', 'selected'],
+      2,
+      ['==', ['get', 'status'], 'alert'],
+      1,
+      0,
+    ]);
+    expect(adapter.layers.indexOf('bus-labels')).toBeGreaterThan(adapter.layers.indexOf('buses'));
+  });
+
   it('actualiza la capa de buses como máximo una vez por segundo', () => {
     const adapter = new FakeMapAdapter();
     const map = new MonitoringMap(adapter, () => undefined);
