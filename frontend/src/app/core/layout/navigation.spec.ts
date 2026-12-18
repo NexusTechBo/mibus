@@ -6,6 +6,7 @@ describe('menú según rol', () => {
   it('el TenantAdmin ve todas las secciones de la central', () => {
     expect(paths('TenantAdmin')).toEqual([
       'monitoreo',
+      'alertas',
       'flota',
       'turnos',
       'rutas',
@@ -15,7 +16,7 @@ describe('menú según rol', () => {
   });
 
   it('el operador no ve rutas ni configuración', () => {
-    expect(paths('TenantOperator')).toEqual(['monitoreo', 'flota', 'turnos', 'tarifas']);
+    expect(paths('TenantOperator')).toEqual(['monitoreo', 'alertas', 'flota', 'turnos', 'tarifas']);
   });
 
   it('el PlatformAdmin solo ve centrales', () => {

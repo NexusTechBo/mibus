@@ -50,5 +50,6 @@ export class SettingsPage {
     { path: 'primeros-pasos', label: 'Primeros pasos' },
     { path: 'lineas', label: 'Líneas' },
     { path: 'usuarios', label: 'Usuarios' },
+    { path: 'alertas', label: 'Alertas' },
   ];
 }

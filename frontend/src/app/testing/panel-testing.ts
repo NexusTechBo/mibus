@@ -1,8 +1,9 @@
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { EnvironmentProviders, Provider, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { AlertResponse } from '../api/models/alert-response';
 import { BusResponse } from '../api/models/bus-response';
 import { DriverDetailResponse } from '../api/models/driver-detail-response';
 import { DriverResponse } from '../api/models/driver-response';
@@ -19,6 +20,7 @@ import { ShiftTrackResponse } from '../api/models/shift-track-response';
 import { ShiftTripResponse } from '../api/models/shift-trip-response';
 import { UserRole } from '../api/models/user-role';
 import { ZoneResponse } from '../api/models/zone-response';
+import { conditionalRequestInterceptor } from '../core/api/conditional-request';
 import { provideApiClient } from '../core/api/provide-api-client';
 import { SessionStore } from '../core/auth/session.store';
 import { API_BASE_URL } from '../core/config/api-base-url';
@@ -58,7 +60,7 @@ export function providePanelTesting(
 ): (Provider | EnvironmentProviders)[] {
   return [
     provideRouter([]),
-    provideHttpClient(),
+    provideHttpClient(withInterceptors([conditionalRequestInterceptor])),
     provideHttpClientTesting(),
     provideApiClient(),
     { provide: API_BASE_URL, useValue: TEST_API },
@@ -70,22 +72,35 @@ export function providePanelTesting(
         tenant: signal(role === 'PlatformAdmin' ? null : TENANT),
         isTenantStaff: signal(role !== 'PlatformAdmin'),
         isAuthenticated: signal(true),
+        serverClockOffsetMs: signal(0),
+        renewalIssue: signal(null),
         reloadProfile: () => Promise.resolve(),
       },
     },
     { provide: MAP_ADAPTER_FACTORY, useValue: () => Promise.resolve(adapter) },
-    {
-      provide: LineSelectionStore,
-      useValue: {
-        lines: signal([LINE_105, LINE_210]),
-        isLoading: signal(false),
-        hasError: signal(false),
-        selectedLineId: signal(selectedLine?.id ?? null),
-        selectedLine: signal(selectedLine),
-        reload: () => undefined,
-      },
-    },
+    { provide: LineSelectionStore, useValue: fakeLineSelection(selectedLine) },
   ];
+}
+
+export function fakeLineSelection(selectedLine: LineResponse | null) {
+  const lines = signal([LINE_105, LINE_210]);
+  const selectedLineId = signal(selectedLine?.id ?? null);
+  const selected = signal(selectedLine);
+  return {
+    lines,
+    isLoading: signal(false),
+    hasError: signal(false),
+    selectedLineId,
+    selectedLine: selected,
+    select: (lineId: string) => {
+      const line = lines().find((item) => item.id === lineId);
+      if (line) {
+        selectedLineId.set(line.id);
+        selected.set(line);
+      }
+    },
+    reload: () => undefined,
+  };
 }
 
 export async function settle(rounds = 4): Promise<void> {
@@ -445,6 +460,35 @@ export function routeSummary(overrides: Partial<RouteSummaryResponse> = {}): Rou
     publishedByName: null,
     createdAt: '2026-12-10T14:00:00Z',
     updatedAt: '2026-12-10T14:00:00Z',
+    ...overrides,
+  };
+}
+
+export function alertResponse(overrides: Partial<AlertResponse> = {}): AlertResponse {
+  return {
+    id: 'alerta-1',
+    type: 'OffRoute',
+    status: 'Open',
+    lineId: LINE_105.id,
+    lineCode: '105',
+    busId: 'bus-27',
+    internalNumber: '27',
+    plate: '2001ABC',
+    shiftId: 'turno-27',
+    tripId: 'vuelta-27',
+    direction: 'Outbound',
+    driver: { id: 'chofer-27', fullName: 'Juana Vargas' },
+    startedAt: '2026-12-15T13:54:00Z',
+    openedAt: '2026-12-15T13:57:00Z',
+    closedAt: null,
+    closeReason: null,
+    peakOffRouteM: 1150,
+    landmarkName: null,
+    lat: -17.39,
+    lng: -66.15,
+    acknowledgedAt: null,
+    acknowledgedByName: null,
+    note: null,
     ...overrides,
   };
 }

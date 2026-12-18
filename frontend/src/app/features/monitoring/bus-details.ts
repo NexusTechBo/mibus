@@ -7,11 +7,14 @@ import {
   output,
   viewChild,
 } from '@angular/core';
-import { formatTimeLaPaz } from '../../shared/format/date-time';
+import { AlertResponse } from '../../api/models/alert-response';
+import { formatLaPaz, formatTimeLaPaz } from '../../shared/format/date-time';
 import { Icon } from '../../shared/ui/icon';
+import { ALERT_TYPE_LABELS } from '../alerts/alert-labels';
 import { LiveBus } from './live-bus';
 import { busAgeMs, BusStatus, formatAgo, formatDistance } from './live-indicators';
 import {
+  ALERT_STATUS_LABEL,
   busLabel,
   DIRECTION_LABELS,
   OCCUPANCY_CLASSES,
@@ -48,6 +51,16 @@ export type TrackState = 'loading' | 'ready' | 'empty' | 'error' | 'unavailable'
     </div>
 
     <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+      @if (alertTexts().length > 0) {
+        <dt class="font-semibold text-danger">Alertas</dt>
+        <dd>
+          <ul class="flex flex-col gap-0.5">
+            @for (text of alertTexts(); track $index) {
+              <li class="font-semibold text-danger">{{ text }}</li>
+            }
+          </ul>
+        </dd>
+      }
       <dt class="text-muted">Chofer</dt>
       <dd class="font-medium">{{ bus().driverName ?? 'Cargando chofer…' }}</dd>
       <dt class="text-muted">Sentido</dt>
@@ -92,14 +105,30 @@ export class BusDetails {
   readonly clockOffsetMs = input.required<number>();
   readonly destinations = input<Partial<Record<string, string | null>>>({});
   readonly trackState = input.required<TrackState>();
+  readonly alerts = input<readonly AlertResponse[]>([]);
   readonly closed = output<void>();
 
   protected readonly title = computed(() => busLabel(this.bus().internalNumber));
-  protected readonly statusLabel = computed(() =>
-    this.changingDirection() ? 'Cambiando de sentido…' : STATUS_LABELS[this.status()],
-  );
-  protected readonly chipClass = computed(() =>
-    this.changingDirection() ? STATUS_CHIP_CLASSES.stale : STATUS_CHIP_CLASSES[this.status()],
+  private readonly hasAlert = computed(() => this.alerts().length > 0);
+  protected readonly statusLabel = computed(() => {
+    if (this.changingDirection()) {
+      return 'Cambiando de sentido…';
+    }
+    return this.hasAlert()
+      ? `${ALERT_STATUS_LABEL} · ${STATUS_LABELS[this.status()]}`
+      : STATUS_LABELS[this.status()];
+  });
+  protected readonly chipClass = computed(() => {
+    if (this.changingDirection()) {
+      return STATUS_CHIP_CLASSES.stale;
+    }
+    return this.hasAlert() ? STATUS_CHIP_CLASSES.alert : STATUS_CHIP_CLASSES[this.status()];
+  });
+  protected readonly alertTexts = computed(() =>
+    this.alerts().map((alert) => {
+      const state = alert.acknowledgedAt ? 'atendida' : 'sin atender';
+      return `${ALERT_TYPE_LABELS[alert.type]} desde las ${formatLaPaz(alert.startedAt, 'time')} (${state})`;
+    }),
   );
   protected readonly occupancyLabel = computed(() => {
     const occupancy = this.bus().occupancy;

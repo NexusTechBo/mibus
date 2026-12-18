@@ -61,6 +61,12 @@
             >
               <app-icon [name]="section.icon" />
               {{ section.label }}
+              @if (section.path === 'alertas' && alertSummary.pendingCount() > 0) {
+                <span class="chip bg-danger text-white" data-testid="alertas-pendientes"
+                  ><span aria-hidden="true">{{ alertSummary.pendingCount() }}</span
+                  ><span class="sr-only">, {{ pendingAlertsLabel() }}</span></span
+                >
+              }
             </a>
           </li>
         }

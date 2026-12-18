@@ -17,11 +17,14 @@ import { throttle, Throttled } from '../../shared/map/throttle';
 import { LiveBus } from './live-bus';
 import { BusStatus } from './live-indicators';
 
+export type MarkerStatus = BusStatus | 'alert';
+
 export const BUS_UPDATE_INTERVAL_MS = 1000;
-export const STATUS_COLORS: Record<BusStatus, string> = {
+export const STATUS_COLORS: Record<MarkerStatus, string> = {
   onRoute: '#F2B01E',
   offRoute: '#D9443A',
   stale: '#8A9590',
+  alert: '#A11A10',
 };
 const ROUTE_COLOR = '#0E6B55';
 const ROUTE_INBOUND_COLOR = '#0A4F3F';
@@ -32,13 +35,13 @@ const FIT_PADDING = 48;
 export interface BusFeatureProperties {
   busId: string;
   label: string;
-  status: BusStatus;
+  status: MarkerStatus;
   selected: boolean;
 }
 
 export function busCollection(
   buses: readonly LiveBus[],
-  statusOf: (bus: LiveBus) => BusStatus,
+  statusOf: (bus: LiveBus) => MarkerStatus,
   selectedId: string | null,
 ): FeatureCollection<PointShape, BusFeatureProperties> {
   return featureCollection(
@@ -126,12 +129,33 @@ export class MonitoringMap {
       id: 'buses',
       type: 'circle',
       source: 'buses',
-      layout: { 'circle-sort-key': ['case', ['get', 'selected'], 1, 0] },
+      layout: {
+        'circle-sort-key': [
+          'case',
+          ['get', 'selected'],
+          2,
+          ['==', ['get', 'status'], 'alert'],
+          1,
+          0,
+        ],
+      },
       paint: {
-        'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 5, 13, 9, 16, 13],
+        'circle-radius': [
+          'interpolate',
+          ['linear'],
+          ['zoom'],
+          10,
+          ['case', ['==', ['get', 'status'], 'alert'], 7, 5],
+          13,
+          ['case', ['==', ['get', 'status'], 'alert'], 11, 9],
+          16,
+          ['case', ['==', ['get', 'status'], 'alert'], 15, 13],
+        ],
         'circle-color': [
           'match',
           ['get', 'status'],
+          'alert',
+          STATUS_COLORS.alert,
           'offRoute',
           STATUS_COLORS.offRoute,
           'stale',
@@ -151,8 +175,16 @@ export class MonitoringMap {
         'text-field': ['get', 'label'],
         'text-font': [MAP_LABEL_FONT],
         'text-size': 11,
-        'text-allow-overlap': true,
-        'text-ignore-placement': true,
+        'text-allow-overlap': false,
+        'text-ignore-placement': false,
+        'symbol-sort-key': [
+          'case',
+          ['get', 'selected'],
+          0,
+          ['==', ['get', 'status'], 'alert'],
+          1,
+          2,
+        ],
       },
       paint: {
         'text-color': ['match', ['get', 'status'], 'onRoute', BUS_LABEL_COLOR, '#FFFFFF'],

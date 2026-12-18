@@ -3,15 +3,18 @@ import {
   Component,
   computed,
   DestroyRef,
+  effect,
   ElementRef,
   inject,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
+import { AlertSummaryStore } from '../alerts/alert-summary.store';
 import { SessionStore } from '../auth/session.store';
 import { Icon } from '../../shared/ui/icon';
 import { LineSelector } from './line-selector';
@@ -29,6 +32,7 @@ const DESKTOP_QUERY = '(min-width: 1024px)';
 })
 export class Shell {
   protected readonly session = inject(SessionStore);
+  protected readonly alertSummary = inject(AlertSummaryStore);
   private readonly menuButton = viewChild<ElementRef<HTMLButtonElement>>('menuButton');
 
   protected readonly menuOpen = signal(false);
@@ -44,11 +48,23 @@ export class Shell {
     this.session.isTenantStaff() ? (this.session.tenant()?.name ?? 'Central') : 'Plataforma',
   );
 
+  protected readonly pendingAlertsLabel = computed(() => {
+    const count = this.alertSummary.pendingCount();
+    return count === 1 ? '1 alerta sin atender' : `${count} alertas sin atender`;
+  });
+
   constructor() {
     const subscription = inject(Router)
       .events.pipe(filter((event) => event instanceof NavigationEnd))
       .subscribe(() => this.menuOpen.set(false));
-    inject(DestroyRef).onDestroy(() => subscription.unsubscribe());
+    effect(() => {
+      const tenantId = this.session.isTenantStaff() ? (this.session.tenant()?.id ?? null) : null;
+      untracked(() => this.alertSummary.watch(tenantId));
+    });
+    inject(DestroyRef).onDestroy(() => {
+      subscription.unsubscribe();
+      this.alertSummary.watch(null);
+    });
   }
 
   protected toggleMenu(): void {
