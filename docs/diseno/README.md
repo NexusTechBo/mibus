@@ -19,6 +19,15 @@ Pantallas del MVP diseñadas en el canvas de Claude (página "MVP · Ubicación 
 
 Tokens visuales en `tokens.md`.
 
+**Íconos** en `mibus-iconos/` (fuentes SVG en `src/`):
+- **Pasajero:** pin blanco con el bus sobre `#0E6B55`.
+- **Chofer:** bus con señal sobre `#0F1A17`.
+- **Panel:** pin con punto amarillo.
+
+Para aplicarlos:
+- **Apps:** copiar los PNG de cada app a `mobile/<app>/assets/icon/` y correr `dart run flutter_launcher_icons` en esa app; la configuración está en su `pubspec.yaml`.
+- **Panel:** copiar a `frontend/public/` `favicon.ico` y `favicon.svg`. El `apple-touch-icon.png` (180×180, opaco) sale de `web/icon-192.png` rellenando las esquinas transparentes con `#0E6B55`, porque iOS las pinta de negro.
+
 ## Ajustes y pantallas sin diseño (app del chofer, Hito 5)
 - **Toques de 64 dp como mínimo** en todas las acciones del chofer: "Mis turnos" (52 dp en el diseño), "Cambiar" (44 dp), "Terminar" y la flecha de volver (48 dp) pasan a 64 dp; ocupación 72 dp, "Llegué a… · iniciar…" 68 dp e "Iniciar turno" 80 dp como en el diseño.
 - **"Conexión" en lugar de "Datos móviles"** en los checks de "Iniciar turno" (puede ser Wi-Fi; se comprueba con `GET /health`), y un check nuevo **"Hora del celular"** que solo aparece si la hora difiere más de 60 s de la del servidor.

@@ -38,6 +38,9 @@
             android:foregroundServiceType="location"
             android:exported="false" />
         <meta-data
+            android:name="mibus.chofer.TRACKING_NOTIFICATION_ICON"
+            android:resource="@drawable/ic_stat_mibus" />
+        <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
     </application>

@@ -85,6 +85,7 @@ final class ForegroundTrackingBridge implements TrackingBridge {
       serviceTypes: const [ForegroundServiceTypes.location],
       notificationTitle: trackingNotificationTitle,
       notificationText: 'Buscando señal de GPS…',
+      notificationIcon: trackingNotificationIcon,
       callback: startTrackingCallback,
     );
     if (result case ServiceRequestFailure(:final error)) {
