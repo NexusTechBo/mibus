@@ -1,0 +1,475 @@
+<div class="flex flex-col gap-5">
+  <header class="flex flex-wrap items-end justify-between gap-3">
+    <div class="flex min-w-0 flex-col gap-1">
+      <h1 class="text-[28px] font-bold tracking-tight">Reportes de operación</h1>
+      <p class="text-sm text-muted">
+        {{ rangeText() || 'Elija un periodo' }} · {{ scopeText() }} · calculado a partir del GPS de
+        los turnos
+      </p>
+    </div>
+    <button type="button" class="btn btn-primary" [disabled]="!canExport()" (click)="exportExcel()">
+      <app-icon name="download" [size]="18" />
+      {{ exporting() ? 'Exportando…' : 'Exportar Excel' }}
+    </button>
+  </header>
+
+  @if (exportError(); as message) {
+    <p class="alert-danger" role="alert">{{ message }}</p>
+  }
+  <div aria-live="polite">
+    @if (exportNotice(); as message) {
+      <p class="alert-info">{{ message }}</p>
+    }
+  </div>
+  <p class="sr-only" aria-live="polite">{{ liveText() }}</p>
+
+  <section class="card flex flex-col gap-3 p-4" aria-label="Periodo y línea del reporte">
+    <div class="flex flex-wrap items-end gap-3">
+      <label class="flex flex-col gap-1.5">
+        <span class="field-label">Periodo</span>
+        <select class="field-input" (change)="setPeriod($any($event.target).value)">
+          @for (option of periods; track option.key) {
+            <option [value]="option.key" [selected]="option.key === period()">
+              {{ option.label }}
+            </option>
+          }
+        </select>
+      </label>
+      <label class="flex flex-col gap-1.5">
+        <span class="field-label">Línea</span>
+        <select class="field-input" (change)="setLine($any($event.target).value)">
+          <option value="" [selected]="lineFilter() === ''">Todas las líneas</option>
+          @for (line of lines.lines(); track line.id) {
+            <option [value]="line.id" [selected]="line.id === lineFilter()">
+              {{ line.code }} · {{ line.name }}
+            </option>
+          }
+        </select>
+      </label>
+      @if (period() === 'custom') {
+        <label class="flex flex-col gap-1.5">
+          <span class="field-label">Desde</span>
+          <input
+            type="date"
+            class="field-input"
+            [value]="customFrom()"
+            [max]="today()"
+            [attr.aria-invalid]="rangeError() !== null"
+            [attr.aria-describedby]="rangeError() ? 'reporte-rango-error' : 'reporte-rango-ayuda'"
+            (change)="setCustomFrom($any($event.target).value)"
+          />
+        </label>
+        <label class="flex flex-col gap-1.5">
+          <span class="field-label">Hasta</span>
+          <input
+            type="date"
+            class="field-input"
+            [value]="customTo()"
+            [max]="today()"
+            [attr.aria-invalid]="rangeError() !== null"
+            [attr.aria-describedby]="rangeError() ? 'reporte-rango-error' : 'reporte-rango-ayuda'"
+            (change)="setCustomTo($any($event.target).value)"
+          />
+        </label>
+      }
+    </div>
+    @if (period() === 'custom') {
+      <p id="reporte-rango-ayuda" class="text-xs text-muted">
+        Fechas en hora de Bolivia, ambas incluidas; como máximo {{ maxDays }} días.
+      </p>
+    }
+    @if (rangeError(); as message) {
+      <p id="reporte-rango-error" class="field-error" role="alert">{{ message }}</p>
+    }
+  </section>
+
+  @if (rangeError()) {
+    <p class="text-sm text-muted">Corrija las fechas para ver el reporte.</p>
+  } @else if (reportResource.status() === 'error') {
+    <div class="card flex flex-col items-start gap-3 p-4" role="alert">
+      <p class="alert-danger">{{ errorMessage() }}</p>
+      @if (lineNotFound()) {
+        <div class="flex flex-wrap gap-2">
+          <button type="button" class="btn btn-secondary" (click)="setLine('')">
+            Ver todas las líneas
+          </button>
+          <button type="button" class="btn btn-secondary" (click)="lines.reload()">
+            Actualizar líneas
+          </button>
+        </div>
+      } @else {
+        <button type="button" class="btn btn-secondary" (click)="reload()">Reintentar</button>
+      }
+    </div>
+  } @else if (report(); as data) {
+    @if (!hasData()) {
+      <section class="card">
+        <app-empty-state
+          icon="clock"
+          heading="Sin operación en este periodo"
+          [description]="
+            'No hay vueltas, turnos ni alertas registrados (' +
+            rangeText().toLowerCase() +
+            '). Elija otro periodo u otra línea.'
+          "
+        />
+      </section>
+    } @else {
+      @if (data.totals.unmeasuredTrips > 0) {
+        <p class="alert-info" role="status">
+          {{ formatCount(data.totals.unmeasuredTrips) }}
+          {{ data.totals.unmeasuredTrips === 1 ? 'vuelta sigue' : 'vueltas siguen' }} en curso o sin
+          medir: se miden unos 35 min después de terminar y todavía no cuentan como completas ni
+          incompletas.
+        </p>
+      }
+
+      <section aria-label="Indicadores del periodo" class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div class="card flex flex-col gap-1 p-4">
+          <span class="text-[13px] text-muted">Vueltas completas</span>
+          <span class="font-display text-3xl font-bold">{{
+            formatCount(data.totals.completedTrips)
+          }}</span>
+          <span class="text-xs text-muted"
+            >{{ formatCount(data.totals.incompleteTrips) }}
+            {{ data.totals.incompleteTrips === 1 ? 'incompleta' : 'incompletas' }} ·
+            {{ formatCount(data.totals.unmeasuredTrips) }} sin medir</span
+          >
+        </div>
+        <div class="card flex flex-col gap-1 p-4">
+          <span class="text-[13px] text-muted">Horas en ruta</span>
+          <span class="font-display text-3xl font-bold">{{
+            formatServiceTime(data.totals.serviceMinutes)
+          }}</span>
+          <span class="text-xs text-muted">{{ formatKm(data.totals.distanceKm) }} recorridos</span>
+        </div>
+        <div class="card flex flex-col gap-1 p-4">
+          <span class="text-[13px] text-muted">Frecuencia (mediana)</span>
+          <span class="font-display text-3xl font-bold">{{
+            formatMinutes(data.totals.medianHeadwayMinutes)
+          }}</span>
+          <span class="text-xs text-muted">entre buses al pasar por la mitad de la ruta</span>
+        </div>
+        <div class="card flex flex-col gap-1 p-4">
+          <span class="text-[13px] text-muted">Tiempo medio de vuelta</span>
+          <span class="flex items-baseline gap-2">
+            <span class="w-12 text-sm text-muted">Ida</span>
+            <span class="font-display text-xl font-bold">{{
+              formatMinutes(data.totals.avgTripMinutes.outbound)
+            }}</span>
+          </span>
+          <span class="flex items-baseline gap-2">
+            <span class="w-12 text-sm text-muted">Vuelta</span>
+            <span class="font-display text-xl font-bold">{{
+              formatMinutes(data.totals.avgTripMinutes.inbound)
+            }}</span>
+          </span>
+        </div>
+        <div class="card flex flex-col gap-1 p-4">
+          <span class="text-[13px] text-muted">Turnos</span>
+          <span class="font-display text-3xl font-bold">{{ formatCount(data.totals.shifts) }}</span>
+          <span class="text-xs text-muted">{{ fleetText() }}</span>
+        </div>
+        <div class="card flex flex-col gap-1 p-4" [class.border-danger-border]="alertsTotal() > 0">
+          <span
+            class="text-[13px]"
+            [class.text-danger]="alertsTotal() > 0"
+            [class.text-muted]="alertsTotal() === 0"
+            >Alertas</span
+          >
+          <span class="font-display text-3xl font-bold" [class.text-danger]="alertsTotal() > 0">{{
+            formatCount(alertsTotal())
+          }}</span>
+          <span class="text-xs text-muted">{{ alertsDetail() }}</span>
+        </div>
+      </section>
+
+      <div class="flex flex-wrap items-stretch gap-4">
+        <section
+          class="card flex min-w-0 grow-[2] basis-[520px] flex-col gap-3 p-4"
+          aria-labelledby="vueltas-por-dia"
+        >
+          <h2 id="vueltas-por-dia" class="text-base font-semibold">Vueltas completas por día</h2>
+          <div
+            role="img"
+            class="grid h-64 gap-1"
+            [style.grid-template-columns]="barColumns()"
+            [attr.aria-label]="barsDescription()"
+          >
+            @for (bar of bars(); track bar.date) {
+              <div class="flex min-w-0 flex-col items-center gap-1">
+                <div class="relative w-full grow" style="margin-top: 18px">
+                  <div
+                    class="absolute bottom-0 left-0 flex w-full justify-center"
+                    [style.height.%]="bar.heightPercent"
+                  >
+                    @if (bar.valueLabel !== null) {
+                      <span
+                        class="absolute text-xs font-semibold text-label"
+                        style="bottom: 100%; margin-bottom: 2px"
+                        >{{ bar.valueLabel }}</span
+                      >
+                    }
+                    <div
+                      class="w-full bg-primary"
+                      style="max-width: 44px; border-radius: 6px 6px 0 0"
+                      [style.opacity]="bar.isToday ? 0.45 : null"
+                    ></div>
+                  </div>
+                </div>
+                <span class="text-xs whitespace-nowrap text-muted">{{ bar.label }}</span>
+              </div>
+            }
+          </div>
+          @if (includesToday()) {
+            <p class="text-xs text-muted">Hoy: día en curso.</p>
+          }
+          <details class="text-sm">
+            <summary class="cursor-pointer font-semibold text-primary">
+              Ver por día como tabla
+            </summary>
+            <div class="mt-1 overflow-x-auto">
+              <table class="data-table min-w-[560px]">
+                <caption class="sr-only">
+                  Operación por día
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Día</th>
+                    <th scope="col" class="text-right">Completas</th>
+                    <th scope="col" class="text-right">Incompletas</th>
+                    <th scope="col" class="text-right">Horas en ruta</th>
+                    <th scope="col" class="text-right">Km</th>
+                    <th scope="col" class="text-right">Alertas</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (day of data.days; track day.date) {
+                    <tr>
+                      <th scope="row" class="font-medium whitespace-nowrap">
+                        {{ formatDayName(day.date) }}
+                      </th>
+                      <td class="text-right font-semibold">
+                        {{ formatCount(day.completedTrips) }}
+                      </td>
+                      <td class="text-right">{{ formatCount(day.incompleteTrips) }}</td>
+                      <td class="text-right">{{ formatServiceTime(day.serviceMinutes) }}</td>
+                      <td class="text-right">{{ formatKm(day.distanceKm) }}</td>
+                      <td class="text-right">{{ formatCount(day.alerts) }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </details>
+        </section>
+
+        <section
+          class="card flex min-w-0 grow basis-[320px] flex-col gap-3 p-4"
+          aria-labelledby="frecuencia-por-franja"
+        >
+          <h2 id="frecuencia-por-franja" class="text-base font-semibold">Frecuencia por franja</h2>
+          @if (headways().length === 0) {
+            <p class="text-sm text-muted">
+              Sin datos de frecuencia: hacen falta al menos dos buses del mismo sentido que pasen
+              por la mitad de la ruta el mismo día.
+            </p>
+          } @else {
+            <div class="flex max-h-[480px] flex-col gap-4 overflow-y-auto">
+              @for (group of headways(); track group.id) {
+                <div class="flex flex-col gap-2">
+                  <h3 class="text-sm font-semibold">{{ group.title }}</h3>
+                  <ul class="flex flex-col gap-2">
+                    @for (band of group.bands; track band.key) {
+                      <li class="flex flex-col gap-1">
+                        <span class="flex justify-between gap-2 text-sm">
+                          <span>{{ band.label }}</span>
+                          @if (band.median !== null) {
+                            <b class="font-semibold whitespace-nowrap"
+                              >cada {{ formatMinutes(band.median) }}</b
+                            >
+                          } @else {
+                            <span class="text-muted">sin datos</span>
+                          }
+                        </span>
+                        <span
+                          class="rounded-full bg-divider"
+                          style="height: 10px"
+                          aria-hidden="true"
+                        >
+                          <span
+                            class="block rounded-full bg-primary"
+                            style="height: 10px"
+                            [style.width.%]="band.widthPercent"
+                          ></span>
+                        </span>
+                        @if (band.median !== null) {
+                          <span class="text-xs text-muted"
+                            >{{ formatCount(band.samples) }}
+                            {{
+                              band.samples === 1 ? 'separación medida' : 'separaciones medidas'
+                            }}</span
+                          >
+                        }
+                      </li>
+                    }
+                  </ul>
+                </div>
+              }
+            </div>
+          }
+          <p class="text-xs text-muted">
+            Mediana del tiempo entre buses del mismo sentido al pasar por la mitad de la ruta, sin
+            contar esperas de más de 60 min. Hora de Bolivia.
+          </p>
+        </section>
+      </div>
+
+      <section class="card flex flex-col" aria-labelledby="reporte-por-bus">
+        <div class="flex flex-wrap items-baseline justify-between gap-2 p-4">
+          <h2 id="reporte-por-bus" class="text-base font-semibold">Por bus</h2>
+          <span class="text-sm text-muted">{{ formatCount(data.buses.length) }} buses</span>
+        </div>
+        @if (data.buses.length === 0) {
+          <p class="p-4 text-sm text-muted">Ningún bus operó en este periodo.</p>
+        } @else {
+          <div class="overflow-x-auto">
+            <table class="data-table min-w-[760px]">
+              <caption class="sr-only">
+                Operación por bus
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Interno</th>
+                  @if (allLines()) {
+                    <th scope="col">Línea</th>
+                  }
+                  <th scope="col">Choferes</th>
+                  <th scope="col" class="text-right">Completas</th>
+                  <th scope="col" class="text-right">Incompletas</th>
+                  <th scope="col" class="text-right">Horas en ruta</th>
+                  <th scope="col" class="text-right">Km</th>
+                  <th scope="col" class="text-right">Alertas</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (bus of visibleBuses(); track bus.busId) {
+                  <tr>
+                    <th scope="row" class="font-bold whitespace-nowrap">
+                      {{ bus.internalNumber }}
+                      <span class="block font-mono text-xs font-normal text-muted">{{
+                        bus.plate
+                      }}</span>
+                    </th>
+                    @if (allLines()) {
+                      <td>{{ bus.lineCode }}</td>
+                    }
+                    <td class="text-label">{{ bus.drivers.join(', ') || '—' }}</td>
+                    <td class="text-right font-semibold">{{ formatCount(bus.completedTrips) }}</td>
+                    <td class="text-right">{{ formatCount(bus.incompleteTrips) }}</td>
+                    <td class="text-right whitespace-nowrap">
+                      {{ formatServiceTime(bus.serviceMinutes) }}
+                    </td>
+                    <td class="text-right whitespace-nowrap">{{ formatKm(bus.distanceKm) }}</td>
+                    <td
+                      class="text-right"
+                      [class.font-semibold]="bus.alerts > 0"
+                      [class.text-danger]="bus.alerts >= 5"
+                    >
+                      {{ formatCount(bus.alerts) }}
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          @if (data.buses.length > visibleBuses().length) {
+            <div class="border-t border-divider p-4">
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm"
+                (click)="showAllBuses.set(true)"
+              >
+                Mostrar los {{ formatCount(data.buses.length) }} buses
+              </button>
+            </div>
+          }
+        }
+      </section>
+
+      <section class="card flex flex-col" aria-labelledby="reporte-por-chofer">
+        <div class="flex flex-wrap items-baseline justify-between gap-2 p-4">
+          <h2 id="reporte-por-chofer" class="text-base font-semibold">Por chofer</h2>
+          <span class="text-sm text-muted">{{ formatCount(data.drivers.length) }} choferes</span>
+        </div>
+        @if (data.drivers.length === 0) {
+          <p class="p-4 text-sm text-muted">Ningún chofer manejó en este periodo.</p>
+        } @else {
+          <div class="overflow-x-auto">
+            <table class="data-table min-w-[760px]">
+              <caption class="sr-only">
+                Operación por chofer
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Chofer</th>
+                  <th scope="col">Internos</th>
+                  <th scope="col" class="text-right">Turnos</th>
+                  <th scope="col" class="text-right">Completas</th>
+                  <th scope="col" class="text-right">Incompletas</th>
+                  <th scope="col" class="text-right">Horas en ruta</th>
+                  <th scope="col" class="text-right">Km</th>
+                  <th scope="col" class="text-right">Alertas</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (driver of visibleDrivers(); track driver.driverId) {
+                  <tr>
+                    <th scope="row" class="font-semibold">{{ driver.fullName }}</th>
+                    <td class="text-label">{{ driver.buses.join(', ') || '—' }}</td>
+                    <td class="text-right">{{ formatCount(driver.shifts) }}</td>
+                    <td class="text-right font-semibold">
+                      {{ formatCount(driver.completedTrips) }}
+                    </td>
+                    <td class="text-right">{{ formatCount(driver.incompleteTrips) }}</td>
+                    <td class="text-right whitespace-nowrap">
+                      {{ formatServiceTime(driver.serviceMinutes) }}
+                    </td>
+                    <td class="text-right whitespace-nowrap">{{ formatKm(driver.distanceKm) }}</td>
+                    <td
+                      class="text-right"
+                      [class.font-semibold]="driver.alerts > 0"
+                      [class.text-danger]="driver.alerts >= 5"
+                    >
+                      {{ formatCount(driver.alerts) }}
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          @if (data.drivers.length > visibleDrivers().length) {
+            <div class="border-t border-divider p-4">
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm"
+                (click)="showAllDrivers.set(true)"
+              >
+                Mostrar los {{ formatCount(data.drivers.length) }} choferes
+              </button>
+            </div>
+          }
+        }
+      </section>
+
+      <p class="text-xs text-muted">
+        Calculado el {{ data.generatedAt | laPaz }}. Cada vuelta cuenta en el día en que empezó; una
+        vuelta es completa si recorrió dentro de la ruta al menos el 80 % del recorrido.
+      </p>
+    }
+  } @else {
+    <p class="text-sm text-muted">
+      Calculando el reporte… Los periodos largos pueden tardar unos segundos.
+    </p>
+  }
+</div>

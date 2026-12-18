@@ -12,10 +12,13 @@ import { RouterLink } from '@angular/router';
 import { BusResponse } from '../../../api/models/bus-response';
 import { BusStatus } from '../../../api/models/bus-status';
 import { BusesService } from '../../../api/services/buses.service';
+import { ReportsService } from '../../../api/services/reports.service';
 import { canManageFleet } from '../../../core/auth/roles';
 import { SessionStore } from '../../../core/auth/session.store';
 import { LineSelectionStore } from '../../../core/lines/line-selection.store';
 import { DIRECTION_LABELS } from '../../../shared/format/direction';
+import { formatCount } from '../../../shared/format/number';
+import { todayTripsExtras } from '../../../core/reports/today-trips-feed';
 import { LaPazPipe } from '../../../shared/format/format.pipes';
 import { problemMessage } from '../../../shared/forms/problem-details';
 import { debouncedSearch } from '../../../shared/ui/debounced';
@@ -139,7 +142,7 @@ type StatusFilter = 'all' | BusStatus;
             }
           } @else {
             <div class="overflow-x-auto">
-              <table class="data-table min-w-[720px]">
+              <table class="data-table min-w-[820px]">
                 <caption class="sr-only">
                   Buses de la central
                 </caption>
@@ -150,6 +153,7 @@ type StatusFilter = 'all' | BusStatus;
                     <th scope="col">Línea</th>
                     <th scope="col">Propietario</th>
                     <th scope="col">Chofer de turno</th>
+                    <th scope="col" class="text-right">Vueltas hoy</th>
                     <th scope="col">Estado</th>
                   </tr>
                 </thead>
@@ -178,6 +182,20 @@ type StatusFilter = 'all' | BusStatus;
                           </span>
                         } @else {
                           <span class="text-muted">Sin turno</span>
+                        }
+                      </td>
+                      <td class="text-right">
+                        @if (todayByBus(); as trips) {
+                          <span class="font-semibold">{{
+                            trips.get(bus.id)?.completed ?? '0'
+                          }}</span>
+                          @if (trips.get(bus.id)?.extras; as extras) {
+                            <span class="block text-xs whitespace-nowrap text-muted">{{
+                              extras
+                            }}</span>
+                          }
+                        } @else {
+                          <span class="text-muted">—</span>
                         }
                       </td>
                       <td>
@@ -211,6 +229,7 @@ type StatusFilter = 'all' | BusStatus;
 })
 export class BusList {
   private readonly busesService = inject(BusesService);
+  private readonly reports = inject(ReportsService);
   private readonly dialog = inject(Dialog);
   private readonly session = inject(SessionStore);
   protected readonly lines = inject(LineSelectionStore);
@@ -244,6 +263,23 @@ export class BusList {
     params: () => ({ ...this.filters(), page: this.pageNumber(), pageSize: PAGE_SIZE }),
     stream: ({ params }) => this.busesService.listBuses(params),
   });
+
+  private readonly todayResource = rxResource({
+    params: () => ({ lineId: this.lineFilter() || undefined }),
+    stream: ({ params }) => this.reports.getTodayReport(params),
+  });
+  protected readonly todayByBus = computed(() =>
+    this.todayResource.hasValue()
+      ? new Map(
+          this.todayResource
+            .value()
+            .byBus.map((item) => [
+              item.busId,
+              { completed: formatCount(item.completedTrips), extras: todayTripsExtras(item) },
+            ]),
+        )
+      : null,
+  );
 
   protected readonly page = computed(() =>
     this.busesResource.hasValue() ? this.busesResource.value() : undefined,

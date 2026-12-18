@@ -11,12 +11,20 @@ describe('menú según rol', () => {
       'turnos',
       'rutas',
       'tarifas',
+      'reportes',
       'configuracion',
     ]);
   });
 
-  it('el operador no ve rutas ni configuración', () => {
-    expect(paths('TenantOperator')).toEqual(['monitoreo', 'alertas', 'flota', 'turnos', 'tarifas']);
+  it('el operador no ve rutas ni configuración, pero sí reportes', () => {
+    expect(paths('TenantOperator')).toEqual([
+      'monitoreo',
+      'alertas',
+      'flota',
+      'turnos',
+      'tarifas',
+      'reportes',
+    ]);
   });
 
   it('el PlatformAdmin solo ve centrales', () => {
@@ -25,6 +33,6 @@ describe('menú según rol', () => {
   });
 
   it('falla con una sección desconocida', () => {
-    expect(() => sectionRoles('reportes')).toThrow();
+    expect(() => sectionRoles('inexistente')).toThrow();
   });
 });

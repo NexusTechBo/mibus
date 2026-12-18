@@ -65,6 +65,12 @@ export const routes: Routes = [
         loadChildren: () => import('./features/fares/fares.routes').then((m) => m.faresRoutes),
       },
       {
+        path: 'reportes',
+        canMatch: [roleGuard(sectionRoles('reportes'))],
+        loadChildren: () =>
+          import('./features/reports/reports.routes').then((m) => m.reportsRoutes),
+      },
+      {
         path: 'configuracion',
         canMatch: [roleGuard(sectionRoles('configuracion'))],
         loadChildren: () =>

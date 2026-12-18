@@ -65,6 +65,10 @@ export type TrackState = 'loading' | 'ready' | 'empty' | 'error' | 'unavailable'
       <dd class="font-medium">{{ bus().driverName ?? 'Cargando chofer…' }}</dd>
       <dt class="text-muted">Sentido</dt>
       <dd>{{ directionLabel() }}</dd>
+      @if (todayTrips()) {
+        <dt class="text-muted">Vueltas hoy</dt>
+        <dd>{{ todayTrips() }}</dd>
+      }
       <dt class="text-muted">Ocupación</dt>
       <dd>
         @if (bus().occupancy; as occupancy) {
@@ -106,6 +110,7 @@ export class BusDetails {
   readonly destinations = input<Partial<Record<string, string | null>>>({});
   readonly trackState = input.required<TrackState>();
   readonly alerts = input<readonly AlertResponse[]>([]);
+  readonly todayTrips = input('');
   readonly closed = output<void>();
 
   protected readonly title = computed(() => busLabel(this.bus().internalNumber));
