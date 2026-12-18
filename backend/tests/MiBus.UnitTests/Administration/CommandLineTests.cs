@@ -1,4 +1,5 @@
 using MiBus.Api.Bootstrap;
+using MiBus.Api.Seeding;
 using Microsoft.Extensions.Configuration;
 
 namespace MiBus.UnitTests.Administration;
@@ -74,4 +75,23 @@ public sealed class CommandLineTests
     [InlineData("dev-driver-token", "--ci", "1", "--out", "tokens.txt")]
     public void DevDriverToken_RejectsInvalidArguments(params string[] args) =>
         Assert.False(DevDriverTokenCommand.TryParse(args, out _));
+
+    [Theory]
+    [InlineData(14, "seed-history")]
+    [InlineData(3, "seed-history", "--days", "3")]
+    [InlineData(92, "seed-history", "--days", "92")]
+    public void SeedHistory_ParsesTheDays_WithFourteenByDefault(int expected, params string[] args)
+    {
+        Assert.True(HistorySeedCommand.TryParse(args, out var days));
+        Assert.Equal(expected, days);
+    }
+
+    [Theory]
+    [InlineData("seed-history", "--days")]
+    [InlineData("seed-history", "--days", "0")]
+    [InlineData("seed-history", "--days", "93")]
+    [InlineData("seed-history", "--days", "-1")]
+    [InlineData("seed-history", "--weeks", "2")]
+    public void SeedHistory_RejectsInvalidDays(params string[] args) =>
+        Assert.False(HistorySeedCommand.TryParse(args, out _));
 }

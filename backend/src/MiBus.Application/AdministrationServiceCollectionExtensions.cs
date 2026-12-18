@@ -4,6 +4,7 @@ using MiBus.Application.Fares;
 using MiBus.Application.Fleet;
 using MiBus.Application.Identity.Users;
 using MiBus.Application.Organization;
+using MiBus.Application.Reports;
 using MiBus.Application.Routes;
 using MiBus.Application.Shifts;
 using MiBus.Application.Zones;
@@ -37,6 +38,9 @@ public static class AdministrationServiceCollectionExtensions
         services.TryAddSingleton<IValidator<AlertListQuery>, AlertListQueryValidator>();
         services.AddScoped<AlertService>();
         services.AddScoped<AlertSettingsService>();
+        services.TryAddSingleton<IValidator<OperationsReportQuery>, OperationsReportQueryValidator>();
+        services.AddScoped<OperationsReportService>();
+        services.AddScoped<TodayReportService>();
         return services;
     }
 }

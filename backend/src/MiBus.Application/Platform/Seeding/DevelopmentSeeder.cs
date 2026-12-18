@@ -67,6 +67,8 @@ public sealed class DevelopmentSeeder(
 
     private static readonly byte[] TotpSecret = Encoding.ASCII.GetBytes("MiBus-dev-TOTP-2026!");
 
+    public static IReadOnlyList<SeedDriverCredentials> Drivers => DriverCredentials;
+
     private static readonly SeedDriverCredentials[] DriverCredentials =
     [
         new("Carlos Mamani Quispe", "7000001", "111111"),

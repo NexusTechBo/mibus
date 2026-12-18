@@ -94,7 +94,9 @@ internal sealed class TripConfiguration : IEntityTypeConfiguration<Trip>
     public const string Table = "trips";
     public const string OpenTripIndex = "ix_trips_shift_id_open";
     public const string SequenceIndex = "ix_trips_shift_id_sequence";
-    public const string PendingDistanceIndex = "ix_trips_pending_distance";
+    public const string PendingMetricsIndex = "ix_trips_pending_metrics";
+    public const string TenantStartedAtIndex = "ix_trips_tenant_id_started_at";
+    public const string TenantRouteStartedAtIndex = "ix_trips_tenant_id_route_id_started_at";
 
     public void Configure(EntityTypeBuilder<Trip> builder)
     {
@@ -103,6 +105,10 @@ internal sealed class TripConfiguration : IEntityTypeConfiguration<Trip>
             t.HasCheckConstraint("ck_trips_sequence", "sequence >= 1");
             t.HasCheckConstraint("ck_trips_period", "ended_at IS NULL OR ended_at >= started_at");
             t.HasCheckConstraint("ck_trips_distance_m", "distance_m IS NULL OR distance_m >= 0");
+            t.HasCheckConstraint("ck_trips_covered_m", "covered_m IS NULL OR covered_m >= 0");
+            t.HasCheckConstraint(
+                "ck_trips_measured",
+                "measured_at IS NULL OR (ended_at IS NOT NULL AND distance_m IS NOT NULL AND (covered_m IS NULL) = (completed IS NULL))");
         });
         builder.HasKey(t => t.Id);
         builder.Property(t => t.Id).ValueGeneratedNever();
@@ -114,9 +120,13 @@ internal sealed class TripConfiguration : IEntityTypeConfiguration<Trip>
             .HasDatabaseName(OpenTripIndex)
             .IsUnique()
             .HasFilter("ended_at IS NULL");
-        builder.HasIndex(t => new { t.TenantId, t.EndedAt }, PendingDistanceIndex)
-            .HasDatabaseName(PendingDistanceIndex)
-            .HasFilter("distance_m IS NULL AND ended_at IS NOT NULL");
+        builder.HasIndex(t => new { t.TenantId, t.EndedAt }, PendingMetricsIndex)
+            .HasDatabaseName(PendingMetricsIndex)
+            .HasFilter("measured_at IS NULL AND ended_at IS NOT NULL");
+        builder.HasIndex(t => new { t.TenantId, t.StartedAt }, TenantStartedAtIndex)
+            .HasDatabaseName(TenantStartedAtIndex);
+        builder.HasIndex(t => new { t.TenantId, t.RouteId, t.StartedAt }, TenantRouteStartedAtIndex)
+            .HasDatabaseName(TenantRouteStartedAtIndex);
 
         builder.HasOne<Tenant>()
             .WithMany()

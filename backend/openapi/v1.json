@@ -5970,6 +5970,255 @@
         }
       }
     },
+    "/admin/reports/operations": {
+      "get": {
+        "tags": [
+          "Reports"
+        ],
+        "summary": "Reporte de operación de un periodo",
+        "description": "TenantAdmin y TenantOperator. from y to son fechas de La Paz (YYYY-MM-DD), ambas incluidas; to no puede ser posterior a hoy y el periodo tiene como máximo 92 días (si no, 400). lineId opcional: sin él, toda la central; una línea que no existe o es de otra central → 404. Vueltas completas (≥ 80 % del recorrido dentro de la ruta) e incompletas, horas en ruta, km, frecuencia por franja (mediana de las separaciones al pasar por el punto medio), tiempos de vuelta, por día, por bus, por chofer y alertas. Cada vuelta cuenta en el día en que empezó.",
+        "operationId": "GetOperationsReport",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "lineId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationsReportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/reports/operations/export": {
+      "get": {
+        "tags": [
+          "Reports"
+        ],
+        "summary": "Exporta el reporte de operación a Excel",
+        "description": "TenantAdmin y TenantOperator. Los mismos parámetros y reglas que /admin/reports/operations. Devuelve un .xlsx con las hojas Resumen, Por día, Frecuencia, Por bus y Por chofer (números como celdas numéricas y fechas de La Paz), como adjunto operacion_{línea o todas}_{desde}_{hasta}.xlsx.",
+        "operationId": "ExportOperationsReport",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "lineId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/reports/today": {
+      "get": {
+        "tags": [
+          "Reports"
+        ],
+        "summary": "Vueltas de hoy por bus",
+        "description": "TenantAdmin y TenantOperator. Vueltas que empezaron hoy (día de La Paz) en la central o en lineId: completas, incompletas y pendientes (en curso o sin medir: el Worker las mide unos 35 min después de cerrarse), en total y por bus. 404 si lineId no es una línea de la central. ETag débil con Cache-Control private, no-cache (304 si nada cambió).",
+        "operationId": "GetTodayReport",
+        "parameters": [
+          {
+            "name": "lineId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodayReportResponse"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not Modified"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
     "/platform/tenants": {
       "get": {
         "tags": [
@@ -7494,6 +7743,63 @@
         },
         "description": "Buses vecinos en la misma ruta y sentido: ahead es el que va adelante y behind el que viene atrás (null si no hay o no reportó en los últimos 2 min). gapMinutes es una estimación con la velocidad promedio reciente, entre 10 y 60 km/h."
       },
+      "BusOperationsResponse": {
+        "required": [
+          "busId",
+          "internalNumber",
+          "plate",
+          "lineCode",
+          "drivers",
+          "completedTrips",
+          "incompleteTrips",
+          "serviceMinutes",
+          "distanceKm",
+          "alerts"
+        ],
+        "type": "object",
+        "properties": {
+          "busId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "internalNumber": {
+            "type": "string"
+          },
+          "plate": {
+            "type": "string"
+          },
+          "lineCode": {
+            "type": "string"
+          },
+          "drivers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "completedTrips": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "incompleteTrips": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "serviceMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "distanceKm": {
+            "type": "number",
+            "format": "double"
+          },
+          "alerts": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "description": "Operación de un bus en el periodo. lineCode es la línea actual del bus; drivers, los choferes que lo manejaron."
+      },
       "BusProgress": {
         "required": [
           "tripId",
@@ -7613,6 +7919,34 @@
           "Workshop",
           "Retired"
         ]
+      },
+      "BusTripsTodayResponse": {
+        "required": [
+          "busId",
+          "completedTrips",
+          "incompleteTrips",
+          "pendingTrips"
+        ],
+        "type": "object",
+        "properties": {
+          "busId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "completedTrips": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "incompleteTrips": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pendingTrips": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "description": "Vueltas de hoy de un bus. pendingTrips son las que siguen en curso o todavía no se midieron."
       },
       "ChangePasswordRequest": {
         "required": [
@@ -8096,6 +8430,60 @@
             "type": "string"
           }
         }
+      },
+      "DriverOperationsResponse": {
+        "required": [
+          "driverId",
+          "fullName",
+          "buses",
+          "shifts",
+          "completedTrips",
+          "incompleteTrips",
+          "serviceMinutes",
+          "distanceKm",
+          "alerts"
+        ],
+        "type": "object",
+        "properties": {
+          "driverId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "buses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "shifts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "completedTrips": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "incompleteTrips": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "serviceMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "distanceKm": {
+            "type": "number",
+            "format": "double"
+          },
+          "alerts": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "description": "Operación de un chofer en el periodo. buses son los internos que manejó; shifts, sus turnos con vueltas en el periodo."
       },
       "DriverPinResponse": {
         "required": [
@@ -8799,6 +9187,65 @@
           "Polygon"
         ]
       },
+      "HeadwayBandResponse": {
+        "required": [
+          "key",
+          "label",
+          "fromLocal",
+          "toLocal"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "fromLocal": {
+            "type": "string"
+          },
+          "toLocal": {
+            "type": "string"
+          }
+        },
+        "description": "Franja horaria de La Paz para la frecuencia: desde fromLocal (incluida) hasta toLocal (excluida), en formato HH:mm."
+      },
+      "HeadwayResponse": {
+        "required": [
+          "lineId",
+          "lineCode",
+          "direction",
+          "band",
+          "medianMinutes",
+          "samples"
+        ],
+        "type": "object",
+        "properties": {
+          "lineId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lineCode": {
+            "type": "string"
+          },
+          "direction": {
+            "$ref": "#/components/schemas/Direction"
+          },
+          "band": {
+            "$ref": "#/components/schemas/HeadwayBandResponse"
+          },
+          "medianMinutes": {
+            "type": "number",
+            "format": "double"
+          },
+          "samples": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "description": "Frecuencia de una línea y sentido en una franja: mediana en minutos de las separaciones entre pasos consecutivos por el punto medio de la ruta, dentro del mismo día de La Paz y descartando las mayores a 60 min. samples es la cantidad de separaciones."
+      },
       "HttpValidationProblemDetails": {
         "type": "object",
         "properties": {
@@ -9267,6 +9714,172 @@
           "Seats",
           "Full"
         ]
+      },
+      "OperationsDayResponse": {
+        "required": [
+          "date",
+          "completedTrips",
+          "incompleteTrips",
+          "serviceMinutes",
+          "distanceKm",
+          "alerts"
+        ],
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "completedTrips": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "incompleteTrips": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "serviceMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "distanceKm": {
+            "type": "number",
+            "format": "double"
+          },
+          "alerts": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "description": "Un día calendario de La Paz. Cada vuelta cuenta en el día en que empezó; cada alerta, en el día en que se abrió."
+      },
+      "OperationsReportResponse": {
+        "required": [
+          "from",
+          "to",
+          "lineId",
+          "lineCode",
+          "generatedAt",
+          "totals",
+          "days",
+          "headways",
+          "buses",
+          "drivers"
+        ],
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "lineId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "lineCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/OperationsTotalsResponse"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OperationsDayResponse"
+            }
+          },
+          "headways": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HeadwayResponse"
+            }
+          },
+          "buses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusOperationsResponse"
+            }
+          },
+          "drivers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DriverOperationsResponse"
+            }
+          }
+        },
+        "description": "Reporte de operación de la central (o de la línea pedida) entre from y to, fechas de La Paz incluidas. Se calcula al momento con las vueltas, turnos y alertas; las vueltas se miden unos 35 min después de cerrarse."
+      },
+      "OperationsTotalsResponse": {
+        "required": [
+          "completedTrips",
+          "incompleteTrips",
+          "unmeasuredTrips",
+          "serviceMinutes",
+          "distanceKm",
+          "shifts",
+          "buses",
+          "drivers",
+          "avgTripMinutes",
+          "medianHeadwayMinutes",
+          "alerts"
+        ],
+        "type": "object",
+        "properties": {
+          "completedTrips": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "incompleteTrips": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unmeasuredTrips": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "serviceMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "distanceKm": {
+            "type": "number",
+            "format": "double"
+          },
+          "shifts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "buses": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "drivers": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "avgTripMinutes": {
+            "$ref": "#/components/schemas/TripMinutesByDirection"
+          },
+          "medianHeadwayMinutes": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "alerts": {
+            "$ref": "#/components/schemas/AlertTypeCounts"
+          }
+        },
+        "description": "Totales del periodo. Una vuelta es completa si cubrió dentro de la ruta al menos el 80 % del recorrido; las incompletas también cuentan. unmeasuredTrips son las vueltas en curso o que el Worker todavía no midió (unos 35 min después de cerrarse); las medidas antes de calcular la completitud no son completas, incompletas ni sin medir, pero suman minutos y distancia. serviceMinutes suma la duración de las vueltas (hasta ahora si siguen abiertas). medianHeadwayMinutes es la mediana de las separaciones entre buses al pasar por el punto medio de la ruta, a cualquier hora."
       },
       "OwnerBusSummary": {
         "required": [
@@ -11365,6 +11978,61 @@
           "Suspended"
         ]
       },
+      "TodayReportResponse": {
+        "required": [
+          "date",
+          "completedTrips",
+          "incompleteTrips",
+          "pendingTrips",
+          "byBus"
+        ],
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "completedTrips": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "incompleteTrips": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pendingTrips": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "byBus": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusTripsTodayResponse"
+            }
+          }
+        },
+        "description": "Vueltas de hoy (día de La Paz) de la central o de la línea pedida. Una vuelta se mide unos 35 min después de cerrarse: hasta entonces cuenta como pendiente."
+      },
+      "TripMinutesByDirection": {
+        "required": [
+          "outbound",
+          "inbound"
+        ],
+        "type": "object",
+        "properties": {
+          "outbound": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "inbound": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          }
+        },
+        "description": "Tiempo promedio de las vueltas completas por sentido, en minutos. null si no hubo vueltas completas en ese sentido."
+      },
       "UpdateAlertSettingsRequest": {
         "required": [
           "offRouteEnabled",
@@ -11850,6 +12518,9 @@
     },
     {
       "name": "Public"
+    },
+    {
+      "name": "Reports"
     },
     {
       "name": "Routes"

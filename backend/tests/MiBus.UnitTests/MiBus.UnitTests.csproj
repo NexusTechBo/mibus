@@ -19,6 +19,7 @@
     <ProjectReference Include="..\..\src\MiBus.Infrastructure\MiBus.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\MiBus.Api\MiBus.Api.csproj" />
     <ProjectReference Include="..\..\src\MiBus.Worker\MiBus.Worker.csproj" />
+    <ProjectReference Include="..\..\tools\MiBus.LoadSim\MiBus.LoadSim.csproj" />
   </ItemGroup>
 
 </Project>

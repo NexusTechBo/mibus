@@ -17,7 +17,7 @@ partial class MiBusDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261218002812_Alerts";
+    public override string LastMigrationId => "20261218181956_TripMetrics";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1377,6 +1377,14 @@ partial class MiBusDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("id");
 
+                b.Property<bool?>("Completed")
+                    .HasColumnType("boolean")
+                    .HasColumnName("completed");
+
+                b.Property<int?>("CoveredM")
+                    .HasColumnType("integer")
+                    .HasColumnName("covered_m");
+
                 b.Property<DateTimeOffset>("CreatedAt")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("created_at");
@@ -1394,6 +1402,14 @@ partial class MiBusDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset?>("EndedAt")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("ended_at");
+
+                b.Property<DateTimeOffset?>("MeasuredAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("measured_at");
+
+                b.Property<DateTimeOffset?>("MidCrossedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("mid_crossed_at");
 
                 b.Property<Guid>("RouteId")
                     .HasColumnType("uuid")
@@ -1429,26 +1445,33 @@ partial class MiBusDbContextModelSnapshot : ModelSnapshot
                     .IsUnique()
                     .HasDatabaseName("ix_trips_shift_id_sequence");
 
-                b.HasIndex("TenantId", "RouteId")
-                    .HasDatabaseName("ix_trips_tenant_id_route_id");
-
                 b.HasIndex("TenantId", "ShiftId")
                     .HasDatabaseName("ix_trips_tenant_id_shift_id");
 
-                b.HasIndex(new[] { "TenantId", "EndedAt" }, "ix_trips_pending_distance")
-                    .HasDatabaseName("ix_trips_pending_distance")
-                    .HasFilter("distance_m IS NULL AND ended_at IS NOT NULL");
+                b.HasIndex(new[] { "TenantId", "EndedAt" }, "ix_trips_pending_metrics")
+                    .HasDatabaseName("ix_trips_pending_metrics")
+                    .HasFilter("measured_at IS NULL AND ended_at IS NOT NULL");
 
                 b.HasIndex(new[] { "ShiftId" }, "ix_trips_shift_id_open")
                     .IsUnique()
                     .HasDatabaseName("ix_trips_shift_id_open")
                     .HasFilter("ended_at IS NULL");
 
+                b.HasIndex(new[] { "TenantId", "RouteId", "StartedAt" }, "ix_trips_tenant_id_route_id_started_at")
+                    .HasDatabaseName("ix_trips_tenant_id_route_id_started_at");
+
+                b.HasIndex(new[] { "TenantId", "StartedAt" }, "ix_trips_tenant_id_started_at")
+                    .HasDatabaseName("ix_trips_tenant_id_started_at");
+
                 b.ToTable("trips", t =>
                     {
+                        t.HasCheckConstraint("ck_trips_covered_m", "covered_m IS NULL OR covered_m >= 0");
+
                         t.HasCheckConstraint("ck_trips_direction", "direction IN ('Outbound', 'Inbound')");
 
                         t.HasCheckConstraint("ck_trips_distance_m", "distance_m IS NULL OR distance_m >= 0");
+
+                        t.HasCheckConstraint("ck_trips_measured", "measured_at IS NULL OR (ended_at IS NOT NULL AND distance_m IS NOT NULL AND (covered_m IS NULL) = (completed IS NULL))");
 
                         t.HasCheckConstraint("ck_trips_period", "ended_at IS NULL OR ended_at >= started_at");
 

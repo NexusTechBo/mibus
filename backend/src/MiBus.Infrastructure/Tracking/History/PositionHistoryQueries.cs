@@ -18,10 +18,23 @@ internal sealed class PositionHistoryQueries(MiBusDbContext db) : IPositionHisto
         GROUP BY p.shift_id
         """;
 
-    public const string TripLengthSql = """
-        SELECT COALESCE(ST_Length(ST_Simplify(ST_Transform(ST_MakeLine(p.geom ORDER BY p.recorded_at), 32719), @tolerance)), 0)
-        FROM positions p
-        WHERE p.tenant_id = app_tenant_id() AND p.trip_id = @trip_id AND p.recorded_at BETWEEN @from AND @to
+    public const string TripMetricsSql = """
+        WITH p AS MATERIALIZED (
+            SELECT p.geom, p.recorded_at, p.progress_m, p.off_route_m <= @on_route_max_m AS on_route
+            FROM positions p
+            WHERE p.tenant_id = app_tenant_id() AND p.trip_id = @trip_id AND p.recorded_at BETWEEN @from AND @to
+        ),
+        below AS (
+            SELECT min(p.recorded_at) AS first_at
+            FROM p
+            WHERE p.on_route AND p.progress_m < @midpoint_m
+        )
+        SELECT count(p.recorded_at)::int,
+               COALESCE(ST_Length(ST_Simplify(ST_Transform(ST_MakeLine(p.geom ORDER BY p.recorded_at), 32719), @tolerance)), 0),
+               COALESCE(max(p.progress_m) FILTER (WHERE p.on_route) - min(p.progress_m) FILTER (WHERE p.on_route), 0),
+               min(p.recorded_at) FILTER (WHERE p.on_route AND p.progress_m >= @midpoint_m AND p.recorded_at > b.first_at)
+        FROM below b
+        LEFT JOIN p ON true
         """;
 
     public const string ShiftTrackSql = """
@@ -112,22 +125,30 @@ internal sealed class PositionHistoryQueries(MiBusDbContext db) : IPositionHisto
         }, cancellationToken);
     }
 
-    public async Task<double> MeasureTripAsync(
-        Guid tripId,
-        DateTimeOffset from,
-        DateTimeOffset to,
-        double simplifyToleranceM,
-        CancellationToken cancellationToken)
+    public async Task<RecordedTripMetrics> MeasureTripAsync(TripMeasurementQuery query, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(query);
         return await db.WithConnectionAsync(async connection =>
         {
-            await using var command = new NpgsqlCommand(TripLengthSql, connection);
-            command.Parameters.AddWithValue("trip_id", tripId);
-            command.Parameters.AddWithValue("from", from.ToUniversalTime());
-            command.Parameters.AddWithValue("to", to.ToUniversalTime());
-            command.Parameters.AddWithValue("tolerance", simplifyToleranceM);
-            var result = await command.ExecuteScalarAsync(cancellationToken);
-            return result is double length && double.IsFinite(length) ? length : 0;
+            await using var command = new NpgsqlCommand(TripMetricsSql, connection);
+            command.Parameters.AddWithValue("trip_id", query.TripId);
+            command.Parameters.AddWithValue("from", query.From.ToUniversalTime());
+            command.Parameters.AddWithValue("to", query.To.ToUniversalTime());
+            command.Parameters.AddWithValue("tolerance", query.SimplifyToleranceM);
+            command.Parameters.AddWithValue("on_route_max_m", query.OnRouteMaxOffRouteM);
+            command.Parameters.AddWithValue("midpoint_m", query.MidpointM);
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            if (!await reader.ReadAsync(cancellationToken))
+            {
+                return RecordedTripMetrics.Empty;
+            }
+
+            var length = reader.GetDouble(1);
+            return new RecordedTripMetrics(
+                reader.GetInt32(0),
+                double.IsFinite(length) ? length : 0,
+                reader.GetInt32(2),
+                await reader.IsDBNullAsync(3, cancellationToken) ? null : reader.GetFieldValue<DateTimeOffset>(3));
         }, cancellationToken);
     }
 

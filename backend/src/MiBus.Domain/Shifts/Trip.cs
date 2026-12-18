@@ -24,6 +24,14 @@ public sealed class Trip : Entity, ITenantOwned
 
     public int? DistanceM { get; private set; }
 
+    public int? CoveredM { get; private set; }
+
+    public bool? Completed { get; private set; }
+
+    public DateTimeOffset? MidCrossedAt { get; private set; }
+
+    public DateTimeOffset? MeasuredAt { get; private set; }
+
     public bool IsOpen => EndedAt is null;
 
     internal static Trip Open(Shift shift, int sequence, Direction direction, Guid routeId, DateTimeOffset startedAt)
@@ -47,6 +55,21 @@ public sealed class Trip : Entity, ITenantOwned
             RouteId = routeId,
             StartedAt = startedAt,
         };
+    }
+
+    public void RecordMeasurement(TripMeasurement measurement, int routeLengthM, double completionRatio, DateTimeOffset measuredAt)
+    {
+        if (EndedAt is null)
+        {
+            throw new DomainException("Solo se mide una vuelta terminada.");
+        }
+
+        var metrics = TripCompletion.Evaluate(measurement, routeLengthM, completionRatio);
+        DistanceM = metrics.DistanceM;
+        CoveredM = metrics.CoveredM;
+        Completed = metrics.Completed;
+        MidCrossedAt = metrics.MidCrossedAt;
+        MeasuredAt = measuredAt.ToUniversalTime();
     }
 
     internal void Close(DateTimeOffset endedAt)

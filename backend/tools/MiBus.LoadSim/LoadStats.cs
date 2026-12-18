@@ -14,8 +14,11 @@ internal sealed class LoadStats
     private long _rejected;
     private int _started;
     private int _failedStarts;
+    private long _tripSwitches;
 
     public void Started() => Interlocked.Increment(ref _started);
+
+    public void TripSwitched() => Interlocked.Increment(ref _tripSwitches);
 
     public void FailedStart(string reason)
     {
@@ -44,6 +47,7 @@ internal sealed class LoadStats
             string.Create(CultureInfo.InvariantCulture, $"Buses iniciados: {_started} (fallaron {_failedStarts})"),
             string.Create(CultureInfo.InvariantCulture, $"Duración: {elapsed.TotalMinutes:0.0} min"),
             string.Create(CultureInfo.InvariantCulture, $"Lotes confirmados: {_batches} ({_batches / Math.Max(1, elapsed.TotalSeconds):0.0}/s)"),
+            string.Create(CultureInfo.InvariantCulture, $"Cambios de sentido al llegar al final de la ruta: {_tripSwitches}"),
             string.Create(CultureInfo.InvariantCulture, $"Posiciones enviadas: {_sent} · aceptadas: {_accepted} · duplicadas: {_duplicates} · rechazadas: {_rejected}"),
             string.Create(
                 CultureInfo.InvariantCulture,

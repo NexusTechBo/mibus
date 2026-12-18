@@ -57,8 +57,8 @@ internal static class WorkerTestKit
     public static Task<ShiftAutoCloseSummary> AutoCloseAsync(this IServiceProvider worker, Guid tenantId, CancellationToken cancellationToken) =>
         worker.InTenantAsync(tenantId, services => services.GetRequiredService<ShiftAutoCloser>().RunAsync(cancellationToken));
 
-    public static Task<TripDistanceSummary> MeasureTripsAsync(this IServiceProvider worker, Guid tenantId, CancellationToken cancellationToken) =>
-        worker.InTenantAsync(tenantId, services => services.GetRequiredService<TripDistanceService>().RunAsync(cancellationToken));
+    public static Task<TripMetricsSummary> MeasureTripsAsync(this IServiceProvider worker, Guid tenantId, CancellationToken cancellationToken) =>
+        worker.InTenantAsync(tenantId, services => services.GetRequiredService<TripMetricsService>().RunAsync(cancellationToken));
 
     public static Task<AlertDetectionSummary> DetectAlertsAsync(this IServiceProvider worker, Guid tenantId, CancellationToken cancellationToken) =>
         worker.InTenantAsync(tenantId, services => services.GetRequiredService<AlertDetector>().RunAsync(cancellationToken));

@@ -11,6 +11,7 @@ using MiBus.Application.Platform.Seeding;
 using MiBus.Application.Public;
 using MiBus.Infrastructure.Geography;
 using MiBus.Infrastructure.Identity;
+using MiBus.Infrastructure.Reports;
 using MiBus.IntegrationTests.Database;
 using MiBus.IntegrationTests.Tracking;
 using Microsoft.AspNetCore.Builder;
@@ -76,6 +77,7 @@ public sealed class LoadSeedTests(PostgresFixture database)
         builder.Services.AddTenancyAndPersistence();
         builder.Services.AddGeography();
         builder.Services.AddCentralAdministration();
+        builder.Services.AddOperationsReports();
         builder.Services.AddTracking(builder.Environment, builder.Configuration);
         builder.Services.AddPublicInformation();
         builder.Services.AddIdentityInfrastructure();
