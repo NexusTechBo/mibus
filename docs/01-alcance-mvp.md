@@ -28,6 +28,10 @@ En Cochabamba el transporte público (micros, minibuses, trufis) lo operan sindi
   - Sin notificaciones push en el MVP: el panel las muestra al consultar.
 - Tarifas por tramo × categoría, con borrador → publicación y versiones.
 - Reportes de operación: vueltas, horas en ruta, km, frecuencia por franja, alertas.
+  - **Vuelta completa:** el bus recorrió dentro de la ruta (a no más de 300 m) al menos el **80 %** de su largo. Las incompletas (desvío, se cortó el turno) también se muestran, aparte. Una vuelta se mide unos 35 min después de terminar; hasta entonces figura como pendiente.
+  - **Día:** calendario de La Paz; una vuelta cuenta el día en que empezó (una de 23:30 a 00:20 es del primer día).
+  - **Frecuencia:** cada cuántos minutos pasan los buses de una línea y sentido por la mitad de la ruta (solo cuenta un cruce real: la vuelta tiene que haber estado antes en la primera mitad): mediana de las separaciones entre pasos consecutivos del mismo día, sin las mayores a 60 min, por franja: 06:00–09:00, 09:00–12:00, 12:00–17:00 y 17:00–21:00.
+  - Periodo de hasta 92 días, para la central o una línea, por día, por bus y por chofer; se descarga en Excel (.xlsx). En la flota, "vueltas hoy" por bus.
 
 ## Fuera del MVP
 - **Pagos** de cualquier tipo (fase 2, ver `06-fase-2-pagos.md`).

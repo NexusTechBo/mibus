@@ -7,14 +7,17 @@ using MiBus.Api.Seeding;
 using MiBus.Api.Tenancy;
 using MiBus.Api.Tracking;
 using MiBus.Application;
+using MiBus.Application.Common;
 using MiBus.Application.Identity;
 using MiBus.Application.Identity.Login.Contracts;
 using MiBus.Application.Platform;
 using MiBus.Application.Platform.Seeding;
 using MiBus.Application.Public;
+using MiBus.Application.Reports;
 using MiBus.Domain;
 using MiBus.Infrastructure.Geography;
 using MiBus.Infrastructure.Identity;
+using MiBus.Infrastructure.Reports;
 using MiBus.IntegrationTests.Database;
 using MiBus.IntegrationTests.Identity;
 using MiBus.IntegrationTests.Tracking;
@@ -35,6 +38,14 @@ public sealed partial class DevelopmentSeedTests(PostgresFixture database)
              + (SELECT count(*) FROM owners WHERE tenant_id = @id)
              + (SELECT count(*) FROM buses WHERE tenant_id = @id)
              + (SELECT count(*) FROM drivers WHERE tenant_id = @id)
+        """;
+
+    private const string HistoryCountsSql = """
+        SELECT (SELECT count(*) FROM shifts WHERE tenant_id = @id)
+            || '|' || (SELECT count(*) FROM trips WHERE tenant_id = @id AND measured_at IS NULL)
+            || '|' || (SELECT count(*) FROM alerts WHERE tenant_id = @id AND closed_at IS NULL)
+            || '|' || (SELECT count(*) FROM trips WHERE tenant_id = @id)
+            || '|' || (SELECT count(*) FROM alerts WHERE tenant_id = @id)
         """;
 
     private readonly CancellationToken _ct = TestContext.Current.CancellationToken;
@@ -126,6 +137,38 @@ public sealed partial class DevelopmentSeedTests(PostgresFixture database)
 
         var operatorStart = await client.StartLoginAsync(tenantAdmin with { Email = DevelopmentSeeder.TenantOperatorEmail }, _ct);
         Assert.Equal(LoginStatus.MfaSetupRequired, operatorStart.Status);
+
+        var historyFirst = new StringWriter();
+        var historySecond = new StringWriter();
+        Assert.Equal(0, await HistorySeedCommand.RunAsync(CreateBuilder("Development"), ["seed-history", "--days", "2"], historyFirst, errors));
+        var historyAfterFirst = await database.AdminScalarAsync<string>(HistoryCountsSql, DevelopmentSeeder.TenantId, _ct);
+        Assert.Equal(0, await HistorySeedCommand.RunAsync(CreateBuilder("Development"), ["seed-history", "--days", "2"], historySecond, errors));
+
+        Assert.Equal(string.Empty, errors.ToString());
+        Assert.Contains("Se agregaron 4 buses", historyFirst.ToString(), StringComparison.Ordinal);
+        Assert.Contains(": 0 turnos nuevos con 0 vueltas", historySecond.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("Se agregaron", historySecond.ToString(), StringComparison.Ordinal);
+        Assert.Equal(historyAfterFirst, await database.AdminScalarAsync<string>(HistoryCountsSql, DevelopmentSeeder.TenantId, _ct));
+        Assert.StartsWith("12|0|0|", historyAfterFirst, StringComparison.Ordinal);
+        var today = BoliviaTime.Today(TimeProvider.System);
+        using var report = await client.GetWithAsync(
+            $"/admin/reports/operations?from={today.AddDays(-2):yyyy-MM-dd}&to={today.AddDays(-1):yyyy-MM-dd}", _ct, cookies);
+        var operations = await report.ExpectAsync<OperationsReportResponse>(HttpStatusCode.OK, _ct);
+        Assert.Equal(6, operations.Totals.Buses);
+        Assert.True(operations.Totals.CompletedTrips > operations.Totals.IncompleteTrips);
+        Assert.Equal(0, operations.Totals.UnmeasuredTrips);
+        Assert.NotEmpty(operations.Headways);
+    }
+
+    [Fact]
+    public async Task SeedHistory_OutsideDevelopment_FailsWithoutTouchingTheDatabase()
+    {
+        var errors = new StringWriter();
+
+        var exitCode = await HistorySeedCommand.RunAsync(CreateBuilder("Production"), ["seed-history"], TextWriter.Null, errors);
+
+        Assert.NotEqual(0, exitCode);
+        Assert.Contains("solo se puede ejecutar en Development", errors.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -232,6 +275,7 @@ public sealed partial class DevelopmentSeedTests(PostgresFixture database)
         builder.Services.AddTenancyAndPersistence();
         builder.Services.AddGeography();
         builder.Services.AddCentralAdministration();
+        builder.Services.AddOperationsReports();
         builder.Services.AddTracking(builder.Environment, builder.Configuration);
         builder.Services.AddPublicInformation();
         builder.Services.AddIdentityInfrastructure();

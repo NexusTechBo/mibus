@@ -10,6 +10,7 @@ internal sealed class RouteWalker
     private readonly double[] _lat;
     private readonly double[] _lng;
     private readonly double[] _cumulative;
+    private readonly IReadOnlyList<double[]> _coordinates;
 
     public RouteWalker(IReadOnlyList<double[]> coordinates)
     {
@@ -18,6 +19,7 @@ internal sealed class RouteWalker
             throw new ArgumentException("La ruta necesita al menos dos puntos.", nameof(coordinates));
         }
 
+        _coordinates = coordinates;
         _lng = [.. coordinates.Select(c => c[0])];
         _lat = [.. coordinates.Select(c => c[1])];
         _cumulative = new double[coordinates.Count];
@@ -29,15 +31,17 @@ internal sealed class RouteWalker
 
     public double LengthM => _cumulative[^1];
 
+    public RouteWalker Reversed() => new([.. _coordinates.Reverse()]);
+
     public bool IsMidRoute(double distanceM, double marginM)
     {
-        var d = Wrap(distanceM);
+        var d = Clamp(distanceM);
         return d >= marginM && d <= LengthM - marginM;
     }
 
     public (double Lat, double Lng, double Heading) At(double distanceM, Random random, double noiseM, double offsetM = 0)
     {
-        var d = Wrap(distanceM);
+        var d = Clamp(distanceM);
         var segment = Array.BinarySearch(_cumulative, d);
         segment = segment >= 0 ? Math.Min(segment, _cumulative.Length - 2) : Math.Max(0, ~segment - 1);
         var length = _cumulative[segment + 1] - _cumulative[segment];
@@ -61,7 +65,7 @@ internal sealed class RouteWalker
         return (lat, lng, heading);
     }
 
-    private double Wrap(double distanceM) => ((distanceM % LengthM) + LengthM) % LengthM;
+    private double Clamp(double distanceM) => Math.Clamp(distanceM, 0, LengthM);
 
     private double Distance(int from, int to)
     {
@@ -71,18 +75,61 @@ internal sealed class RouteWalker
     }
 }
 
+internal sealed class LineRoutes(RouteWalker outbound, RouteWalker inbound)
+{
+    public const string Outbound = "Outbound";
+    public const string Inbound = "Inbound";
+
+    public RouteWalker For(string direction) => direction == Inbound ? inbound : outbound;
+
+    public static string Opposite(string direction) => direction == Inbound ? Outbound : Inbound;
+
+    public static LineRoutes From(IReadOnlyList<PublicRoute> routes)
+    {
+        var outbound = routes.FirstOrDefault(route => route.Direction == Outbound) is { } o ? new RouteWalker(o.Geometry.Coordinates) : null;
+        var inbound = routes.FirstOrDefault(route => route.Direction == Inbound) is { } i ? new RouteWalker(i.Geometry.Coordinates) : null;
+        return (outbound, inbound) switch
+        {
+            ({ } both, { } back) => new LineRoutes(both, back),
+            ({ } only, null) => new LineRoutes(only, only.Reversed()),
+            (null, { } only) => new LineRoutes(only.Reversed(), only),
+            _ => throw new InvalidOperationException("La línea no tiene rutas publicadas."),
+        };
+    }
+}
+
+internal sealed class TripProgress(LineRoutes routes, string direction, double distanceM)
+{
+    public string Direction { get; private set; } = direction;
+
+    public double DistanceM { get; private set; } = Math.Clamp(distanceM, 0, routes.For(direction).LengthM);
+
+    public RouteWalker Route => routes.For(Direction);
+
+    public bool AtTerminal => DistanceM >= Route.LengthM;
+
+    public string NextDirection => LineRoutes.Opposite(Direction);
+
+    public void Advance(double meters) => DistanceM = Math.Min(Route.LengthM, DistanceM + meters);
+
+    public void StartNextTrip()
+    {
+        Direction = NextDirection;
+        DistanceM = 0;
+    }
+}
+
 internal sealed class RouteCatalog(HttpClient http)
 {
-    private readonly ConcurrentDictionary<Guid, Lazy<Task<RouteWalker>>> _routes = new();
+    private readonly ConcurrentDictionary<Guid, Lazy<Task<LineRoutes>>> _routes = new();
 
-    public Task<RouteWalker> GetAsync(Guid lineId, CancellationToken cancellationToken) =>
-        _routes.GetOrAdd(lineId, id => new Lazy<Task<RouteWalker>>(() => LoadAsync(id, cancellationToken))).Value;
+    public Task<LineRoutes> GetAsync(Guid lineId, CancellationToken cancellationToken) =>
+        _routes.GetOrAdd(lineId, id => new Lazy<Task<LineRoutes>>(() => LoadAsync(id, cancellationToken))).Value;
 
-    private async Task<RouteWalker> LoadAsync(Guid lineId, CancellationToken cancellationToken)
+    private async Task<LineRoutes> LoadAsync(Guid lineId, CancellationToken cancellationToken)
     {
         var line = await http.GetFromJsonAsync<PublicLine>($"/public/lines/{lineId}", cancellationToken)
             ?? throw new InvalidOperationException($"La línea {lineId} no devolvió rutas.");
-        var outbound = line.Routes.FirstOrDefault(route => route.Direction == "Outbound") ?? line.Routes[0];
-        return new RouteWalker(outbound.Geometry.Coordinates);
+        return LineRoutes.From(line.Routes);
     }
 }

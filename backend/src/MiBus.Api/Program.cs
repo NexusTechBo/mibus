@@ -22,6 +22,7 @@ using MiBus.Application.Public;
 using MiBus.Application.Tracking;
 using MiBus.Infrastructure.Geography;
 using MiBus.Infrastructure.Identity;
+using MiBus.Infrastructure.Reports;
 using Microsoft.OpenApi;
 
 const string DevPanelCorsPolicy = "DevPanel";
@@ -65,6 +66,7 @@ builder.Services.AddIdentityInfrastructure();
 builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();
 builder.Services.AddScoped<ICurrentDriver, HttpCurrentDriver>();
 builder.Services.AddCentralAdministration();
+builder.Services.AddOperationsReports();
 builder.Services.AddPlatformAdministration();
 builder.Services.AddPublicInformation();
 builder.Services.AddPublicAccess();
@@ -76,7 +78,7 @@ if (builder.Environment.IsDevelopment())
         .AllowAnyHeader()
         .AllowAnyMethod()
         .AllowCredentials()
-        .WithExposedHeaders("Retry-After")));
+        .WithExposedHeaders("Retry-After", "Content-Disposition")));
 }
 
 if (CreatePlatformAdminCommand.IsRequested(args))
@@ -94,6 +96,12 @@ if (SeedCommand.IsRequested(args))
 if (LoadSeedCommand.IsRequested(args))
 {
     Environment.ExitCode = await LoadSeedCommand.RunAsync(builder, args, Console.Out, Console.Error);
+    return;
+}
+
+if (HistorySeedCommand.IsRequested(args))
+{
+    Environment.ExitCode = await HistorySeedCommand.RunAsync(builder, args, Console.Out, Console.Error);
     return;
 }
 

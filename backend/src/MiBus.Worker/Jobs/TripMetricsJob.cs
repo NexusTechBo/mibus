@@ -2,20 +2,20 @@ using MiBus.Application.Shifts;
 
 namespace MiBus.Worker.Jobs;
 
-public sealed partial class TripDistanceJob(
+public sealed partial class TripMetricsJob(
     TenantJobRunner runner,
-    TripDistanceOptions options,
+    TripMetricsOptions options,
     TimeProvider timeProvider,
-    ILogger<TripDistanceJob> logger) : ScheduledJob(timeProvider, logger)
+    ILogger<TripMetricsJob> logger) : ScheduledJob(timeProvider, logger)
 {
-    protected override string Name => "trip-distance";
+    protected override string Name => "trip-metrics";
 
     public override Task RunOnceAsync(CancellationToken cancellationToken) =>
         runner.RunForEachTenantAsync(
             Name,
             async (services, ct) =>
             {
-                var summary = await services.GetRequiredService<TripDistanceService>().RunAsync(ct);
+                var summary = await services.GetRequiredService<TripMetricsService>().RunAsync(ct);
                 if (summary.Skipped)
                 {
                     LogSkipped(logger);
@@ -29,9 +29,9 @@ public sealed partial class TripDistanceJob(
 
     protected override DateTimeOffset NextRun(DateTimeOffset now) => now + options.Interval;
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Distancia calculada para {Measured} vueltas.")]
+    [LoggerMessage(Level = LogLevel.Information, Message = "Métricas calculadas para {Measured} vueltas (distancia, avance cubierto y paso por el punto medio).")]
     private static partial void LogMeasured(ILogger logger, int measured);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Distancia de vueltas pospuesta: el historial de posiciones está atrasado o Redis no responde.")]
+    [LoggerMessage(Level = LogLevel.Information, Message = "Métricas de vueltas pospuestas: el historial de posiciones está atrasado o Redis no responde.")]
     private static partial void LogSkipped(ILogger logger);
 }

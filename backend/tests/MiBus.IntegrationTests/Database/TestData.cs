@@ -93,6 +93,13 @@ internal static class TestData
         return value is null or DBNull ? default : (T)value;
     }
 
+    public static async Task<int> AdminExecuteAsync(this PostgresFixture database, string sql, Guid id, CancellationToken cancellationToken)
+    {
+        await using var command = database.Admin.CreateCommand(sql);
+        command.Parameters.AddWithValue("id", id);
+        return await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
     public static async Task<List<(Guid Id, Guid? TenantId)>> ReadIdsAsync(
         NpgsqlConnection connection,
         string table,

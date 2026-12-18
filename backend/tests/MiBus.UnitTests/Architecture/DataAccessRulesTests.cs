@@ -29,6 +29,7 @@ public sealed class DataAccessRulesTests
 
     private const string EtaNamespace = "MiBus.Application.Tracking.Eta";
     private const string AlertsNamespace = "MiBus.Application.Alerts";
+    private const string ReportsNamespace = "MiBus.Application.Reports";
 
     private static readonly string[] PlatformNamespaces =
     [
@@ -120,6 +121,17 @@ public sealed class DataAccessRulesTests
         Assert.Empty(FindUsers(alerts, IsPublicType, [], []));
         Assert.Empty(FindUsers(alerts, type => type == typeof(ITenantContextOverride), [], []));
         Assert.Empty(FindCallers(alerts, IsTenantOverride, _ => false));
+    }
+
+    [Fact]
+    public void Reports_DoNotUseThePublicContextNorTheTenantOverride()
+    {
+        var reports = TypesIn(ApplicationLayer).Where(type => IsInNamespace(IlInspector.OwnerOf(type), [ReportsNamespace])).ToList();
+
+        Assert.NotEmpty(reports);
+        Assert.Empty(FindUsers(reports, IsPublicType, [], []));
+        Assert.Empty(FindUsers(reports, type => type == typeof(ITenantContextOverride), [], []));
+        Assert.Empty(FindCallers(reports, IsTenantOverride, _ => false));
     }
 
     [Fact]

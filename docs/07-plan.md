@@ -57,11 +57,15 @@ Avanzar un hito por vez. Cada hito termina con pruebas pasando y `docs/` actuali
 - Login con 2FA, monitoreo en vivo, flota, turnos, editor de rutas y zonas, tarifas, configuración, plataforma.
 
 ## Hito 8 · Alertas y reportes
+> Cuatro PRs: **8a** detección de alertas en el Worker y su API (✅); **8b** alertas en el panel y **8c** métricas de vueltas y reportes en el backend, en paralelo; **8d** reportes en el panel.
 - Detección de alertas en el Worker y su atención en el panel.
 - Reportes de operación y exportación a Excel.
+- **8c (backend):** el Worker mide además el recorrido cubierto, si la vuelta es completa (≥ 80 %) y su paso por el punto medio (migración `TripMetrics`, `TripMetricsJob`); `GET /admin/reports/operations`, `/operations/export` (.xlsx con DocumentFormat.OpenXml) y `/today` calculados al momento, sin agregados (periodo de hasta 92 días, día de La Paz, frecuencia por franja con la mediana); `seed-history --days N` para ver los reportes con datos en desarrollo. Detalle en `02-arquitectura.md` → Reportes. La migración `TripMetrics` se aplica a la base local con aprobación del usuario.
 
 ## Hito 9 · Piloto
-- Despliegue en AWS São Paulo, Sentry, respaldos de base de datos.
+- **Despliegue en Railway** (decisión del usuario del 2026-12-17, en lugar de AWS São Paulo para el piloto): `MiBus.Api` y `MiBus.Worker` como servicios Docker; PostgreSQL con imagen propia `postgis/postgis` (la misma de `infra/docker-compose.yml`) para tener superusuario y crear los roles de RLS (`mibus_app`, `mibus_migrator`, `mibus_platform`, `mibus_public`) como en `infra/postgres/init/`, con volumen, respaldos del volumen y recuperación a un punto en el tiempo (PITR); Redis nativo de Railway (red privada, contraseña; ver "Redis en producción" en `02-arquitectura.md`); el panel como sitio estático. Sentry y respaldos verificados (restaurar uno de prueba).
+  - **A resolver antes del piloto:** Railway no tiene región en Sudamérica → medir en campo la latencia desde Cochabamba (chofer y pasajero) contra la región elegida; el Postgres con PostGIS propio no tiene alta disponibilidad (un solo contenedor con volumen: definir cuánto tiempo de caída y pérdida de datos se acepta y probar la restauración); los datos quedan fuera de Sudamérica (informar a la central); estimar el costo por uso (CPU, memoria, egreso y volumen) con la carga del piloto.
+  - Migrar más adelante a AWS São Paulo (sa-east-1) sigue siendo posible sin cambios de código: solo cambian las cadenas de conexión, los roles se crean igual y Redis pasa a ElastiCache.
 - Desde el Hito 4c: un solo Worker (lock si se escala), alarmas sobre `mibus.positions.*` y `positions-writer`, carga repetida en la infraestructura real.
 - Desde el Hito 7g: verificación de paquetes vulnerables en la CI (hoy los avisos NU1901–NU1904 no fallan el build; agregar `dotnet list package --vulnerable --include-transitive` y `npm audit` como pasos que fallen), imágenes de despliegue con el runtime 11.0.1 (o el parche vigente) y, en el editor de rutas, importar KMZ, deshacer y edición por teclado punto a punto si el piloto lo pide.
 - Piloto con una línea real de Cochabamba; ajustar umbrales y consumo de batería.

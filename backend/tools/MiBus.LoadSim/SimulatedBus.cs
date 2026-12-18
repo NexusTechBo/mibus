@@ -27,9 +27,8 @@ internal sealed class SimulatedBus(
     private readonly List<PositionDto> _queue = [];
     private readonly Guid _sessionId = Guid.NewGuid();
     private HubConnection? _connection;
-    private RouteWalker? _route;
+    private TripProgress? _trip;
     private Guid? _shiftId;
-    private double _distanceM;
     private long _seq;
     private Window _detour = Window.Never;
     private Window _stop = Window.Never;
@@ -48,11 +47,11 @@ internal sealed class SimulatedBus(
             var shift = await SendAsync<StartedShift>(
                 HttpMethod.Post,
                 "/driver/shifts",
-                new { busId = token.BusId, direction = "Outbound", takeover = true },
+                new { busId = token.BusId, direction = LineRoutes.Outbound, takeover = true },
                 cancellationToken) ?? throw new InvalidOperationException("La API no devolvió el turno.");
             _shiftId = shift.Id;
-            _route = await routes.GetAsync(shift.Line.Id, cancellationToken);
-            _distanceM = _random.NextDouble() * _route.LengthM;
+            var line = await routes.GetAsync(shift.Line.Id, cancellationToken);
+            _trip = new TripProgress(line, LineRoutes.Outbound, _random.NextDouble() * line.For(LineRoutes.Outbound).LengthM);
             _connection = new HubConnectionBuilder()
                 .WithUrl(new Uri(options.Api, "/hubs/tracking"), connection =>
                 {
@@ -85,6 +84,11 @@ internal sealed class SimulatedBus(
             do
             {
                 var now = DateTimeOffset.UtcNow;
+                if (_trip!.AtTerminal && !offline.Contains(now))
+                {
+                    await SwitchDirectionAsync(cancellationToken);
+                }
+
                 _queue.Add(NextPosition(now));
                 if (offline.Contains(now))
                 {
@@ -123,14 +127,14 @@ internal sealed class SimulatedBus(
 
     private PositionDto NextPosition(DateTimeOffset now)
     {
-        var stopped = IsStopped(now);
+        var stopped = IsStopped(now) || _trip!.AtTerminal;
         if (!stopped)
         {
-            _distanceM += SpeedKmh / 3.6 * options.Interval.TotalSeconds;
+            _trip!.Advance(SpeedKmh / 3.6 * options.Interval.TotalSeconds);
         }
 
         var offsetM = _detour.Contains(now) ? DetourOffsetM : 0;
-        var (lat, lng, heading) = _route!.At(_distanceM, _random, stopped ? 1 : NoiseM, offsetM);
+        var (lat, lng, heading) = _trip!.Route.At(_trip.DistanceM, _random, stopped ? 1 : NoiseM, offsetM);
         return new PositionDto(++_seq, lat, lng, 5 + (_random.NextDouble() * 5), now, stopped ? 0 : SpeedKmh, Math.Round(heading, 1));
     }
 
@@ -141,7 +145,7 @@ internal sealed class SimulatedBus(
             return now < until;
         }
 
-        if (!_stop.Contains(now) || !_route!.IsMidRoute(_distanceM, TerminalMarginM))
+        if (!_stop.Contains(now) || !_trip!.Route.IsMidRoute(_trip.DistanceM, TerminalMarginM))
         {
             return false;
         }
@@ -163,6 +167,30 @@ internal sealed class SimulatedBus(
         public static Window Never => new(DateTimeOffset.MaxValue, DateTimeOffset.MaxValue);
 
         public bool Contains(DateTimeOffset at) => at >= From && at < To;
+    }
+
+    private async Task SwitchDirectionAsync(CancellationToken cancellationToken)
+    {
+        await FlushAsync(cancellationToken);
+        if (_queue.Count > 0 || _shiftId is not { } shiftId)
+        {
+            return;
+        }
+
+        try
+        {
+            await SendAsync<object>(
+                HttpMethod.Post,
+                $"/driver/shifts/{shiftId}/trips/switch-direction",
+                new { direction = _trip!.NextDirection },
+                cancellationToken);
+            _trip.StartNextTrip();
+            stats.TripSwitched();
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            stats.Error("switch-direction: " + exception.GetType().Name + ": " + Shorten(exception.Message));
+        }
     }
 
     private async Task FlushAsync(CancellationToken cancellationToken)

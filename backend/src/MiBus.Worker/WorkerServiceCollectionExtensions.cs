@@ -31,20 +31,20 @@ public static class WorkerServiceCollectionExtensions
         services.AddLiveState();
         AddOptions<LiveBusOptions>(services, LiveBusOptions.Section, options => options.IsValid);
         AddOptions<ShiftAutoCloseOptions>(services, ShiftAutoCloseOptions.Section, options => options.IsValid);
-        AddOptions<TripDistanceOptions>(services, TripDistanceOptions.Section, options => options.IsValid);
+        AddOptions<TripMetricsOptions>(services, TripMetricsOptions.Section, options => options.IsValid);
         AddOptions<PartitionJobOptions>(services, PartitionJobOptions.Section, options => options.IsValid);
         AddOptions<RefreshTokenJobOptions>(services, RefreshTokenJobOptions.Section, options => options.IsValid);
         AddOptions<AlertDetectionOptions>(services, AlertDetectionOptions.Section, options => options.IsValid);
 
         services.AddSingleton<IShiftClosurePublisher, RelayShiftClosurePublisher>();
         services.AddScoped<ShiftAutoCloser>();
-        services.AddScoped<TripDistanceService>();
+        services.AddScoped<TripMetricsService>();
         services.AddScoped<AlertDetector>();
         services.AddSingleton<TenantJobRunner>();
         services.AddSingleton<PositionsPartitionJob>();
         services.AddSingleton<RefreshTokenPurgeJob>();
         services.AddSingleton<ShiftAutoCloseJob>();
-        services.AddSingleton<TripDistanceJob>();
+        services.AddSingleton<TripMetricsJob>();
         services.AddSingleton<AlertDetectionJob>();
 
         if (withSchedules)
@@ -52,7 +52,7 @@ public static class WorkerServiceCollectionExtensions
             services.AddHostedService(provider => provider.GetRequiredService<PositionsPartitionJob>());
             services.AddHostedService(provider => provider.GetRequiredService<RefreshTokenPurgeJob>());
             services.AddHostedService(provider => provider.GetRequiredService<ShiftAutoCloseJob>());
-            services.AddHostedService(provider => provider.GetRequiredService<TripDistanceJob>());
+            services.AddHostedService(provider => provider.GetRequiredService<TripMetricsJob>());
             services.AddHostedService(provider => provider.GetRequiredService<AlertDetectionJob>());
         }
 

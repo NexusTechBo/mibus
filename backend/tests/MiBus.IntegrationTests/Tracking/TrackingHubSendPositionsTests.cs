@@ -265,7 +265,7 @@ public sealed class TrackingHubSendPositionsTests(PostgresFixture database)
     }
 
     [Fact]
-    public async Task ResponsesToTheDevPanelOrigin_ExposeRetryAfter()
+    public async Task ResponsesToTheDevPanelOrigin_ExposeRetryAfterAndContentDisposition()
     {
         await using var api = new IdentityApiFactory(database);
         using var client = api.CreateClient();
@@ -275,6 +275,6 @@ public sealed class TrackingHubSendPositionsTests(PostgresFixture database)
         using var response = await client.SendAsync(request, _ct);
 
         Assert.Equal("http://localhost:4200", Assert.Single(response.Headers.GetValues("Access-Control-Allow-Origin")));
-        Assert.Equal("Retry-After", Assert.Single(response.Headers.GetValues("Access-Control-Expose-Headers")));
+        Assert.Equal("Retry-After,Content-Disposition", Assert.Single(response.Headers.GetValues("Access-Control-Expose-Headers")));
     }
 }

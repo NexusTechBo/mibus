@@ -24,6 +24,19 @@ public sealed record TripConditionQuery(
     int OffRouteM,
     int StoppedToleranceM);
 
+public sealed record TripMeasurementQuery(
+    Guid TripId,
+    DateTimeOffset From,
+    DateTimeOffset To,
+    double SimplifyToleranceM,
+    int OnRouteMaxOffRouteM,
+    int MidpointM);
+
+public sealed record RecordedTripMetrics(int Positions, double LengthM, int CoveredM, DateTimeOffset? MidCrossedAt)
+{
+    public static RecordedTripMetrics Empty { get; } = new(0, 0, 0, null);
+}
+
 public interface IPositionHistory
 {
     Task<IReadOnlyDictionary<Guid, ShiftActivity>> LastActivityAsync(
@@ -31,12 +44,7 @@ public interface IPositionHistory
         DateTimeOffset recordedSince,
         CancellationToken cancellationToken);
 
-    Task<double> MeasureTripAsync(
-        Guid tripId,
-        DateTimeOffset from,
-        DateTimeOffset to,
-        double simplifyToleranceM,
-        CancellationToken cancellationToken);
+    Task<RecordedTripMetrics> MeasureTripAsync(TripMeasurementQuery query, CancellationToken cancellationToken);
 
     Task<RecordedTrack> ReadTrackAsync(TrackSelection selection, CancellationToken cancellationToken);
 
