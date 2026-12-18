@@ -18,6 +18,8 @@ import { ShiftDetailResponse } from '../api/models/shift-detail-response';
 import { ShiftSummaryResponse } from '../api/models/shift-summary-response';
 import { ShiftTrackResponse } from '../api/models/shift-track-response';
 import { ShiftTripResponse } from '../api/models/shift-trip-response';
+import { OperationsReportResponse } from '../api/models/operations-report-response';
+import { TodayReportResponse } from '../api/models/today-report-response';
 import { UserRole } from '../api/models/user-role';
 import { ZoneResponse } from '../api/models/zone-response';
 import { conditionalRequestInterceptor } from '../core/api/conditional-request';
@@ -489,6 +491,152 @@ export function alertResponse(overrides: Partial<AlertResponse> = {}): AlertResp
     acknowledgedAt: null,
     acknowledgedByName: null,
     note: null,
+    ...overrides,
+  };
+}
+
+export function todayReport(overrides: Partial<TodayReportResponse> = {}): TodayReportResponse {
+  return {
+    date: '2026-12-15',
+    completedTrips: 57,
+    incompleteTrips: 2,
+    pendingTrips: 14,
+    byBus: [{ busId: 'bus-12', completedTrips: 4, incompleteTrips: 1, pendingTrips: 1 }],
+    ...overrides,
+  };
+}
+
+export function operationsReport(
+  overrides: Partial<OperationsReportResponse> = {},
+): OperationsReportResponse {
+  return {
+    from: '2026-12-14',
+    to: '2026-12-18',
+    lineId: LINE_105.id,
+    lineCode: '105',
+    generatedAt: '2026-12-18T14:00:00Z',
+    totals: {
+      completedTrips: 612,
+      incompleteTrips: 9,
+      unmeasuredTrips: 0,
+      serviceMinutes: 41_040,
+      distanceKm: 8123.4,
+      shifts: 120,
+      buses: 18,
+      drivers: 21,
+      avgTripMinutes: { outbound: 52.3, inbound: 49 },
+      medianHeadwayMinutes: 7.4,
+      alerts: { offRoute: 12, stopped: 8, noSignal: 3 },
+    },
+    days: [
+      {
+        date: '2026-12-14',
+        completedTrips: 94,
+        incompleteTrips: 1,
+        serviceMinutes: 6000,
+        distanceKm: 1200,
+        alerts: 4,
+      },
+      {
+        date: '2026-12-15',
+        completedTrips: 91,
+        incompleteTrips: 2,
+        serviceMinutes: 5900,
+        distanceKm: 1180,
+        alerts: 3,
+      },
+      {
+        date: '2026-12-16',
+        completedTrips: 96,
+        incompleteTrips: 0,
+        serviceMinutes: 6100,
+        distanceKm: 1220,
+        alerts: 5,
+      },
+      {
+        date: '2026-12-17',
+        completedTrips: 99,
+        incompleteTrips: 3,
+        serviceMinutes: 6200,
+        distanceKm: 1250,
+        alerts: 6,
+      },
+      {
+        date: '2026-12-18',
+        completedTrips: 57,
+        incompleteTrips: 3,
+        serviceMinutes: 3500,
+        distanceKm: 700,
+        alerts: 5,
+      },
+    ],
+    headways: [
+      {
+        lineId: LINE_105.id,
+        lineCode: '105',
+        direction: 'Outbound',
+        band: {
+          key: '06-09',
+          label: 'Pico de la mañana (06:00–09:00)',
+          fromLocal: '06:00',
+          toLocal: '09:00',
+        },
+        medianMinutes: 5.8,
+        samples: 40,
+      },
+      {
+        lineId: LINE_105.id,
+        lineCode: '105',
+        direction: 'Outbound',
+        band: {
+          key: '17-21',
+          label: 'Pico de la tarde (17:00–21:00)',
+          fromLocal: '17:00',
+          toLocal: '21:00',
+        },
+        medianMinutes: 9.6,
+        samples: 31,
+      },
+    ],
+    buses: [
+      {
+        busId: 'bus-08',
+        internalNumber: '08',
+        plate: '1234ABC',
+        lineCode: '105',
+        drivers: ['Rosa Quispe'],
+        completedTrips: 41,
+        incompleteTrips: 0,
+        serviceMinutes: 2760,
+        distanceKm: 598,
+        alerts: 0,
+      },
+      {
+        busId: 'bus-22',
+        internalNumber: '22',
+        plate: '4321CBA',
+        lineCode: '105',
+        drivers: ['Pablo Gutiérrez', 'Hugo Torrico'],
+        completedTrips: 31,
+        incompleteTrips: 2,
+        serviceMinutes: 2400,
+        distanceKm: 462.5,
+        alerts: 6,
+      },
+    ],
+    drivers: [
+      {
+        driverId: 'chofer-1',
+        fullName: 'Pablo Gutiérrez',
+        buses: ['22'],
+        shifts: 5,
+        completedTrips: 20,
+        incompleteTrips: 1,
+        serviceMinutes: 1500,
+        distanceKm: 300,
+        alerts: 4,
+      },
+    ],
     ...overrides,
   };
 }

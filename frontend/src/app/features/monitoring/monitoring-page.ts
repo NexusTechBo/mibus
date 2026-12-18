@@ -37,6 +37,12 @@ import {
   storeAlertSoundPreference,
 } from '../alerts/alert-sound';
 import { OpenAlertsFeed } from '../alerts/open-alerts-feed';
+import {
+  TodayTripsFeed,
+  todayTripsExtras,
+  todayTripsText,
+} from '../../core/reports/today-trips-feed';
+import { formatCount } from '../../shared/format/number';
 import { formatLongDateLaPaz } from '../../shared/format/date-time';
 import { MapAdapter } from '../../shared/map/map-adapter';
 import { MapView } from '../../shared/map/map-view';
@@ -91,7 +97,7 @@ interface BusRow {
 @Component({
   selector: 'app-monitoring-page',
   imports: [MapView, BusDetails, RouterLink, EmptyState, Icon, AlertItem],
-  providers: [TenantLiveService, OpenAlertsFeed],
+  providers: [TenantLiveService, OpenAlertsFeed, TodayTripsFeed],
   templateUrl: './monitoring-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
@@ -106,6 +112,7 @@ export class MonitoringPage {
   protected readonly isTenantAdmin = computed(() => this.session.role() === 'TenantAdmin');
   protected readonly live = inject(TenantLiveService);
   protected readonly alertsFeed = inject(OpenAlertsFeed);
+  protected readonly todayTrips = inject(TodayTripsFeed);
   private readonly alertSummary = inject(AlertSummaryStore);
   private readonly alertSound = inject(ALERT_SOUND);
   private readonly dialog = inject(Dialog);
@@ -177,6 +184,19 @@ export class MonitoringPage {
     };
   });
   protected readonly alertsNow = computed(() => this.live.now() + this.live.clockOffsetMs());
+  protected readonly todayReport = this.todayTrips.report;
+  protected readonly todayExtras = computed(() => todayTripsExtras(this.todayReport()));
+  protected readonly formatCount = formatCount;
+  protected readonly selectedTodayTrips = computed(() => {
+    const busId = this.selectedBusId();
+    if (!busId) {
+      return '';
+    }
+    if (this.todayReport()) {
+      return todayTripsText(this.todayTrips.byBus().get(busId));
+    }
+    return this.todayTrips.status() === 'error' ? 'No disponible por ahora' : 'Cargando…';
+  });
 
   private readonly directionBuses = computed(() => {
     const directions = this.visibleDirections();
@@ -324,8 +344,10 @@ export class MonitoringPage {
         this.alertNotice.set(null);
         if (lineId) {
           this.alertsFeed.watch(lineId);
+          this.todayTrips.watch(lineId);
         } else {
           this.alertsFeed.stop();
+          this.todayTrips.stop();
         }
       });
     });

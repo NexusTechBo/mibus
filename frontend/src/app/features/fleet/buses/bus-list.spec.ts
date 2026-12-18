@@ -12,6 +12,7 @@ import {
   queryButton,
   settle,
   TEST_API,
+  todayReport,
   typeInto,
 } from '../../../testing/panel-testing';
 import { BusList } from './bus-list';
@@ -31,7 +32,16 @@ describe('BusList', () => {
     return http.expectOne((req) => req.url === `${TEST_API}/admin/buses`);
   }
 
-  afterEach(() => http.verify());
+  function expectToday() {
+    return http.expectOne((req) => req.url === `${TEST_API}/admin/reports/today`);
+  }
+
+  afterEach(() => {
+    for (const request of http.match((req) => req.url === `${TEST_API}/admin/reports/today`)) {
+      request.flush(todayReport({ byBus: [] }));
+    }
+    http.verify();
+  });
 
   it('pide los buses de la línea elegida en el selector global', async () => {
     await render();
@@ -97,5 +107,46 @@ describe('BusList', () => {
     expect(queryButton('Registrar bus')).toBeNull();
     expect(queryButton('Registrar el primer bus')).toBeNull();
     expect(bodyText()).toContain('El administrador de la central registra los buses.');
+  });
+
+  it('muestra las vueltas de hoy de cada bus con las pendientes de medir', async () => {
+    await render('TenantOperator');
+    const today = expectToday();
+    expect(today.request.params.get('lineId')).toBe(LINE_105.id);
+    today.flush(
+      todayReport({
+        byBus: [{ busId: 'bus-12', completedTrips: 4, incompleteTrips: 1, pendingTrips: 1 }],
+      }),
+    );
+    expectList().flush(
+      busPage([
+        busResponse(),
+        busResponse({ id: 'bus-15', internalNumber: '15', plate: '2204RCV' }),
+      ]),
+    );
+    await settle();
+    const headers = [...fixture.nativeElement.querySelectorAll('thead th')].map((th: Element) =>
+      th.textContent?.trim(),
+    );
+    expect(headers).toContain('Vueltas hoy');
+    const cells = [...fixture.nativeElement.querySelectorAll('tbody tr')].map((row: Element) =>
+      [...row.children[5].children].map((part) => part.textContent?.trim()),
+    );
+    expect(cells).toEqual([['4', '1 incompleta · 1 en curso o por medir'], ['0']]);
+  });
+
+  it('sin el reporte de hoy muestra una raya y con "Todas las líneas" lo pide para la central', async () => {
+    await render();
+    expectToday().flush(null, { status: 500, statusText: 'Error' });
+    expectList().flush(busPage([busResponse()]));
+    await settle();
+    expect(fixture.nativeElement.querySelector('tbody tr').children[5].textContent.trim()).toBe(
+      '—',
+    );
+
+    typeInto(inputByLabel('Línea'), '');
+    await settle();
+    expect(expectToday().request.params.has('lineId')).toBe(false);
+    expectList().flush(busPage([busResponse()]));
   });
 });

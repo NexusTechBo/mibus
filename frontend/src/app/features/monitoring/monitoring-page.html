@@ -224,6 +224,27 @@
           }
         </span>
       </div>
+      <div class="card flex flex-col gap-1 p-4">
+        <span class="text-muted" [class]="tvMode() ? 'text-base' : 'text-[13px]'">Vueltas hoy</span>
+        @if (todayReport(); as report) {
+          <span class="font-display font-bold" [class]="tvMode() ? 'text-5xl' : 'text-3xl'">
+            {{ formatCount(report.completedTrips) }}
+            <span class="text-base font-medium text-muted">completas</span>
+          </span>
+          @if (todayExtras(); as extras) {
+            <span class="text-xs text-muted" [class.text-sm]="tvMode()">{{ extras }}</span>
+          }
+        } @else if (todayTrips.status() === 'error') {
+          <span class="text-sm text-muted"
+            >No se pudieron cargar. Se reintentará en un minuto.</span
+          >
+        } @else {
+          <span class="text-sm text-muted">Cargando…</span>
+        }
+        @if (directionFilter() !== 'all') {
+          <span class="text-xs text-muted" [class.text-sm]="tvMode()">ambos sentidos</span>
+        }
+      </div>
     </section>
 
     <div class="flex flex-wrap items-stretch gap-4">
@@ -290,6 +311,7 @@
             [destinations]="destinations()"
             [trackState]="trackState()"
             [alerts]="selectedAlerts()"
+            [todayTrips]="selectedTodayTrips()"
             (closed)="closeDetails()"
           />
         } @else if (selectedBusId()) {

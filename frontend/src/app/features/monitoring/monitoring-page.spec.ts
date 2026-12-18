@@ -17,9 +17,13 @@ import {
   fakeLineSelection,
   findButton,
   LINE_105,
+  todayReport,
 } from '../../testing/panel-testing';
 import { ALERT_SOUND, ALERT_SOUND_STORAGE_KEY } from '../alerts/alert-sound';
 import { OpenAlertsFeed, OpenAlertsStatus } from '../alerts/open-alerts-feed';
+import { TodayTripsFeed, TodayTripsStatus } from '../../core/reports/today-trips-feed';
+import { TodayReportResponse } from '../../api/models/today-report-response';
+import { BusTripsTodayResponse } from '../../api/models/bus-trips-today-response';
 import { LiveBus } from './live-bus';
 import { MonitoringPage } from './monitoring-page';
 import { HubStatus, SnapshotStatus, TenantLiveService } from './tenant-live.service';
@@ -121,9 +125,29 @@ class FakeAlertsFeed {
   }
 }
 
+class FakeTodayTrips {
+  readonly report = signal<TodayReportResponse | null>(null);
+  readonly status = signal<TodayTripsStatus>('loading');
+  readonly watched: (string | null)[] = [];
+  readonly byBus = computed(
+    () =>
+      new Map<string, BusTripsTodayResponse>(
+        (this.report()?.byBus ?? []).map((item) => [item.busId, item]),
+      ),
+  );
+
+  watch(lineId: string | null): void {
+    this.watched.push(lineId);
+  }
+  stop(): void {
+    this.watched.push(null);
+  }
+}
+
 describe('MonitoringPage', () => {
   let live: FakeLive;
   let alertsFeed: FakeAlertsFeed;
+  let todayTrips: FakeTodayTrips;
   let sound: { play: ReturnType<typeof vi.fn> };
   let adapter: FakeMapAdapter;
   let http: HttpTestingController;
@@ -140,6 +164,7 @@ describe('MonitoringPage', () => {
   beforeEach(async () => {
     live = new FakeLive();
     alertsFeed = new FakeAlertsFeed();
+    todayTrips = new FakeTodayTrips();
     sound = { play: vi.fn().mockResolvedValue(true) };
     adapter = new FakeMapAdapter();
     TestBed.configureTestingModule({
@@ -160,6 +185,7 @@ describe('MonitoringPage', () => {
         providers: [
           { provide: TenantLiveService, useValue: live },
           { provide: OpenAlertsFeed, useValue: alertsFeed },
+          { provide: TodayTripsFeed, useValue: todayTrips },
         ],
       },
     });
@@ -223,6 +249,83 @@ describe('MonitoringPage', () => {
     expect(cards[3]).toMatch(/^Sin actualizar ?1$/);
     expect(text()).toContain('Ida · hacia Quillacollo');
     expect(text()).toContain('Se necesitan al menos 3 buses en ruta');
+  });
+
+  it('muestra las vueltas de hoy de la línea seguida, con las incompletas y las pendientes', async () => {
+    expect(todayTrips.watched).toEqual(['linea-105']);
+    const card = () =>
+      [
+        ...[
+          ...(fixture.nativeElement as HTMLElement).querySelectorAll(
+            '[aria-label="Indicadores"] > div',
+          ),
+        ][5].children,
+      ]
+        .map((part) => part.textContent?.replace(/\s+/g, ' ').trim())
+        .join(' ');
+    expect(card()).toBe('Vueltas hoy Cargando…');
+
+    todayTrips.report.set(todayReport());
+    todayTrips.status.set('ready');
+    await settle();
+    expect(card()).toBe('Vueltas hoy 57 completas 2 incompletas · 14 en curso o por medir');
+
+    todayTrips.report.set(todayReport({ incompleteTrips: 0, pendingTrips: 0 }));
+    await settle();
+    expect(card()).toBe('Vueltas hoy 57 completas');
+
+    const buttons = [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')];
+    buttons.find((button) => button.textContent?.trim() === 'Ida')!.click();
+    await settle();
+    expect(card()).toBe('Vueltas hoy 57 completas ambos sentidos');
+    buttons.find((button) => button.textContent?.trim() === 'Ida y vuelta')!.click();
+    await settle();
+
+    todayTrips.report.set(null);
+    todayTrips.status.set('error');
+    await settle();
+    expect(card()).toBe('Vueltas hoy No se pudieron cargar. Se reintentará en un minuto.');
+  });
+
+  it('el detalle del bus dice sus vueltas de hoy', async () => {
+    const trackRequest = (busId: string) =>
+      http
+        .expectOne((r) => r.url === `${API}/admin/shifts/turno-${busId}/track`)
+        .flush({
+          shiftId: `turno-${busId}`,
+          tripId: null,
+          from: '',
+          to: '',
+          pointCount: 0,
+          geometry: null,
+        });
+    const details = () => {
+      const term = [
+        ...(fixture.nativeElement as HTMLElement).querySelectorAll('app-bus-details dt'),
+      ].find((dt) => dt.textContent?.trim() === 'Vueltas hoy');
+      return term?.nextElementSibling?.textContent?.trim();
+    };
+
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('#bus-12')!.click();
+    await settle();
+    trackRequest('12');
+    await settle();
+    expect(details()).toBe('Cargando…');
+
+    todayTrips.report.set(
+      todayReport({
+        byBus: [{ busId: '12', completedTrips: 4, incompleteTrips: 1, pendingTrips: 1 }],
+      }),
+    );
+    todayTrips.status.set('ready');
+    await settle();
+    expect(details()).toBe('4 completas · 1 incompleta · 1 en curso o por medir');
+
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('#bus-33')!.click();
+    await settle();
+    trackRequest('33');
+    await settle();
+    expect(details()).toBe('0 completas');
   });
 
   it('filtra por sentido y por estado', async () => {
@@ -467,7 +570,7 @@ describe('MonitoringPage', () => {
       expect(alertsFeed.refreshed).toBe(1);
       expect(alertsFeed.alerts()[0].acknowledgedByName).toBe('Ana Rojas');
       const indicator = (fixture.nativeElement as HTMLElement).querySelector(
-        '[aria-label="Indicadores"] > div:last-child',
+        '[aria-label="Indicadores"] > div:nth-child(5)',
       );
       expect(indicator?.textContent?.replace(/\s+/g, ' ').trim()).toMatch(/^Alertas activas ?1$/);
     });
@@ -721,6 +824,7 @@ describe('MonitoringPage sin líneas', () => {
         providers: [
           { provide: TenantLiveService, useValue: new FakeLive() },
           { provide: OpenAlertsFeed, useValue: new FakeAlertsFeed() },
+          { provide: TodayTripsFeed, useValue: new FakeTodayTrips() },
         ],
       },
     });
