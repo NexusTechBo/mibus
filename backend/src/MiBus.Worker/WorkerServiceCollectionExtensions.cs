@@ -1,7 +1,9 @@
+using MiBus.Application.Alerts;
 using MiBus.Application.Platform.Maintenance;
 using MiBus.Application.Shifts;
 using MiBus.Application.Tenancy;
 using MiBus.Application.Tracking.Live;
+using MiBus.Infrastructure.Alerts;
 using MiBus.Infrastructure.Persistence;
 using MiBus.Infrastructure.Tracking.History;
 using MiBus.Infrastructure.Tracking.Live;
@@ -24,6 +26,7 @@ public static class WorkerServiceCollectionExtensions
         services.AddPositionHistoryQueries();
         services.AddPositionPartitionMaintenance();
         services.AddPlatformMaintenance();
+        services.AddAlertStore();
 
         services.AddLiveState();
         AddOptions<LiveBusOptions>(services, LiveBusOptions.Section, options => options.IsValid);
@@ -31,15 +34,18 @@ public static class WorkerServiceCollectionExtensions
         AddOptions<TripDistanceOptions>(services, TripDistanceOptions.Section, options => options.IsValid);
         AddOptions<PartitionJobOptions>(services, PartitionJobOptions.Section, options => options.IsValid);
         AddOptions<RefreshTokenJobOptions>(services, RefreshTokenJobOptions.Section, options => options.IsValid);
+        AddOptions<AlertDetectionOptions>(services, AlertDetectionOptions.Section, options => options.IsValid);
 
         services.AddSingleton<IShiftClosurePublisher, RelayShiftClosurePublisher>();
         services.AddScoped<ShiftAutoCloser>();
         services.AddScoped<TripDistanceService>();
+        services.AddScoped<AlertDetector>();
         services.AddSingleton<TenantJobRunner>();
         services.AddSingleton<PositionsPartitionJob>();
         services.AddSingleton<RefreshTokenPurgeJob>();
         services.AddSingleton<ShiftAutoCloseJob>();
         services.AddSingleton<TripDistanceJob>();
+        services.AddSingleton<AlertDetectionJob>();
 
         if (withSchedules)
         {
@@ -47,6 +53,7 @@ public static class WorkerServiceCollectionExtensions
             services.AddHostedService(provider => provider.GetRequiredService<RefreshTokenPurgeJob>());
             services.AddHostedService(provider => provider.GetRequiredService<ShiftAutoCloseJob>());
             services.AddHostedService(provider => provider.GetRequiredService<TripDistanceJob>());
+            services.AddHostedService(provider => provider.GetRequiredService<AlertDetectionJob>());
         }
 
         return services;

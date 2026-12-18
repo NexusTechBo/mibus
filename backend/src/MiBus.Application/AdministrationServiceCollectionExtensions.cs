@@ -1,4 +1,5 @@
 using FluentValidation;
+using MiBus.Application.Alerts;
 using MiBus.Application.Fares;
 using MiBus.Application.Fleet;
 using MiBus.Application.Identity.Users;
@@ -33,6 +34,9 @@ public static class AdministrationServiceCollectionExtensions
         services.TryAddSingleton<IValidator<ShiftTrackQuery>, ShiftTrackQueryValidator>();
         services.AddScoped<ShiftTrackService>();
         services.AddScoped<DriverShiftService>();
+        services.TryAddSingleton<IValidator<AlertListQuery>, AlertListQueryValidator>();
+        services.AddScoped<AlertService>();
+        services.AddScoped<AlertSettingsService>();
         return services;
     }
 }

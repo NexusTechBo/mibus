@@ -5478,6 +5478,498 @@
         }
       }
     },
+    "/admin/alerts": {
+      "get": {
+        "tags": [
+          "Alerts"
+        ],
+        "summary": "Lista las alertas de la central",
+        "description": "TenantAdmin y TenantOperator. Paginado (page, pageSize hasta 100), de la más reciente a la más antigua (openedAt). Filtros: status (Open o Closed), type, lineId, busId, acknowledged, from/to (openedAt; from incluido y to excluido, con zona horaria obligatoria: sin offset → 400) y q (interno, placa o chofer). ETag débil con Cache-Control private, no-cache: el panel lo consulta cada 15 s con If-None-Match y recibe 304 si nada cambió.",
+        "operationId": "ListAlerts",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/AlertStatus"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/AlertType"
+            }
+          },
+          {
+            "name": "lineId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "busId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "acknowledged",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResultOfAlertResponse"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not Modified"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/alerts/summary": {
+      "get": {
+        "tags": [
+          "Alerts"
+        ],
+        "summary": "Cuenta las alertas abiertas",
+        "description": "TenantAdmin y TenantOperator. Alertas abiertas de la central o de lineId: total, sin atender y por tipo. ETag débil con Cache-Control private, no-cache (304 si nada cambió).",
+        "operationId": "GetAlertSummary",
+        "parameters": [
+          {
+            "name": "lineId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertSummaryResponse"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not Modified"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/alerts/{id}": {
+      "get": {
+        "tags": [
+          "Alerts"
+        ],
+        "summary": "Devuelve una alerta",
+        "description": "TenantAdmin y TenantOperator. 404 si no existe o es de otra central.",
+        "operationId": "GetAlert",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/admin/alerts/{id}/acknowledge": {
+      "post": {
+        "tags": [
+          "Alerts"
+        ],
+        "summary": "Marca una alerta como atendida",
+        "description": "TenantAdmin y TenantOperator. Guarda quién, cuándo y la nota opcional (hasta 500 caracteres); no cierra la alerta: se cierra sola cuando la condición desaparece o termina el turno. También se puede atender una alerta ya cerrada. Una sola vez: si ya estaba atendida responde 409 conflict («Ya la atendió …») sin cambiar nada. Se audita como alert.acknowledged.",
+        "operationId": "AcknowledgeAlert",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcknowledgeAlertRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/alert-settings": {
+      "get": {
+        "tags": [
+          "Alerts"
+        ],
+        "summary": "Devuelve los umbrales de alertas de la central",
+        "description": "TenantAdmin y TenantOperator. Si la central no los configuró, los valores por defecto (fuera de ruta: 300 m durante 3 min; detenido: 10 min a más de 300 m de los extremos; sin señal: 2 min) con version 0.",
+        "operationId": "GetAlertSettings",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertSettingsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Alerts"
+        ],
+        "summary": "Cambia los umbrales de alertas de la central",
+        "description": "Solo TenantAdmin. Rangos: offRouteM 100–2000, offRouteMinutes 1–30, stoppedMinutes 3–60, terminalRadiusM 100–1000, noSignalMinutes 1–30. Exige la version que devolvió el GET (0 la primera vez); si otro usuario los cambió antes, 409 concurrency-conflict sin cambiar nada. Aplica desde la siguiente pasada del Worker. Se audita como alert_settings.updated.",
+        "operationId": "UpdateAlertSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAlertSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertSettingsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/platform/tenants": {
       "get": {
         "tags": [
@@ -6424,6 +6916,16 @@
   },
   "components": {
     "schemas": {
+      "AcknowledgeAlertRequest": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "description": "Nota opcional de quien atiende (hasta 500 caracteres). Se guarda sin espacios al inicio ni al final.",
+            "nullable": true
+          }
+        }
+      },
       "AdminLiveBusResponse": {
         "required": [
           "busId",
@@ -6546,6 +7048,260 @@
           },
           "driver": {
             "$ref": "#/components/schemas/ShiftDriverResponse"
+          }
+        }
+      },
+      "AlertCloseReason": {
+        "enum": [
+          "Resolved",
+          "ShiftEnded",
+          null
+        ]
+      },
+      "AlertResponse": {
+        "required": [
+          "id",
+          "type",
+          "status",
+          "lineId",
+          "lineCode",
+          "busId",
+          "internalNumber",
+          "plate",
+          "shiftId",
+          "tripId",
+          "direction",
+          "driver",
+          "startedAt",
+          "openedAt",
+          "closedAt",
+          "closeReason",
+          "peakOffRouteM",
+          "landmarkName",
+          "lat",
+          "lng",
+          "acknowledgedAt",
+          "acknowledgedByName",
+          "note"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "$ref": "#/components/schemas/AlertType"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AlertStatus"
+          },
+          "lineId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lineCode": {
+            "type": "string"
+          },
+          "busId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "internalNumber": {
+            "type": "string"
+          },
+          "plate": {
+            "type": "string"
+          },
+          "shiftId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tripId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "direction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Direction"
+              },
+              {
+                "enum": [
+                  null
+                ]
+              }
+            ]
+          },
+          "driver": {
+            "$ref": "#/components/schemas/ShiftDriverResponse"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "openedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "closedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "closeReason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AlertCloseReason"
+              },
+              {
+                "enum": [
+                  null
+                ]
+              }
+            ]
+          },
+          "peakOffRouteM": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "landmarkName": {
+            "type": "string",
+            "nullable": true
+          },
+          "lat": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "lng": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "acknowledgedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "acknowledgedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "description": "Alerta de operación de un bus. status es Open mientras la condición siga; closeReason dice si se resolvió (Resolved) o si terminó el turno (ShiftEnded). startedAt es cuándo empezó la condición y openedAt cuándo el Worker la confirmó. Atender (acknowledgedAt) no la cierra. lat y lng son la posición del bus al abrirla; landmarkName, el punto de referencia más cercano por avance sobre la ruta. peakOffRouteM es la mayor distancia a la ruta (solo OffRoute)."
+      },
+      "AlertSettingsResponse": {
+        "required": [
+          "offRouteEnabled",
+          "offRouteM",
+          "offRouteMinutes",
+          "stoppedEnabled",
+          "stoppedMinutes",
+          "terminalRadiusM",
+          "noSignalEnabled",
+          "noSignalMinutes",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "offRouteEnabled": {
+            "type": "boolean"
+          },
+          "offRouteM": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "offRouteMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "stoppedEnabled": {
+            "type": "boolean"
+          },
+          "stoppedMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "terminalRadiusM": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "noSignalEnabled": {
+            "type": "boolean"
+          },
+          "noSignalMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "version": {
+            "type": "integer",
+            "description": "Versión del registro (xmin de Postgres). Se envía tal cual al actualizar; si otro usuario lo modificó antes, la actualización responde 409 concurrency-conflict. Es 0 mientras la central use los valores por defecto.",
+            "format": "uint32"
+          }
+        },
+        "description": "Umbrales de alertas de la central. Sin configuración propia devuelve los valores por defecto con version 0. Los cambios aplican desde la siguiente pasada del Worker (cada 30 s)."
+      },
+      "AlertStatus": {
+        "enum": [
+          "Open",
+          "Closed"
+        ]
+      },
+      "AlertSummaryResponse": {
+        "required": [
+          "open",
+          "openUnacknowledged",
+          "byType"
+        ],
+        "type": "object",
+        "properties": {
+          "open": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "openUnacknowledged": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "byType": {
+            "$ref": "#/components/schemas/AlertTypeCounts"
+          }
+        },
+        "description": "Alertas abiertas de la central (o de la línea pedida): total, sin atender y por tipo."
+      },
+      "AlertType": {
+        "enum": [
+          "OffRoute",
+          "Stopped",
+          "NoSignal"
+        ]
+      },
+      "AlertTypeCounts": {
+        "required": [
+          "offRoute",
+          "stopped",
+          "noSignal"
+        ],
+        "type": "object",
+        "properties": {
+          "offRoute": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "stopped": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "noSignal": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -8641,6 +9397,35 @@
           }
         }
       },
+      "PagedResultOfAlertResponse": {
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AlertResponse"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "PagedResultOfBusResponse": {
         "required": [
           "items",
@@ -10580,6 +11365,61 @@
           "Suspended"
         ]
       },
+      "UpdateAlertSettingsRequest": {
+        "required": [
+          "offRouteEnabled",
+          "offRouteM",
+          "offRouteMinutes",
+          "stoppedEnabled",
+          "stoppedMinutes",
+          "terminalRadiusM",
+          "noSignalEnabled",
+          "noSignalMinutes",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "offRouteEnabled": {
+            "type": "boolean"
+          },
+          "offRouteM": {
+            "type": "integer",
+            "description": "Distancia a la ruta para considerar al bus fuera de ruta, 100 a 2000 m.",
+            "format": "int32"
+          },
+          "offRouteMinutes": {
+            "type": "integer",
+            "description": "Minutos seguidos fuera de ruta para abrir la alerta, 1 a 30.",
+            "format": "int32"
+          },
+          "stoppedEnabled": {
+            "type": "boolean"
+          },
+          "stoppedMinutes": {
+            "type": "integer",
+            "description": "Minutos detenido en mitad del recorrido para abrir la alerta, 3 a 60.",
+            "format": "int32"
+          },
+          "terminalRadiusM": {
+            "type": "integer",
+            "description": "Radio en metros desde cada extremo de la ruta donde no se avisa que el bus está detenido, 100 a 1000.",
+            "format": "int32"
+          },
+          "noSignalEnabled": {
+            "type": "boolean"
+          },
+          "noSignalMinutes": {
+            "type": "integer",
+            "description": "Minutos sin recibir posiciones de un turno activo para abrir la alerta, 1 a 30.",
+            "format": "int32"
+          },
+          "version": {
+            "type": "integer",
+            "description": "La version que devolvió el GET (0 si la central aún usa los valores por defecto).",
+            "format": "uint32"
+          }
+        }
+      },
       "UpdateBusRequest": {
         "required": [
           "lineId",
@@ -10975,6 +11815,9 @@
     }
   },
   "tags": [
+    {
+      "name": "Alerts"
+    },
     {
       "name": "Auth"
     },

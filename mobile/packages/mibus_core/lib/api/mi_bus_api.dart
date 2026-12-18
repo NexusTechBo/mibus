@@ -5,6 +5,7 @@ import 'package:dio/dio.dart' as transport;
 import 'exports.dart'
     as clients
     show
+        AlertsClient,
         AuthClient,
         BusesClient,
         DriverAuthClient,
@@ -36,6 +37,7 @@ final class MiBusApi {
   MiBusApi(this._client);
   final transport.Dio _client;
 
+  late final clients.AlertsClient alerts = clients.AlertsClient(_client);
   late final clients.AuthClient auth = clients.AuthClient(_client);
   late final clients.BusesClient buses = clients.BusesClient(_client);
   late final clients.DriverAuthClient driverAuth = clients.DriverAuthClient(

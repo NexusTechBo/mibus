@@ -41,7 +41,16 @@ if (tokens.Count > 0)
         CultureInfo.InvariantCulture,
         $"Abriendo {tokens.Count} turnos contra {options.Api} (cada {options.Interval.TotalSeconds:0.#} s durante {options.Duration.TotalMinutes:0.#} min)..."));
     buses = [.. tokens.Select((token, index) => new SimulatedBus(
-        token, options, http, routes, stats, seed: index + 1, goesOffline: options.OfflineEvery > 0 && index % options.OfflineEvery == 0))];
+        token,
+        options,
+        http,
+        routes,
+        stats,
+        seed: index + 1,
+        new BusIncidents(
+            GoesOffline: Picks(options.OfflineEvery, index, 0),
+            Detours: Picks(options.DetourEvery, index, 1),
+            Stops: Picks(options.StopEvery, index, 2))))];
     using var gate = new SemaphoreSlim(options.StartConcurrency);
     var starts = buses.Select(async bus =>
     {
@@ -92,3 +101,5 @@ if (options.Listen is not null)
 }
 
 return 0;
+
+static bool Picks(int every, int index, int shift) => every > 0 && index % every == shift % every;

@@ -29,9 +29,15 @@ internal sealed class RouteWalker
 
     public double LengthM => _cumulative[^1];
 
-    public (double Lat, double Lng, double Heading) At(double distanceM, Random random, double noiseM)
+    public bool IsMidRoute(double distanceM, double marginM)
     {
-        var d = ((distanceM % LengthM) + LengthM) % LengthM;
+        var d = Wrap(distanceM);
+        return d >= marginM && d <= LengthM - marginM;
+    }
+
+    public (double Lat, double Lng, double Heading) At(double distanceM, Random random, double noiseM, double offsetM = 0)
+    {
+        var d = Wrap(distanceM);
         var segment = Array.BinarySearch(_cumulative, d);
         segment = segment >= 0 ? Math.Min(segment, _cumulative.Length - 2) : Math.Max(0, ~segment - 1);
         var length = _cumulative[segment + 1] - _cumulative[segment];
@@ -45,8 +51,17 @@ internal sealed class RouteWalker
         var dy = _lat[segment + 1] - _lat[segment];
         var dx = (_lng[segment + 1] - _lng[segment]) * Math.Cos(lat * Math.PI / 180);
         var heading = ((Math.Atan2(dx, dy) * 180 / Math.PI) + 360) % 360;
+        if (offsetM != 0)
+        {
+            var radians = heading * Math.PI / 180;
+            lat += -offsetM * Math.Sin(radians) / MetersPerDegree;
+            lng += offsetM * Math.Cos(radians) / (MetersPerDegree * Math.Cos(lat * Math.PI / 180));
+        }
+
         return (lat, lng, heading);
     }
+
+    private double Wrap(double distanceM) => ((distanceM % LengthM) + LengthM) % LengthM;
 
     private double Distance(int from, int to)
     {

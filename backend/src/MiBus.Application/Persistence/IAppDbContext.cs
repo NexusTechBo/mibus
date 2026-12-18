@@ -1,3 +1,4 @@
+using MiBus.Domain.Alerts;
 using MiBus.Domain.Auditing;
 using MiBus.Domain.Fares;
 using MiBus.Domain.Fleet;
@@ -36,6 +37,10 @@ public interface IAppDbContext : IVersionedDbContext
     DbSet<Trip> Trips { get; }
 
     DbSet<OccupancyReport> OccupancyReports { get; }
+
+    DbSet<Alert> Alerts { get; }
+
+    DbSet<AlertSettings> AlertSettings { get; }
 
     DbSet<AuditLog> AuditLogs { get; }
 

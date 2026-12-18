@@ -43,6 +43,7 @@ public sealed class DatabaseCatalogTests(PostgresFixture database)
             {
                 "tenants", "lines", "users", "owners", "buses", "drivers", "audit_logs", "routes", "route_landmarks",
                 "zones", "fare_tables", "fare_categories", "fare_rules", "shifts", "trips", "occupancy_reports", "positions",
+                "alerts", "alert_settings",
             },
             tables.ToHashSet());
     }
@@ -246,11 +247,11 @@ public sealed class DatabaseCatalogTests(PostgresFixture database)
               AND c.relname IN ('tenants', 'lines', 'users', 'owners', 'buses', 'drivers', 'audit_logs',
                                 'refresh_tokens', 'user_recovery_codes', 'routes', 'route_landmarks',
                                 'zones', 'fare_tables', 'fare_categories', 'fare_rules',
-                                'shifts', 'trips', 'occupancy_reports', 'positions')
+                                'shifts', 'trips', 'occupancy_reports', 'positions', 'alerts', 'alert_settings')
               AND pg_get_userbyid(c.relowner) = 'mibus_migrator'
             """);
 
-        Assert.Equal(19L, await command.ExecuteScalarAsync(_ct));
+        Assert.Equal(21L, await command.ExecuteScalarAsync(_ct));
     }
 
     [Fact]

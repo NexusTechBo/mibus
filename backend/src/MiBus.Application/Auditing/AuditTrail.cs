@@ -27,6 +27,8 @@ public static class AuditEntities
     public const string Zone = "zone";
     public const string FareTable = "fare_table";
     public const string Shift = "shift";
+    public const string Alert = "alert";
+    public const string AlertSettings = "alert_settings";
 }
 
 public static class AuditActions
@@ -68,4 +70,7 @@ public static class AuditActions
     public const string ShiftForceClosed = "shift.force_closed";
     public const string ShiftTakenOver = "shift.taken_over";
     public const string ShiftAutoClosed = "shift.auto_closed";
+
+    public const string AlertAcknowledged = "alert.acknowledged";
+    public const string AlertSettingsUpdated = "alert_settings.updated";
 }

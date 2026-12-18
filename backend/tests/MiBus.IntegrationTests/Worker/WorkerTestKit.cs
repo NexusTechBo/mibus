@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using MiBus.Application.Alerts;
 using MiBus.Application.Shifts;
 using MiBus.Application.Tenancy;
 using MiBus.IntegrationTests.Database;
@@ -58,6 +59,9 @@ internal static class WorkerTestKit
 
     public static Task<TripDistanceSummary> MeasureTripsAsync(this IServiceProvider worker, Guid tenantId, CancellationToken cancellationToken) =>
         worker.InTenantAsync(tenantId, services => services.GetRequiredService<TripDistanceService>().RunAsync(cancellationToken));
+
+    public static Task<AlertDetectionSummary> DetectAlertsAsync(this IServiceProvider worker, Guid tenantId, CancellationToken cancellationToken) =>
+        worker.InTenantAsync(tenantId, services => services.GetRequiredService<AlertDetector>().RunAsync(cancellationToken));
 
     public static async Task<long> CountPositionsAsync(this PostgresFixture database, string where, Guid id, CancellationToken cancellationToken) =>
         await database.AdminScalarAsync<long>($"SELECT count(*) FROM positions WHERE {where}", id, cancellationToken);

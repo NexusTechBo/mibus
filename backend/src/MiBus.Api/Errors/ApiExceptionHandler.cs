@@ -82,6 +82,14 @@ internal sealed partial class ApiExceptionHandler(
                 ApiProblems.Conflict,
                 "No se puede completar la operación",
                 "Otra persona modificó este registro al mismo tiempo. Vuelva a cargarlo e intente de nuevo."),
+        DbUpdateException
+        {
+            InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: DatabaseConstraints.AlertSettingsPerTenant }
+        } => Problem(
+            StatusCodes.Status409Conflict,
+            ApiProblems.ConcurrencyConflict,
+            "Registro modificado por otro usuario",
+            new ConcurrencyConflictException().Message),
         DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } unique } =>
             Duplicate(unique.ConstraintName),
         DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation } } => Problem(

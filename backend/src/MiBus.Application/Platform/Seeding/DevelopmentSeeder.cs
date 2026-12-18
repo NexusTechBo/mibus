@@ -1,4 +1,5 @@
 using System.Text;
+using MiBus.Application.Alerts;
 using MiBus.Application.Auditing;
 using MiBus.Application.Fares;
 using MiBus.Application.Identity;
@@ -7,6 +8,7 @@ using MiBus.Application.Platform.Bootstrap;
 using MiBus.Application.Routes;
 using MiBus.Application.Tenancy;
 using MiBus.Application.Zones;
+using MiBus.Domain.Alerts;
 using MiBus.Domain.Fares;
 using MiBus.Domain.Fleet;
 using MiBus.Domain.Identity;
@@ -28,6 +30,7 @@ public sealed record DevelopmentSeedResult(
     bool RoutesCreated,
     bool ZonesCreated,
     bool FaresCreated,
+    bool AlertSettingsCreated,
     IReadOnlyList<FareWarning> FareWarnings,
     IReadOnlyList<SeedUserCredentials> Users,
     IReadOnlyList<SeedDriverCredentials> Drivers);
@@ -88,6 +91,7 @@ public sealed class DevelopmentSeeder(
         var routesCreated = await SeedRoutesAsync(cancellationToken);
         var zonesCreated = await SeedZonesAsync(cancellationToken);
         var (faresCreated, fareWarnings) = await SeedFaresAsync(cancellationToken);
+        var alertSettingsCreated = await SeedAlertSettingsAsync(cancellationToken);
         var secret = totp.ToBase32(TotpSecret);
         return new DevelopmentSeedResult(
             tenantCreated,
@@ -96,6 +100,7 @@ public sealed class DevelopmentSeeder(
             routesCreated,
             zonesCreated,
             faresCreated,
+            alertSettingsCreated,
             fareWarnings,
             [
                 new(PlatformAdminEmail, Password, UserRole.PlatformAdmin, secret),
@@ -266,6 +271,24 @@ public sealed class DevelopmentSeeder(
         await transaction.CommitAsync(cancellationToken);
 
         return (true, await FareQueries.WarningsAsync(central, LineId, zones, cancellationToken));
+    }
+
+    private async Task<bool> SeedAlertSettingsAsync(CancellationToken cancellationToken)
+    {
+        if (await central.AlertSettings.AnyAsync(cancellationToken))
+        {
+            return false;
+        }
+
+        var settings = AlertSettings.Create(AlertThresholds.Default);
+        central.AlertSettings.Add(settings);
+        central.AuditLogs.Add(AuditTrail.BySystem(
+            AuditActions.AlertSettingsUpdated,
+            AuditEntities.AlertSettings,
+            settings.Id,
+            AlertSettingsService.Snapshot(settings.Thresholds)));
+        await central.SaveChangesAsync(cancellationToken);
+        return true;
     }
 
     private void AddBus(Guid id, Guid ownerId, string plate, string internalNumber)

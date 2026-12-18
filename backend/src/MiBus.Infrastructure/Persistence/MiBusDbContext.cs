@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using MiBus.Application.Persistence;
 using MiBus.Application.Tenancy;
+using MiBus.Domain.Alerts;
 using MiBus.Domain.Auditing;
 using MiBus.Domain.Common;
 using MiBus.Domain.Fares;
@@ -51,6 +52,10 @@ public sealed class MiBusDbContext(DbContextOptions<MiBusDbContext> options, ITe
 
     public DbSet<OccupancyReport> OccupancyReports => Set<OccupancyReport>();
 
+    public DbSet<Alert> Alerts => Set<Alert>();
+
+    public DbSet<AlertSettings> AlertSettings => Set<AlertSettings>();
+
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
     public Guid? CurrentTenantId => tenantContext.IsResolved ? tenantContext.TenantId : null;
@@ -79,6 +84,8 @@ public sealed class MiBusDbContext(DbContextOptions<MiBusDbContext> options, ITe
         modelBuilder.ApplyConfiguration(new ShiftConfiguration());
         modelBuilder.ApplyConfiguration(new TripConfiguration());
         modelBuilder.ApplyConfiguration(new OccupancyReportConfiguration());
+        modelBuilder.ApplyConfiguration(new AlertConfiguration());
+        modelBuilder.ApplyConfiguration(new AlertSettingsConfiguration());
 
         foreach (var entityType in modelBuilder.Model.GetEntityTypes().ToList())
         {

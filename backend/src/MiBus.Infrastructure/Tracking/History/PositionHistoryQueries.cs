@@ -1,5 +1,5 @@
-using System.Data;
 using MiBus.Application.Tracking.History;
+using MiBus.Domain.Alerts;
 using MiBus.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using NetTopologySuite.Geometries;
@@ -50,6 +50,39 @@ internal sealed class PositionHistoryQueries(MiBusDbContext db) : IPositionHisto
         FROM track t
         """;
 
+    public const string TripConditionsSql = """
+        WITH recent AS MATERIALIZED (
+            SELECT p.trip_id, p.recorded_at, p.progress_m, p.off_route_m
+            FROM positions p
+            WHERE p.tenant_id = app_tenant_id() AND p.trip_id = ANY (@trip_ids) AND p.recorded_at BETWEEN @since AND @until
+        ),
+        latest AS (
+            SELECT DISTINCT ON (r.trip_id) r.trip_id, r.recorded_at, r.progress_m, r.off_route_m
+            FROM recent r
+            ORDER BY r.trip_id, r.recorded_at DESC
+        ),
+        marks AS (
+            SELECT r.trip_id,
+                   max(r.recorded_at) FILTER (WHERE r.off_route_m IS NULL OR r.off_route_m <= @off_route_m) AS last_not_outside_at,
+                   max(r.recorded_at) FILTER (WHERE r.off_route_m IS NULL OR r.off_route_m > @off_route_m) AS last_not_inside_at,
+                   max(r.recorded_at) FILTER (WHERE r.off_route_m IS NULL OR r.off_route_m > @off_route_m
+                                                OR r.progress_m IS NULL OR l.progress_m IS NULL
+                                                OR abs(r.progress_m - l.progress_m) > @stopped_tolerance_m) AS last_moving_at
+            FROM recent r
+            JOIN latest l ON l.trip_id = r.trip_id
+            GROUP BY r.trip_id
+        )
+        SELECT l.trip_id, l.recorded_at, l.progress_m, l.off_route_m,
+               min(r.recorded_at) FILTER (WHERE r.recorded_at > COALESCE(m.last_not_outside_at, '-infinity')),
+               max(r.off_route_m) FILTER (WHERE r.recorded_at > COALESCE(m.last_not_outside_at, '-infinity')),
+               min(r.recorded_at) FILTER (WHERE r.recorded_at > COALESCE(m.last_not_inside_at, '-infinity')),
+               min(r.recorded_at) FILTER (WHERE r.recorded_at > COALESCE(m.last_moving_at, '-infinity'))
+        FROM latest l
+        JOIN marks m ON m.trip_id = l.trip_id
+        JOIN recent r ON r.trip_id = l.trip_id
+        GROUP BY l.trip_id, l.recorded_at, l.progress_m, l.off_route_m, m.last_not_outside_at, m.last_not_inside_at, m.last_moving_at
+        """;
+
     public async Task<IReadOnlyDictionary<Guid, ShiftActivity>> LastActivityAsync(
         IReadOnlyCollection<Guid> shiftIds,
         DateTimeOffset recordedSince,
@@ -61,7 +94,7 @@ internal sealed class PositionHistoryQueries(MiBusDbContext db) : IPositionHisto
             return new Dictionary<Guid, ShiftActivity>();
         }
 
-        return await WithConnectionAsync(async connection =>
+        return await db.WithConnectionAsync(async connection =>
         {
             await using var command = new NpgsqlCommand(LastActivitySql, connection);
             command.Parameters.Add(new NpgsqlParameter("shift_ids", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = shiftIds.ToArray() });
@@ -86,7 +119,7 @@ internal sealed class PositionHistoryQueries(MiBusDbContext db) : IPositionHisto
         double simplifyToleranceM,
         CancellationToken cancellationToken)
     {
-        return await WithConnectionAsync(async connection =>
+        return await db.WithConnectionAsync(async connection =>
         {
             await using var command = new NpgsqlCommand(TripLengthSql, connection);
             command.Parameters.AddWithValue("trip_id", tripId);
@@ -101,7 +134,7 @@ internal sealed class PositionHistoryQueries(MiBusDbContext db) : IPositionHisto
     public async Task<RecordedTrack> ReadTrackAsync(TrackSelection selection, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(selection);
-        return await WithConnectionAsync(async connection =>
+        return await db.WithConnectionAsync(async connection =>
         {
             await using var command = new NpgsqlCommand(selection.TripId is null ? ShiftTrackSql : TripTrackSql, connection);
             command.Parameters.AddWithValue("shift_id", selection.ShiftId);
@@ -127,25 +160,41 @@ internal sealed class PositionHistoryQueries(MiBusDbContext db) : IPositionHisto
         }, cancellationToken);
     }
 
-    private async Task<T> WithConnectionAsync<T>(Func<NpgsqlConnection, Task<T>> query, CancellationToken cancellationToken)
+    public async Task<IReadOnlyDictionary<Guid, TripConditions>> RecentTripConditionsAsync(
+        TripConditionQuery query,
+        CancellationToken cancellationToken)
     {
-        var connection = (NpgsqlConnection)db.Database.GetDbConnection();
-        var opened = connection.State != ConnectionState.Open;
-        if (opened)
+        ArgumentNullException.ThrowIfNull(query);
+        if (query.TripIds.Count == 0)
         {
-            await db.Database.OpenConnectionAsync(cancellationToken);
+            return new Dictionary<Guid, TripConditions>();
         }
 
-        try
+        return await db.WithConnectionAsync(async connection =>
         {
-            return await query(connection);
-        }
-        finally
-        {
-            if (opened)
+            await using var command = new NpgsqlCommand(TripConditionsSql, connection);
+            command.Parameters.Add(new NpgsqlParameter("trip_ids", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = query.TripIds.ToArray() });
+            command.Parameters.AddWithValue("since", query.Since.ToUniversalTime());
+            command.Parameters.AddWithValue("until", query.Until.ToUniversalTime());
+            command.Parameters.AddWithValue("off_route_m", query.OffRouteM);
+            command.Parameters.AddWithValue("stopped_tolerance_m", query.StoppedToleranceM);
+            var conditions = new Dictionary<Guid, TripConditions>();
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
             {
-                await db.Database.CloseConnectionAsync();
+                var tripId = reader.GetGuid(0);
+                conditions[tripId] = new TripConditions(
+                    tripId,
+                    reader.GetFieldValue<DateTimeOffset>(1),
+                    await reader.IsDBNullAsync(2, cancellationToken) ? null : reader.GetInt32(2),
+                    await reader.IsDBNullAsync(3, cancellationToken) ? null : reader.GetInt32(3),
+                    await reader.IsDBNullAsync(4, cancellationToken) ? null : reader.GetFieldValue<DateTimeOffset>(4),
+                    await reader.IsDBNullAsync(5, cancellationToken) ? null : reader.GetInt32(5),
+                    await reader.IsDBNullAsync(6, cancellationToken) ? null : reader.GetFieldValue<DateTimeOffset>(6),
+                    await reader.IsDBNullAsync(7, cancellationToken) ? null : reader.GetFieldValue<DateTimeOffset>(7));
             }
-        }
+
+            return conditions;
+        }, cancellationToken);
     }
 }

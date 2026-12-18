@@ -1,6 +1,6 @@
 using System.ComponentModel;
-using System.Text.RegularExpressions;
 using FluentValidation;
+using MiBus.Application.Common;
 using MiBus.Application.Geography;
 using MiBus.Application.Persistence;
 using MiBus.Application.Tracking.History;
@@ -29,21 +29,18 @@ public sealed record ShiftTrackResponse(
     int PointCount,
     LineStringGeometry? Geometry);
 
-public sealed partial class ShiftTrackQueryValidator : AbstractValidator<ShiftTrackQuery>
+public sealed class ShiftTrackQueryValidator : AbstractValidator<ShiftTrackQuery>
 {
     public ShiftTrackQueryValidator()
     {
         RuleFor(q => q.SinceText)
-            .Must(text => text is null || OffsetDateTime().IsMatch(text.Trim()))
+            .Must(OffsetDateText.IsMissingOrHasOffset)
             .OverridePropertyName("since")
             .WithMessage("La fecha since debe incluir la zona horaria (por ejemplo 2026-12-15T08:00:00-04:00 o 2026-12-15T12:00:00Z).");
         RuleFor(q => q.SimplifyM)
             .InclusiveBetween(0, ShiftTrackService.MaxSimplifyM)
             .WithMessage($"La tolerancia de simplificación (simplifyM) debe estar entre 0 y {ShiftTrackService.MaxSimplifyM:0} metros.");
     }
-
-    [GeneratedRegex(@"^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}(:?\d{2})?)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex OffsetDateTime();
 }
 
 public sealed class ShiftTrackService(
