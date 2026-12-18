@@ -6,7 +6,7 @@
 - UI: Tailwind v4 con los tokens de `docs/diseno/tokens.md` + `@angular/cdk` (overlay, layout, dialog) + `@angular/aria` (menú, pestañas, listbox, combobox). Sin Angular Material ni PrimeNG (decisión D1 del Hito 7a).
 - Formularios: Signal Forms (`@angular/forms/signals`).
 - Mapas: MapLibre GL JS directo, sin wrapper (`maplibre-gl` 6, componente propio `MapView`; ver Monitoreo, Hito 7b). Dibujo de rutas y zonas: Terra Draw.
-- Tiempo real: `@microsoft/signalr`, grupo `tenant:{tenantId}`.
+- Tiempo real: `@microsoft/signalr`, grupo `tenant:{tenantId}:line:{lineId}` con `JoinTenantLine` (desde el Hito 7b). Las alertas no llegan por el hub: se consultan con `GET /admin/alerts` cada 15 s con ETag (Hito 8).
 - Cliente de la API generado desde OpenAPI en `src/app/api/` (no editar a mano).
 - Formatos con `Intl` en `es-BO` y zona `America/La_Paz` ("Bs 3,00", "28/11/2026 10:42"): `formatBs` y `formatLaPaz` en `shared/format` (pipes `bs` y `laPaz`); `LOCALE_ID` es `es-BO` con sus datos registrados.
 - Servidor: archivos estáticos con *fallback* a `index.html`.
