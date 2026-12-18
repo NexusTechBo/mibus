@@ -1,6 +1,12 @@
+import 'package:flutter_foreground_task/flutter_foreground_task.dart';
+
 import 'protocol.dart';
 
 const String trackingNotificationTitle = 'MiBus está compartiendo tu ubicación';
+
+const NotificationIcon trackingNotificationIcon = NotificationIcon(
+  metaDataName: 'mibus.chofer.TRACKING_NOTIFICATION_ICON',
+);
 
 const String authLostNotificationText = 'Vuelve a iniciar sesión en MiBus';
 

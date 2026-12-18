@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <rect width="1024" height="1024" fill="#0E6B55"/>
+  <g id="glyph">
+    <path d="M512 900 C430 780 212 640 212 440 A300 300 0 1 1 812 440 C812 640 594 780 512 900 Z" fill="#FFFFFF"/>
+    <rect x="397" y="540" width="50" height="66" rx="14" fill="#0F1A17"/>
+    <rect x="577" y="540" width="50" height="66" rx="14" fill="#0F1A17"/>
+    <rect x="377" y="280" width="270" height="290" rx="52" fill="#F2B01E"/>
+    <rect x="405" y="314" width="214" height="128" rx="24" fill="#0E6B55"/>
+    <circle cx="425" cy="510" r="20" fill="#FFFFFF"/>
+    <circle cx="599" cy="510" r="20" fill="#FFFFFF"/>
+    <rect x="476" y="500" width="72" height="20" rx="10" fill="#0E6B55"/>
+  </g>
+</svg>
