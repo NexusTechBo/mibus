@@ -34,7 +34,7 @@ En Cochabamba el transporte público (micros, minibuses, trufis) lo operan sindi
   - Periodo de hasta 92 días, para la central o una línea, por día, por bus y por chofer; se descarga en Excel (.xlsx). En la flota, "vueltas hoy" por bus.
 
 ## Fuera del MVP
-- **Pagos** de cualquier tipo (fase 2, ver `06-fase-2-pagos.md`).
+- **Pagos** de cualquier tipo: el pasaje se paga en efectivo al chofer.
 - Cuentas de pasajero, favoritos sincronizados (en el MVP los favoritos se guardan en el celular).
 - Planificador "¿qué línea me lleva de A a B?" (fase 2, con OpenTripPlanner/GTFS).
 - Reportes de ocupación por pasajeros, sensores en buses, rastreadores GPS dedicados.

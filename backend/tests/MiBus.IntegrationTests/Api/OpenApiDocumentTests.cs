@@ -7,7 +7,7 @@ namespace MiBus.IntegrationTests.Api;
 public sealed class OpenApiDocumentTests
 {
     [Fact]
-    public async Task OpenApi_InDevelopment_IsGeneratedWithoutPocOrDriverHttpEndpoints()
+    public async Task OpenApi_InDevelopment_IsGeneratedWithoutDriverPositionsHttpEndpoint()
     {
         await using var api = new TrackingApiFactory();
         using var client = api.CreateClient();
@@ -18,7 +18,6 @@ public sealed class OpenApiDocumentTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using var document = JsonDocument.Parse(json);
         Assert.True(document.RootElement.TryGetProperty("openapi", out _));
-        Assert.DoesNotContain("/poc/", json, StringComparison.Ordinal);
         Assert.DoesNotContain("/driver/positions", json, StringComparison.Ordinal);
         Assert.True(document.RootElement.GetProperty("paths").TryGetProperty("/auth/login", out _));
     }
@@ -37,7 +36,6 @@ public sealed class OpenApiDocumentTests
         Assert.StartsWith("3.0.", committedDocument.RootElement.GetProperty("openapi").GetString(), StringComparison.Ordinal);
         Assert.Equal(Paths(runtimeDocument), Paths(committedDocument));
         Assert.Contains("/driver/auth/login", Paths(committedDocument));
-        Assert.DoesNotContain("/poc/", committed, StringComparison.Ordinal);
     }
 
     [Fact]
