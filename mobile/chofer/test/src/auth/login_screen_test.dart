@@ -277,6 +277,25 @@ void main() {
       );
     });
 
+    testWidgets('on a tall screen the PIN pad and Ingresar sit at the bottom', (
+      tester,
+    ) async {
+      await pumpApp(tester, size: const Size(412, 1000));
+
+      final submitBottom = tester
+          .getBottomLeft(find.byKey(const ValueKey('login-submit')))
+          .dy;
+      final ciBottom = tester
+          .getBottomLeft(find.byKey(const ValueKey('login-ci')))
+          .dy;
+      final padTop = tester
+          .getTopLeft(find.byKey(const ValueKey('pin-key-1')))
+          .dy;
+
+      expect(submitBottom, closeTo(1000 - 24, 1));
+      expect(padTop - ciBottom, greaterThan(100));
+    });
+
     testWidgets('a correct login saves the session and opens start shift', (
       tester,
     ) async {

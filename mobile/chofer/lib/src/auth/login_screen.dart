@@ -86,78 +86,91 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final textTheme = Theme.of(context).textTheme;
     return Scaffold(
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('MiBus Chofer', style: textTheme.headlineMedium),
-              const SizedBox(height: 4),
-              Text(
-                'Ingresa con tu CI y el PIN que te dio la central.',
-                style: textTheme.bodyLarge?.copyWith(color: MiBusColors.muted),
-              ),
-              if (notice != null) ...[
-                const SizedBox(height: 16),
-                MessageBanner(message: notice, tone: BannerTone.warning),
-              ],
-              if (recent.isNotEmpty) ...[
-                const SizedBox(height: 20),
-                Text('Usados en este celular', style: textTheme.labelLarge),
-                const SizedBox(height: 8),
-                for (final driver in recent)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: _RecentDriverTile(
-                      driver: driver,
-                      selected: normalizeCi(_ci.text) == driver.ci,
-                      onTap: form.busy ? null : () => _pickRecent(driver),
+        child: CustomScrollView(
+          slivers: [
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text('MiBus Chofer', style: textTheme.headlineMedium),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Ingresa con tu CI y el PIN que te dio la central.',
+                      style: textTheme.bodyLarge?.copyWith(
+                        color: MiBusColors.muted,
+                      ),
                     ),
-                  ),
-              ],
-              const SizedBox(height: 20),
-              TextField(
-                key: const ValueKey('login-ci'),
-                controller: _ci,
-                enabled: !form.busy,
-                textCapitalization: TextCapitalization.characters,
-                keyboardType: TextInputType.text,
-                textInputAction: TextInputAction.done,
-                autocorrect: false,
-                enableSuggestions: false,
-                style: const TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w600,
+                    if (notice != null) ...[
+                      const SizedBox(height: 16),
+                      MessageBanner(message: notice, tone: BannerTone.warning),
+                    ],
+                    if (recent.isNotEmpty) ...[
+                      const SizedBox(height: 20),
+                      Text(
+                        'Usados en este celular',
+                        style: textTheme.labelLarge,
+                      ),
+                      const SizedBox(height: 8),
+                      for (final driver in recent)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: _RecentDriverTile(
+                            driver: driver,
+                            selected: normalizeCi(_ci.text) == driver.ci,
+                            onTap: form.busy ? null : () => _pickRecent(driver),
+                          ),
+                        ),
+                    ],
+                    const SizedBox(height: 20),
+                    TextField(
+                      key: const ValueKey('login-ci'),
+                      controller: _ci,
+                      enabled: !form.busy,
+                      textCapitalization: TextCapitalization.characters,
+                      keyboardType: TextInputType.text,
+                      textInputAction: TextInputAction.done,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      style: const TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      decoration: const InputDecoration(
+                        labelText: 'CI',
+                        hintText: 'Ej.: 7000001',
+                      ),
+                      onSubmitted: (_) => FocusScope.of(context).unfocus(),
+                    ),
+                    const Spacer(),
+                    const SizedBox(height: 20),
+                    Text('PIN', style: textTheme.labelLarge),
+                    const SizedBox(height: 10),
+                    PinDots(length: pinLength, filled: _pin.length),
+                    const SizedBox(height: 14),
+                    PinPad(
+                      enabled: !form.busy,
+                      onDigit: _addDigit,
+                      onBackspace: _backspace,
+                    ),
+                    if (form.error case final error?) ...[
+                      const SizedBox(height: 12),
+                      MessageBanner(message: error),
+                    ],
+                    const SizedBox(height: 16),
+                    PrimaryActionButton(
+                      key: const ValueKey('login-submit'),
+                      label: 'Ingresar',
+                      busy: form.busy,
+                      onPressed: _canSubmit ? _submit : null,
+                    ),
+                  ],
                 ),
-                decoration: const InputDecoration(
-                  labelText: 'CI',
-                  hintText: 'Ej.: 7000001',
-                ),
-                onSubmitted: (_) => FocusScope.of(context).unfocus(),
               ),
-              const SizedBox(height: 20),
-              Text('PIN', style: textTheme.labelLarge),
-              const SizedBox(height: 10),
-              PinDots(length: pinLength, filled: _pin.length),
-              const SizedBox(height: 14),
-              PinPad(
-                enabled: !form.busy,
-                onDigit: _addDigit,
-                onBackspace: _backspace,
-              ),
-              if (form.error case final error?) ...[
-                const SizedBox(height: 12),
-                MessageBanner(message: error),
-              ],
-              const SizedBox(height: 16),
-              PrimaryActionButton(
-                key: const ValueKey('login-submit'),
-                label: 'Ingresar',
-                busy: form.busy,
-                onPressed: _canSubmit ? _submit : null,
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
