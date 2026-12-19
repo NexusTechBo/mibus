@@ -19,6 +19,7 @@ final class ArrivalItem {
     this.progressM,
     this.stale = false,
     this.sinceUpdate,
+    this.passed = false,
   });
 
   final String busId;
@@ -39,7 +40,11 @@ final class ArrivalItem {
 
   final Duration? sinceUpdate;
 
+  final bool passed;
+
   bool get approximate => stale;
+
+  bool get isHere => distanceM < hereDistanceM;
 }
 
 final class NextArrivals {
@@ -63,6 +68,8 @@ final class NextArrivals {
 }
 
 const int maxArrivals = 5;
+
+const int hereDistanceM = 30;
 
 final etaEstimatorProvider = Provider<EtaEstimator>(
   (ref) => const EtaEstimator(),
@@ -122,6 +129,7 @@ NextArrivals combineArrivals(
         progressM: view.bus.progressM,
         stale: view.stale,
         sinceUpdate: view.sinceUpdate,
+        passed: estimate.passed,
       );
     }
   }
@@ -148,6 +156,13 @@ NextArrivals combineArrivals(
   }
   final sorted = items.values.toList()
     ..sort((a, b) {
+      if (a.passed != b.passed) return a.passed ? -1 : 1;
+      if (a.passed) {
+        final byPastDistance = b.distanceM.compareTo(a.distanceM);
+        return byPastDistance != 0
+            ? byPastDistance
+            : a.busId.compareTo(b.busId);
+      }
       final byEta = a.etaSeconds.compareTo(b.etaSeconds);
       if (byEta != 0) return byEta;
       final byDistance = a.distanceM.compareTo(b.distanceM);

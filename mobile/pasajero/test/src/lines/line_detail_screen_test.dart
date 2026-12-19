@@ -82,6 +82,51 @@ void main() {
     await harness.unmount(tester);
   });
 
+  testWidgets('shows a bus that is here and then passing', (tester) async {
+    await _openDetail(tester, harness);
+    harness.feed.snapshot(line105, Direction.outbound, [busMovedFixture()]);
+    await tester.pump();
+    final arrival = find.byKey(const ValueKey('arrival-$bus27'));
+
+    harness.feed.lineMoved(
+      line105,
+      Direction.outbound,
+      _moved(progressM: 3010, second: 20),
+    );
+    await tester.pump();
+    expect(
+      find.descendant(of: arrival, matching: find.text('Aquí')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: arrival, matching: find.textContaining('Está aquí')),
+      findsOneWidget,
+    );
+
+    harness.feed.lineMoved(
+      line105,
+      Direction.outbound,
+      _moved(progressM: 3060, second: 30),
+    );
+    await tester.pump();
+    expect(
+      find.descendant(
+        of: arrival,
+        matching: find.textContaining('Pasando · hace 60 m'),
+      ),
+      findsOneWidget,
+    );
+
+    harness.feed.lineMoved(
+      line105,
+      Direction.outbound,
+      _moved(progressM: 3150, second: 40),
+    );
+    await tester.pump();
+    expect(arrival, findsNothing);
+    await harness.unmount(tester);
+  });
+
   testWidgets('warns while reconnecting and leaves the line on exit', (
     tester,
   ) async {

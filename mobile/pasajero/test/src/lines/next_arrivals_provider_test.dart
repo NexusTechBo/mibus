@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mibus_core/mibus_core.dart';
+import 'package:mibus_pasajero/src/alerts/arrival_alert_monitor.dart';
 import 'package:mibus_pasajero/src/app/routes.dart';
 import 'package:mibus_pasajero/src/lines/eta_estimator.dart';
 import 'package:mibus_pasajero/src/lines/line_eta_provider.dart';
@@ -178,20 +179,41 @@ void main() {
       expect(ids(arrivals), [bus27]);
     });
 
-    test('excludes buses that already passed the passenger', () {
+    test('excludes buses that passed the passenger by more than 100 m', () {
       final arrivals = combine(
         ready([
           serverBus(bus27, progressM: 2650),
           serverBus(bus08, internalNumber: '08', progressM: 2000),
         ]),
         liveLine([
-          liveBus(bus27, progressM: 3000),
+          liveBus(bus27, progressM: 3101),
           liveBus(bus08, progressM: 3400),
           liveBus(bus11, progressM: 2400),
         ]),
       );
 
       expect(ids(arrivals), [bus11]);
+    });
+
+    test('keeps a passing bus on top for up to 100 m', () {
+      final arrivals = combine(
+        ready([serverBus(bus27, progressM: 2650)]),
+        liveLine([
+          liveBus(bus27, progressM: 3060),
+          liveBus(bus08, progressM: 3010),
+          liveBus(bus11, progressM: 2990),
+        ]),
+      );
+
+      expect(ids(arrivals), [bus27, bus08, bus11]);
+      expect(arrivals.items[0].passed, isTrue);
+      expect(arrivals.items[0].distanceM, 60);
+      expect(arrivals.items[0].isHere, isFalse);
+      expect(arrivals.items[0].etaSeconds, 0);
+      expect(arrivals.items[1].passed, isTrue);
+      expect(arrivals.items[1].isHere, isTrue);
+      expect(arrivals.items[2].passed, isFalse);
+      expect(arrivals.items[2].isHere, isTrue);
     });
 
     test('after a snapshot drops server buses that are no longer live', () {
@@ -267,6 +289,19 @@ void main() {
         '00000000-0000-0000-0000-00000000c004',
         '00000000-0000-0000-0000-00000000c003',
       ]);
+    });
+
+    test('the arrival alert ignores passing buses', () {
+      final arrivals = combine(
+        ready(const []),
+        liveLine([
+          liveBus(bus27, progressM: 3010),
+          liveBus(bus11, progressM: 2400),
+        ]),
+      );
+
+      expect(ids(arrivals), [bus27, bus11]);
+      expect(arrivalCandidates(arrivals).map((c) => c.busId), [bus11]);
     });
 
     test('passes along when the passenger is far from the route', () {
@@ -382,7 +417,9 @@ void main() {
       await harness.unmountContainer(tester);
     });
 
-    testWidgets('drops a bus that passes the passenger', (tester) async {
+    testWidgets('drops a bus that passed the passenger by more than 100 m', (
+      tester,
+    ) async {
       await enterLine(tester);
       harness.feed.snapshot(line105, Direction.outbound, [busMovedFixture()]);
       await settle(tester);
@@ -396,7 +433,7 @@ void main() {
           lng: -66.15,
           recordedAt: DateTime.utc(2026, 12, 10, 14, 1),
           speedKmh: 18,
-          progressM: 3050,
+          progressM: 3150,
           routeId: routeOut,
         ),
       );
