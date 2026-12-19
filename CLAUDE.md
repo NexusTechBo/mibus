@@ -5,9 +5,12 @@ Plataforma de transporte público para **Cochabamba, Bolivia**. Los pasajeros ve
 
 Es **multi-tenant**: cada central es un tenant con una o más líneas; sus datos nunca se mezclan con los de otra.
 
+## Estado
+Hitos 0–8 cerrados (detalle de cada uno en `docs/07-plan.md`). Siguiente: **Hito 9 · Piloto** en Railway, con el plan de `docs/08-plan-hito-9.md` esperando la aprobación de sus decisiones. Los ajustes de UI que pida el usuario quedan para el final de todos los hitos (lista en `docs/07-plan.md`).
+
 ## Alcance actual: MVP (ubicación + tarifas)
 - **Incluye:** flota (buses, propietarios, choferes), turnos, rutas y zonas, ubicación en tiempo real, ETA, ocupación, alertas, tarifas (la central las configura y el pasajero solo las consulta), reportes de operación.
-- **NO incluye pagos.** Nada de QR, billetera, cobros ni conciliación. El pasaje se paga en efectivo al chofer. Las decisiones de pagos están guardadas en `docs/06-fase-2-pagos.md` solo como referencia futura: **no implementar nada de eso**.
+- **NO incluye pagos.** Nada de QR, billetera, cobros ni conciliación. El pasaje se paga en efectivo al chofer. No hay una fase de pagos planificada.
 
 ## Stack
 | Parte | Tecnología |
@@ -43,7 +46,8 @@ Versiones fijadas: .NET SDK 11.0.101 · Node 26 · Flutter 3.50.1 / Dart 3.14 ·
 - `docs/03-modelo-datos.md`: tablas del MVP
 - `docs/04-panel-web.md`: secciones, roles y flujos del panel
 - `docs/05-apps-moviles.md`: pantallas y comportamiento de las apps
-- `docs/07-plan.md`: orden de implementación por hitos
+- `docs/07-plan.md`: orden de implementación por hitos, estado de cada uno y ajustes de UI pendientes
+- `docs/08-plan-hito-9.md`: plan detallado del Hito 9 (piloto en Railway), pendiente de aprobación
 - `docs/diseno/`: pantallas de referencia y tokens visuales
 
 ## Convenciones
@@ -60,7 +64,7 @@ Versiones fijadas: .NET SDK 11.0.101 · Node 26 · Flutter 3.50.1 / Dart 3.14 ·
 - **Versiones de paquetes .NET:** solo en `backend/Directory.Packages.props`. El build trata las advertencias como errores.
 - **Mobile:** Material desde `package:material_ui/material_ui.dart` (no `package:flutter/material.dart`). Dinero con `formatBs` de `mibus_core`. Cliente de la API desde `package:mibus_core/api.dart`.
 - **Panel:** la API se consume con los servicios generados de `src/app/api/services/` (registrados con `provideApiClient()`), nunca armando URL a mano.
-- **Comentarios:** por ahora el código va **sin comentarios ni documentación en métodos** (XML `///`, `///` de Dart, JSDoc, `//`), por preferencia del equipo para leerlo con claridad. Nombres claros en lugar de comentarios; las decisiones y el porqué van en `docs/`. Solo se permiten directivas funcionales (`#pragma`, `// ignore:`, `// eslint-disable`). Esta regla manda sobre las skills que recomiendan documentar. El código **generado** (`frontend/src/app/api/`, `mobile/packages/mibus_core/lib/api/`) queda como lo produce el generador.
+- **Comentarios:** por ahora el código va **sin comentarios ni documentación en métodos** (XML `///`, `///` de Dart, JSDoc, `//`), por preferencia del equipo para leerlo con claridad. Nombres claros en lugar de comentarios; las decisiones y el porqué van en `docs/`. Solo se permiten directivas funcionales (`#pragma`, `// ignore:`, `// eslint-disable`). El código **generado** (`frontend/src/app/api/`, `mobile/packages/mibus_core/lib/api/`) queda como lo produce el generador.
 
 ## Comandos
 Requisitos: Docker Desktop, .NET SDK 11.0.101, Node 26, Flutter 3.50.1.
@@ -117,6 +121,16 @@ bash scripts/generate-clients.sh                      # regenera v1.json y los c
 ```
 
 ## Cómo trabajar en este repo
-- Avanzar **un hito por vez** según `docs/07-plan.md`. Antes de un cambio grande, proponer un plan y esperar aprobación.
+- Avanzar **un hito por vez** según `docs/07-plan.md`. Antes de un cambio grande, proponer un plan (objetivo y alcance, decisiones con alternativas, contratos, tareas por área, pruebas y criterio de terminado, docs a actualizar, riesgos) y esperar aprobación. Cada hito se parte en PRs chicos (8a, 8b…).
+- **Contratos primero:** endpoints (OpenAPI), mensajes de SignalR y modelo de datos, para que backend, panel y apps avancen en paralelo.
 - Si una decisión cambia, actualizar el documento correspondiente en `docs/` en el mismo cambio.
 - Preferir soluciones simples; no agregar microservicios, colas externas ni librerías nuevas sin justificarlo.
+- Pensar en la realidad local: Android económicos, datos móviles caros, señal inestable y batería limitada en el celular del chofer.
+- **Git:** trabajar siempre en una rama (nunca en `main`). Commit, push y PR **solo cuando el usuario lo pide**; el usuario fusiona los PRs. No commitear secretos (`infra/.env` está ignorado) ni mostrar contraseñas en la consola (leerlas de `infra/.env` sin imprimirlas).
+- **Antes de dar algo por terminado:** revisar el cambio contra este archivo, corregir lo que aparezca y verificar de verdad con los comandos del área tocada:
+  - backend: `dotnet build`, `dotnet format --verify-no-changes` y `dotnet test` (con Docker); si cambió un endpoint, `scripts/generate-clients.sh`
+  - panel: `npm run build`, `npm run test:ci` y `npm run format:check`
+  - mobile: `flutter analyze`, `dart format` y `flutter test` en el paquete tocado
+- **Revisión (lo más importante):** tablas nuevas con `TenantId`, filtro global y políticas RLS en la migración; nada de `IgnoreQueryFilters()` fuera de plataforma; endpoints, hubs y grupos de SignalR que no expongan datos de otra central (IDs que vienen del cliente); sin modelos JSON escritos a mano que dupliquen los clientes generados; pruebas de las apps sin red real (API, GPS y FCM simulados); además, nulls, `async` sin `await`, errores tragados, carreras en el tiempo real y fugas de suscripciones.
+- **Verificación con el usuario:** cada hito se prueba en el navegador o en el celular con el usuario antes de cerrarlo (datos con `seed`, `seed-history` y `LoadSim`). Después de usar Playwright, borrar `.playwright-mcp/` (puede guardar contraseñas).
+- **CI:** tras fusionar, esperar a que terminen todos los workflows de `main` (incluidos `mobile-ios` y los APK). Si un job falla por la red (p. ej. descargas de Maven), relanzarlo; borrar los runs fallidos o cancelados que quedaron reemplazados.

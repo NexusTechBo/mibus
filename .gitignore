@@ -1,5 +1,5 @@
 # Cada proyecto mantiene además su propio .gitignore (frontend/, apps Flutter).
-# .claude/, .config/ y skills-lock.json se versionan a propósito (agentes y skills).
+# .config/ se versiona a propósito (dotnet-tools.json con dotnet-ef).
 
 # .NET
 bin/

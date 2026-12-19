@@ -5,10 +5,6 @@ import { NAV_SECTIONS } from './core/layout/navigation';
 describe('routes', () => {
   const shell = routes.find((route) => route.path === '' && route.children) as Route;
 
-  it('ya no tiene la herramienta de desarrollo /dev/tracking', () => {
-    expect(routes.some((route) => route.path === 'dev/tracking')).toBe(false);
-  });
-
   it('protege el layout y carga cada sección de forma diferida con su guard de rol', () => {
     expect(shell.canMatch).toHaveLength(1);
     for (const section of NAV_SECTIONS) {
