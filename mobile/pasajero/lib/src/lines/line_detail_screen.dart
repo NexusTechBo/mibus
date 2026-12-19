@@ -628,20 +628,33 @@ class ArrivalCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final minutes = item.etaSeconds <= arrivingSeconds
+    final passing = item.passed && !item.isHere;
+    final minutes = item.isHere
+        ? 'Aquí'
+        : passing
+        ? 'Pasó'
+        : item.etaSeconds <= arrivingSeconds
         ? '<1'
         : '${etaMinutes(item.etaSeconds)}';
+    final status = item.isHere
+        ? 'Está aquí'
+        : passing
+        ? 'Pasando · hace ${formatDistance(item.distanceM)}'
+        : null;
     final details = [
+      ?status,
       ?item.plate,
-      formatDistance(item.distanceM),
+      if (status == null) formatDistance(item.distanceM),
       if (item.stale && item.sinceUpdate != null) formatAgo(item.sinceUpdate!),
       if (item.approximate) 'aprox.',
     ].join(' · ');
-    final ink = item.stale ? MiBusColors.muted : MiBusColors.ink;
+    final muted = item.stale || passing;
+    final ink = muted ? MiBusColors.muted : MiBusColors.ink;
     final semantics = [
-      item.etaSeconds <= arrivingSeconds
-          ? 'Llegando'
-          : '${etaMinutes(item.etaSeconds)} min',
+      status ??
+          (item.etaSeconds <= arrivingSeconds
+              ? 'Llegando'
+              : '${etaMinutes(item.etaSeconds)} min'),
       item.internalNumber == null ? 'Bus' : 'Interno ${item.internalNumber}',
       details,
       'ocupación ${item.occupancy?.label ?? 'sin dato'}',
@@ -653,7 +666,7 @@ class ArrivalCard extends StatelessWidget {
         key: ValueKey('arrival-${item.busId}'),
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: item.stale ? MiBusColors.divider : MiBusColors.surface,
+          color: muted ? MiBusColors.divider : MiBusColors.surface,
           border: Border.all(color: MiBusColors.border),
           borderRadius: BorderRadius.circular(16),
         ),
@@ -668,15 +681,16 @@ class ArrivalCard extends StatelessWidget {
                     style: TextStyle(
                       fontFamily: MiBusTypography.titleFontFamily,
                       fontWeight: FontWeight.w700,
-                      fontSize: 26,
+                      fontSize: status == null ? 26 : 18,
                       height: 1,
                       color: ink,
                     ),
                   ),
-                  const Text(
-                    'min',
-                    style: TextStyle(fontSize: 12, color: MiBusColors.muted),
-                  ),
+                  if (status == null)
+                    const Text(
+                      'min',
+                      style: TextStyle(fontSize: 12, color: MiBusColors.muted),
+                    ),
                 ],
               ),
             ),
@@ -707,7 +721,7 @@ class ArrivalCard extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            OccupancyPill(occupancy: item.occupancy, muted: item.stale),
+            OccupancyPill(occupancy: item.occupancy, muted: muted),
           ],
         ),
       ),

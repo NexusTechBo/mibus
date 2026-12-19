@@ -78,12 +78,34 @@ void main() {
       expect(arrival.etaSeconds, 0);
     });
 
-    test('skips buses on another route, without progress or already past', () {
+    test('skips buses on another route, without progress or far past', () {
       expect(estimate(_bus(routeId: 'route-b')), isNull);
       expect(estimate(_bus(routeId: null)), isNull);
       expect(estimate(_bus(progressM: null)), isNull);
-      expect(estimate(_bus(progressM: 2000)), isNull);
+      expect(estimate(_bus(progressM: 2101)), isNull);
       expect(estimate(_bus(progressM: 2500)), isNull);
+    });
+
+    test('keeps a bus that passed the passenger by up to 100 m', () {
+      final atStop = estimate(_bus(progressM: 2000))!;
+      final past = estimate(_bus(progressM: 2100))!;
+
+      expect(atStop.passed, isTrue);
+      expect(atStop.distanceM, 0);
+      expect(atStop.etaSeconds, 0);
+      expect(past.passed, isTrue);
+      expect(past.distanceM, 100);
+      expect(estimate(_bus(progressM: 1999))!.passed, isFalse);
+    });
+
+    test('drops a passing bus not updated in the last 2 minutes', () {
+      expect(
+        estimate(
+          _bus(progressM: 2050),
+          now: const Duration(minutes: 2, seconds: 1),
+        ),
+        isNull,
+      );
     });
 
     test('skips buses not updated in the last 2 minutes', () {
@@ -107,6 +129,25 @@ void main() {
       );
 
       expect(arrivals.map((a) => a.bus.busId), ['fast', 'a-tie', 'slow']);
+    });
+
+    test('lists passing buses first, the farthest along on top', () {
+      final arrivals = estimator.estimateAll(
+        [
+          _bus(id: 'coming', progressM: 1990, avgSpeedKmh: 60),
+          _bus(id: 'just-passed', progressM: 2010),
+          _bus(id: 'gone', progressM: 2080),
+        ],
+        routeId: _route,
+        passengerProgressM: 2000,
+        now: Duration.zero,
+      );
+
+      expect(arrivals.map((a) => a.bus.busId), [
+        'gone',
+        'just-passed',
+        'coming',
+      ]);
     });
   });
 }

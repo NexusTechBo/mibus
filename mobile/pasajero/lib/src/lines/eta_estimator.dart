@@ -6,6 +6,7 @@ final class EstimatedArrival {
     required this.distanceM,
     required this.etaSeconds,
     required this.speedKmh,
+    this.passed = false,
   });
 
   final LiveBus bus;
@@ -15,6 +16,8 @@ final class EstimatedArrival {
   final int etaSeconds;
 
   final double speedKmh;
+
+  final bool passed;
 }
 
 final class EtaEstimator {
@@ -22,6 +25,7 @@ final class EtaEstimator {
     this.minSpeedKmh = 10,
     this.maxSpeedKmh = 60,
     this.maxAge = const Duration(minutes: 2),
+    this.passingToleranceM = 100,
   });
 
   final double minSpeedKmh;
@@ -29,6 +33,8 @@ final class EtaEstimator {
   final double maxSpeedKmh;
 
   final Duration maxAge;
+
+  final int passingToleranceM;
 
   double speedKmhFor(LiveBus bus) =>
       (bus.avgSpeedKmh ?? bus.speedKmh ?? minSpeedKmh)
@@ -48,11 +54,21 @@ final class EtaEstimator {
   }) {
     final progress = bus.progressM;
     if (bus.routeId != routeId || progress == null) return null;
-    if (progress >= passengerProgressM) return null;
     final sinceUpdate = now - bus.updatedAt;
     if (sinceUpdate > maxAge) return null;
-    final distance = passengerProgressM - progress;
     final speed = speedKmhFor(bus);
+    if (progress >= passengerProgressM) {
+      final pastBy = progress - passengerProgressM;
+      if (pastBy > passingToleranceM) return null;
+      return EstimatedArrival(
+        bus: bus,
+        distanceM: pastBy,
+        etaSeconds: 0,
+        speedKmh: speed,
+        passed: true,
+      );
+    }
+    final distance = passengerProgressM - progress;
     final elapsed = sinceUpdate.isNegative ? 0 : sinceUpdate.inSeconds;
     final eta = travelSeconds(distance, speed) - elapsed;
     return EstimatedArrival(
@@ -79,6 +95,12 @@ final class EtaEstimator {
   ]..sort(compareArrivals);
 
   static int compareArrivals(EstimatedArrival a, EstimatedArrival b) {
+    if (a.passed != b.passed) return a.passed ? -1 : 1;
+    if (a.passed) {
+      final byPastDistance = b.distanceM.compareTo(a.distanceM);
+      if (byPastDistance != 0) return byPastDistance;
+      return a.bus.busId.compareTo(b.bus.busId);
+    }
     final byEta = a.etaSeconds.compareTo(b.etaSeconds);
     if (byEta != 0) return byEta;
     final byDistance = a.distanceM.compareTo(b.distanceM);

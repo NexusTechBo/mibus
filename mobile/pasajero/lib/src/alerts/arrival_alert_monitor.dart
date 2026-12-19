@@ -14,7 +14,7 @@ List<ArrivalCandidate> arrivalCandidates(NextArrivals arrivals) =>
     ? const []
     : [
         for (final item in arrivals.items)
-          (busId: item.busId, etaSeconds: item.etaSeconds),
+          if (!item.passed) (busId: item.busId, etaSeconds: item.etaSeconds),
       ];
 
 final arrivalAlertHasBusProvider = Provider.autoDispose<bool>((ref) {
