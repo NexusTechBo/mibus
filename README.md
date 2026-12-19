@@ -23,21 +23,25 @@ Alcance actual: **MVP de ubicación y tarifas** (sin pagos). Detalle en [`docs/`
 
 ## Puesta en marcha
 
-Todos los comandos se ejecutan desde la raíz del repo. Los que se quedan corriendo (`dotnet run`, `npm start`, `flutter run`) van cada uno en su propia terminal.
+La guía paso a paso (PowerShell y Git Bash, primer uso con la base vacía o datos de prueba, túnel de Cloudflare y apps en un celular) está en [`docs/guia-entorno-local.md`](docs/guia-entorno-local.md). Resumen, desde la raíz del repo y con un comando que queda corriendo por terminal:
 
 ```bash
-# 1. Infra local
+# 1. Infra local y migraciones
 cp infra/.env.example infra/.env
 docker compose -f infra/docker-compose.yml up -d
+dotnet tool restore
+export ConnectionStrings__Migrator="Host=localhost;Port=5432;Database=mibus;Username=mibus_migrator;Password=$(grep '^MIBUS_MIGRATOR_PASSWORD=' infra/.env | cut -d= -f2-)"
+dotnet ef database update --project backend/src/MiBus.Infrastructure --startup-project backend/src/MiBus.Infrastructure --context MiBusDbContext
+dotnet run --project backend/src/MiBus.Api -- seed   # datos de prueba (o create-platform-admin para empezar vacío)
 
-# 2. Backend
-dotnet test backend/MiBus.slnx
-dotnet run --project backend/src/MiBus.Api        # http://localhost:5080/health
+# 2. API y Worker (una terminal cada uno)
+dotnet run --project backend/src/MiBus.Api           # http://localhost:5080/health
+dotnet run --project backend/src/MiBus.Worker
 
 # 3. Panel web (otra terminal)
-cd frontend && npm ci && npm start                # http://localhost:4200
+cd frontend && npm ci && npm start                   # http://localhost:4200
 
-# 4. Apps móviles (otra terminal)
+# 4. Apps (otra terminal; en el emulador de Android, sin URL)
 cd mobile && flutter pub get && cd pasajero && flutter run
 ```
 

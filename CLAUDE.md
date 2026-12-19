@@ -48,6 +48,7 @@ Versiones fijadas: .NET SDK 11.0.101 · Node 26 · Flutter 3.50.1 / Dart 3.14 ·
 - `docs/05-apps-moviles.md`: pantallas y comportamiento de las apps
 - `docs/07-plan.md`: orden de implementación por hitos, estado de cada uno y ajustes de UI pendientes
 - `docs/08-plan-hito-9.md`: plan detallado del Hito 9 (piloto en Railway), pendiente de aprobación
+- `docs/guia-entorno-local.md`: levantar el entorno paso a paso (PowerShell y Git Bash), primer uso, túnel y apps en el celular
 - `docs/diseno/`: pantallas de referencia y tokens visuales
 
 ## Convenciones
